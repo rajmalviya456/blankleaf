@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { newNote, noteBar, openApp, openPhoneApp, tabs } from './helpers'
+import { newNote, noteBar, openApp, openPhoneApp, startingWith, tabs } from './helpers'
 
 // Forced colours (Windows high contrast) swap every colour for a few system ones and drop
 // backgrounds and shadows. Whatever showed a state only with a fill or a shadow (a switch, the
@@ -35,8 +35,7 @@ async function runCommand(page: Page, title: string) {
   await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
   await page.keyboard.type(title)
-  const start = new RegExp(`^${title.replace(/[()]/g, '\\$&')}`)
-  await expect(page.getByRole('option', { name: start }).first()).toBeVisible()
+  await expect(page.getByRole('option', { name: startingWith(title) }).first()).toBeVisible()
   await page.keyboard.press('Enter')
 }
 

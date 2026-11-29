@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openApp } from './helpers'
+import { openApp, startingWith } from './helpers'
 
 // Where keyboard focus is, and which item a menu or list is on, has to be visible: an outline
 // that stands out (3:1) from what's around it (WCAG 2.4.7, 1.4.11). And at 200% zoom every
@@ -50,8 +50,7 @@ async function runCommand(page: Page, title: string) {
   await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
   await page.keyboard.type(title)
-  const start = new RegExp(`^${title.replace(/[()]/g, '\\$&')}`)
-  await expect(page.getByRole('option', { name: start }).first()).toBeVisible()
+  await expect(page.getByRole('option', { name: startingWith(title) }).first()).toBeVisible()
   await page.keyboard.press('Enter')
 }
 

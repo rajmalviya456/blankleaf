@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { editor, openApp } from './helpers'
+import { editor, openApp, startingWith } from './helpers'
 
 // Every dialog and panel, opened the way a person would, scanned for any WCAG 2.2 AA or
 // best-practice problem (not only serious ones), in both themes.
@@ -46,7 +46,7 @@ async function openPalette(page: Page) {
 async function runCommand(page: Page, title: string) {
   await openPalette(page)
   await page.keyboard.type(title)
-  await expect(page.getByRole('option', { name: new RegExp(`^${title}`) }).first()).toBeVisible()
+  await expect(page.getByRole('option', { name: startingWith(title) }).first()).toBeVisible()
   await page.keyboard.press('Enter')
   // Let the dialog's open animation settle before scanning.
   await page.waitForTimeout(400)
