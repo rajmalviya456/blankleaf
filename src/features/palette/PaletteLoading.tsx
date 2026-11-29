@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { getStore } from '../../store/store'
 import { refocus } from '../../ui/refocus'
-import { setPendingQuery, submitPendingQuery } from './pendingQuery'
+import { submitPendingQuery, typeWhileLoading } from './pendingQuery'
 
 /**
  * Stand-in shown for the moment the command palette's code is loading. It takes the focus away
- * from the note at once and keeps what is typed, which the real palette then picks up.
+ * from the note at once, and what's typed goes into the palette's own text (ui.paletteQuery).
  */
 export function PaletteLoading() {
   // What had focus before (read while rendering, before the field below takes it): closed
@@ -22,11 +22,10 @@ export function PaletteLoading() {
             aria-expanded={false}
             aria-label="Command palette"
             placeholder="Type a command or note title…"
-            onChange={(e) => setPendingQuery(e.target.value)}
+            onChange={(e) => typeWhileLoading(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') submitPendingQuery()
               if (e.key === 'Escape') {
-                setPendingQuery('')
                 getStore().getState().setUi({ paletteOpen: false })
                 refocus(opener)
               }

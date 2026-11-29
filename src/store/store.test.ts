@@ -447,3 +447,13 @@ describe('closed tabs', () => {
     expect(s().session.closedStack).not.toContain(a)
   })
 })
+
+describe('app store: command palette text', () => {
+  it('however the palette closes, it opens empty next time', () => {
+    const { s } = setup()
+    s().setUi({ paletteOpen: true, paletteQuery: 'spell' })
+    // A command, or the phone's Back, closes it straight through the store.
+    s().setUi({ paletteOpen: false })
+    expect(s().ui.paletteQuery).toBe('')
+  })
+})

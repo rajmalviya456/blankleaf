@@ -43,6 +43,11 @@ export interface UiState {
   /** Ask the editor of `noteId` to select [from, to) and scroll to it (nonce makes repeats fire). */
   reveal: { noteId: string; from: number; to: number; nonce: number } | null
   paletteMode: 'commands' | 'formats'
+  /**
+   * What's typed in the command palette, shared by the palette and the stand-in shown while its
+   * code loads: nothing is handed over when the palette arrives, so no letter is lost.
+   */
+  paletteQuery: string
   shortcutsOpen: boolean
   aboutOpen: boolean
   whatsNewOpen: boolean
@@ -131,6 +136,7 @@ const initialUi = (): UiState => ({
   renamingId: null,
   reveal: null,
   paletteMode: 'commands',
+  paletteQuery: '',
   shortcutsOpen: false,
   aboutOpen: false,
   whatsNewOpen: false,
@@ -490,7 +496,9 @@ export function createAppStore(
       },
 
       setUi(p) {
-        set({ ui: { ...get().ui, ...p } })
+        // However the palette closes (Escape, a command, the phone's Back), it opens empty.
+        const closed = p.paletteOpen === false && { paletteQuery: '' }
+        set({ ui: { ...get().ui, ...p, ...closed } })
       },
 
       importNotes(incoming) {

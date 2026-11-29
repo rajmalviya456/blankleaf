@@ -5,6 +5,7 @@
  */
 import { useEffect } from 'react'
 import { useStore } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { getStore, useAppStore } from '../../store/store'
 import { importStore } from '../backup/importStore'
 import { shareStore } from '../share/shareStore'
@@ -36,7 +37,18 @@ const onStack = (stack: PhoneOverlay[], id: AppDialog) =>
   stack.some((o) => sameOverlay(o, entry(id)))
 
 export function useAppDialogsOnStack(): void {
-  const ui = useAppStore((s) => s.ui)
+  // Only whether each is open: the phone layout redraws for nothing else (a save, a letter
+  // typed in the palette).
+  const ui = useAppStore(
+    useShallow((s) => ({
+      settingsOpen: s.ui.settingsOpen,
+      aboutOpen: s.ui.aboutOpen,
+      whatsNewOpen: s.ui.whatsNewOpen,
+      shortcutsOpen: s.ui.shortcutsOpen,
+      paletteOpen: s.ui.paletteOpen,
+      unpinPromptId: s.ui.unpinPromptId,
+    })),
+  )
   const share = useStore(shareStore, (s) => s.dialogNoteId !== null)
   const importing = useStore(importStore, (s) => s.open)
   const history = useStore(historyStore, (s) => s.noteId !== null)

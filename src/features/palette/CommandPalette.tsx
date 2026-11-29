@@ -4,7 +4,7 @@ import { Command, useCommandState } from 'cmdk'
 import { paletteScore } from './paletteScore'
 import { ChevronLeft, FileText } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { peekPendingQuery, takePendingQuery, takePendingSubmit } from './pendingQuery'
+import { takePendingSubmit } from './pendingQuery'
 import { useShallow } from 'zustand/react/shallow'
 import {
   COMMANDS,
@@ -42,20 +42,14 @@ export function CommandPalette() {
   const mode = useAppStore((s) => s.ui.paletteMode)
   const state = useAppStore((s) => s)
   const notes = useAppStore(useShallow(liveNotesSorted))
-  const [query, setQuery] = useState(peekPendingQuery)
-  // Once on screen, take everything typed while loading (including the last letters).
+  // Shared with the stand-in shown while this code loaded: what was typed there is already here.
+  const query = useAppStore((s) => s.ui.paletteQuery)
   const input = useRef<HTMLInputElement>(null)
   // Enter pressed while loading: counted here, sent once the filtered list is on screen.
   const [queuedEnter, setQueuedEnter] = useState(0)
   useEffect(() => {
-    const typed = takePendingQuery()
-    const submit = takePendingSubmit()
-    if (!typed && !submit) return
-    // Not cancelled on cleanup: strict mode re-runs this effect, and the text is taken once.
-    setTimeout(() => {
-      if (typed) setQuery(typed)
-      if (submit) setQueuedEnter((n) => n + 1)
-    })
+    // Not cancelled on cleanup: strict mode re-runs this effect, and the Enter is taken once.
+    if (takePendingSubmit()) setTimeout(() => setQueuedEnter((n) => n + 1))
   }, [])
   useEffect(() => {
     if (!queuedEnter) return
@@ -66,10 +60,10 @@ export function CommandPalette() {
   }, [queuedEnter])
   const store = getStore()
   const p = platform()
+  const setQuery = (paletteQuery: string) => store.getState().setUi({ paletteQuery })
 
   const close = () => {
     store.getState().setUi({ paletteOpen: false, paletteMode: 'commands' })
-    setQuery('')
   }
   const run = (fn: () => void) => {
     close()
