@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.2](https://github.com/rajmalviya456/blankleaf/compare/v1.25.1...v1.25.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* fifth bug hunt — share page way out, focus return, forced colours, reflow ([#139](https://github.com/rajmalviya456/blankleaf/issues/139)) ([7e27361](https://github.com/rajmalviya456/blankleaf/commit/7e273617e90a4d9f0e2b9fa68049d5d721f2c178))
+
 ## [1.25.1](https://github.com/rajmalviya456/blankleaf/compare/v1.25.0...v1.25.1) (2026-11-28)
 
 
