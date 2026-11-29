@@ -1,7 +1,8 @@
 import { act, render, waitFor } from '@testing-library/react'
-import { foldable, language } from '@codemirror/language'
+import { foldable } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
+import { whenParsed } from '../../../tests/editor'
 import type { LanguageId } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
 import { Editor } from './Editor'
@@ -13,8 +14,7 @@ async function setup(lang: LanguageId, content: string) {
   store.getState().setLanguage(id, lang)
   const { container } = render(<Editor noteId={id} />)
   const view = EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!
-  // The language loads lazily; wait until the editor has it.
-  if (lang !== 'plaintext') await waitFor(() => expect(view.state.facet(language)).not.toBeNull())
+  if (lang !== 'plaintext') await whenParsed(view)
   return { view, container }
 }
 

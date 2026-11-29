@@ -1,6 +1,6 @@
-import CodeMirror, { type ViewUpdate } from '@uiw/react-codemirror'
+import CodeMirror, { ExternalChange, type ViewUpdate } from '@uiw/react-codemirror'
 import type { EditorView } from '@codemirror/view'
-import type { Extension } from '@codemirror/state'
+import type { ChangeSpec, Extension } from '@codemirror/state'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { detectLanguage } from '../../domain/detectLanguage'
 import { isLargeDoc, languageMeta } from '../../domain/languages'
@@ -23,6 +23,7 @@ import { useNoteFont } from './useNoteFont'
 import { useNoteFontSize } from './useNoteFontSize'
 import {
   activeViewUpdated,
+  focusStaysOnTab,
   registerNoteView,
   releaseActiveView,
   setActiveView,
@@ -57,6 +58,21 @@ function useLiveMarkdown(enabled: boolean): Extension | null {
     }
   }, [enabled, ext])
   return enabled ? ext : null
+}
+
+/** The one edit from `before` to `after`: just what lies between their shared start and end. */
+function smallestEdit(before: string, after: string): ChangeSpec | null {
+  if (before === after) return null
+  const most = Math.min(before.length, after.length)
+  let start = 0
+  while (start < most && before.charCodeAt(start) === after.charCodeAt(start)) start++
+  let end = 0
+  while (
+    end < most - start &&
+    before.charCodeAt(before.length - 1 - end) === after.charCodeAt(after.length - 1 - end)
+  )
+    end++
+  return { from: start, to: before.length - end, insert: after.slice(start, after.length - end) }
 }
 
 /** While a note's format is 'auto', guess it from the content and save the guess. */
@@ -127,7 +143,22 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
   const viewRef = useRef<EditorView | null>(null)
   // Undo history from this note's previous editor, if the text hasn't changed since.
   const [initialState] = useState(() => restoreHistory(noteId, content))
+  // CodeMirror would swap in the whole text whenever `value` changes, sending the cursor and
+  // scroll back to the top: it gets the text it starts with, and later changes come in below.
+  const [initialContent] = useState(content)
   const reveal = useAppStore((s) => (s.ui.reveal?.noteId === noteId ? s.ui.reveal : null))
+
+  // A change made elsewhere (a box ticked in the preview, a version restored, another window)
+  // goes in as just the part that changed, so the cursor, selection and scroll stay with the
+  // words around them. The editor's own typing is in the store already: nothing to change.
+  useEffect(() => {
+    const view = viewRef.current
+    const next = getStore().getState().notes[noteId]?.content
+    if (!view || next === undefined) return
+    const edit = smallestEdit(view.state.doc.toString(), next)
+    // Marked as from outside, so it isn't saved back as typing.
+    if (edit) view.dispatch({ changes: edit, annotations: ExternalChange.of(true) })
+  }, [noteId, content])
 
   useEffect(() => {
     const view = viewRef.current
@@ -164,12 +195,13 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
       if (saved) {
         const len = view.state.doc.length
         const clamp = (n: number) => Math.max(0, Math.min(n, len))
+        // Opened at a search match: show the match, not where the note was scrolled before.
+        const revealing = getStore().getState().ui.reveal?.noteId === noteId
         view.dispatch({
           selection: { anchor: clamp(saved.anchor), head: clamp(saved.head) },
-          scrollIntoView:
-            saved.scrollTop === 0 || getStore().getState().ui.reveal?.noteId === noteId,
+          scrollIntoView: saved.scrollTop === 0 || revealing,
         })
-        if (saved.scrollTop)
+        if (saved.scrollTop && !revealing)
           requestAnimationFrame(() => (view.scrollDOM.scrollTop = saved.scrollTop))
       }
       let raf = 0
@@ -184,8 +216,9 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
         cancelAnimationFrame(raf)
         view.scrollDOM.removeEventListener('scroll', onScroll)
       }
-      // The main note takes the cursor; the side note only if it had it (back from preview).
-      if (!side || getStore().getState().ui.sideFocused) view.focus()
+      // The main note takes the cursor, ready to type; the side note only if it had it (back
+      // from preview). Not when the arrow keys moved along the tabs to it: focus stays on the tab.
+      if (!focusStaysOnTab() && (!side || getStore().getState().ui.sideFocused)) view.focus()
     },
     [noteId, side],
   )
@@ -209,7 +242,8 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
         activeViewUpdated(u.view)
         rememberState(noteId, u.state)
       }
-      if (!u.selectionSet) return
+      // A change made elsewhere moves the cursor along with the text without setting it.
+      if (!u.selectionSet && !u.docChanged) return
       const { anchor, head } = u.state.selection.main
       const prev = s().session.perTab[noteId]
       if (prev?.anchor !== anchor || prev?.head !== head) s().setViewState(noteId, { anchor, head })
@@ -219,7 +253,7 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
 
   return (
     <CodeMirror
-      value={content}
+      value={initialContent}
       initialState={initialState as Parameters<typeof CodeMirror>[0]['initialState']}
       onChange={onChange}
       onUpdate={onUpdate}

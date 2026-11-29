@@ -6,6 +6,7 @@ import { Editor } from '../editor/Editor'
 import { Toolbar } from './Toolbar'
 import { toastStore } from '../../ui/toast'
 import { COMMANDS } from '../../commands/registry'
+import { EDITOR_FONT_MAX, EDITOR_FONT_MIN } from '../../domain/defaults'
 
 function setup(content: string, markdown: boolean) {
   const store = initStore(createAppStore())
@@ -127,7 +128,10 @@ describe('Toolbar', () => {
     expect(s().notes[id].fontSize).toBe(before + 1)
     expect(s().settings.editorFontSize).toBe(before)
     act(() => s().setNoteFontSize(id, 72, false))
-    expect(screen.getByRole('button', { name: 'Larger text' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Larger text' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 
   it('picks a font for this note only, and can go back to the Settings one', async () => {
@@ -156,14 +160,59 @@ describe('Toolbar', () => {
     const { view } = setup('abc', false)
     const undoBtn = () => screen.getByRole('button', { name: 'Undo' })
     const redoBtn = () => screen.getByRole('button', { name: 'Redo' })
-    expect(undoBtn()).toBeDisabled()
-    expect(redoBtn()).toBeDisabled()
+    expect(undoBtn()).toHaveAttribute('aria-disabled', 'true')
+    expect(redoBtn()).toHaveAttribute('aria-disabled', 'true')
     act(() => view.dispatch({ changes: { from: 3, insert: 'd' } }))
-    expect(undoBtn()).toBeEnabled()
-    expect(redoBtn()).toBeDisabled()
+    expect(undoBtn()).not.toHaveAttribute('aria-disabled')
+    expect(redoBtn()).toHaveAttribute('aria-disabled', 'true')
     await user.click(undoBtn())
-    expect(undoBtn()).toBeDisabled()
-    expect(redoBtn()).toBeEnabled()
+    expect(undoBtn()).toHaveAttribute('aria-disabled', 'true')
+    expect(redoBtn()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('Undo and Redo keep keyboard focus once there’s nothing left to do', async () => {
+    const user = userEvent.setup()
+    const { view } = setup('abc', false)
+    act(() => view.dispatch({ changes: { from: 3, insert: 'd' } }))
+    const undoBtn = screen.getByRole('button', { name: 'Undo' })
+    const redoBtn = screen.getByRole('button', { name: 'Redo' })
+    act(() => undoBtn.focus())
+    await user.keyboard('{Enter}')
+    expect(view.state.doc.toString()).toBe('abc')
+    // Browsers drop focus to the page from a button that becomes disabled (jsdom doesn't), so
+    // these only say they're off.
+    expect(undoBtn).toHaveFocus()
+    expect(undoBtn).toBeEnabled()
+    expect(undoBtn).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Enter}')
+    expect(view.state.doc.toString()).toBe('abc')
+    act(() => redoBtn.focus())
+    await user.keyboard('{Enter}')
+    expect(view.state.doc.toString()).toBe('abcd')
+    expect(redoBtn).toHaveFocus()
+    expect(redoBtn).toBeEnabled()
+    expect(redoBtn).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('Smaller and Larger text keep keyboard focus at the smallest and largest size', async () => {
+    const user = userEvent.setup()
+    const { s, id } = setup('abc', false)
+    act(() => s().setNoteFontSize(id, EDITOR_FONT_MIN + 1, false))
+    const smaller = screen.getByRole('button', { name: 'Smaller text' })
+    act(() => smaller.focus())
+    await user.keyboard('{Enter}{Enter}')
+    expect(s().notes[id].fontSize).toBe(EDITOR_FONT_MIN)
+    expect(smaller).toHaveFocus()
+    expect(smaller).toBeEnabled()
+    expect(smaller).toHaveAttribute('aria-disabled', 'true')
+    act(() => s().setNoteFontSize(id, EDITOR_FONT_MAX - 1, false))
+    const larger = screen.getByRole('button', { name: 'Larger text' })
+    act(() => larger.focus())
+    await user.keyboard('{Enter}{Enter}')
+    expect(s().notes[id].fontSize).toBe(EDITOR_FONT_MAX)
+    expect(larger).toHaveFocus()
+    expect(larger).toBeEnabled()
+    expect(larger).toHaveAttribute('aria-disabled', 'true')
   })
 })
 

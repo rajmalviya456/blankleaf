@@ -91,6 +91,7 @@ function Btn({
   label,
   onClick,
   disabled,
+  focusableWhenDisabled,
   pressed,
   keys,
   danger,
@@ -99,25 +100,37 @@ function Btn({
   label: string
   onClick(): void
   disabled?: boolean
+  /**
+   * Disabled with aria-disabled only, for a button that turns itself off as it's used (Undo):
+   * a disabled button would drop keyboard focus to the page.
+   */
+  focusableWhenDisabled?: boolean
   pressed?: boolean
   /** Keyboard shortcut shown in the tooltip. */
   keys?: string
   /** Destructive: turns red on hover and focus. */
   danger?: boolean
 }) {
+  // Off but still focusable: does nothing and looks off. Only the icon fades, so the focus
+  // outline stays at full strength.
+  const off = !!disabled && !!focusableWhenDisabled
+  const look = danger ? `${btn} hover:text-danger focus-visible:text-danger` : btn
   return (
     <button
       type="button"
       aria-label={label}
       title={keys ? `${label} (${keys})` : label}
       aria-pressed={pressed}
-      disabled={disabled}
+      aria-disabled={off || undefined}
+      disabled={disabled && !off}
       // Keep the editor's selection: don't steal focus on mouse down.
       onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      className={danger ? `${btn} hover:text-danger focus-visible:text-danger` : btn}
+      onClick={off ? undefined : onClick}
+      className={
+        off ? `${look} aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-muted` : look
+      }
     >
-      <Icon size={15} strokeWidth={1.75} />
+      <Icon size={15} strokeWidth={1.75} className={off ? 'opacity-35' : undefined} />
     </button>
   )
 }
@@ -390,8 +403,20 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
           : 'flex h-9 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border bg-bg px-2 [scrollbar-width:none]'
       }
     >
-      <Btn icon={Undo2} label="Undo" disabled={!canUndo} onClick={() => view && undo(view)} />
-      <Btn icon={Redo2} label="Redo" disabled={!canRedo} onClick={() => view && redo(view)} />
+      <Btn
+        icon={Undo2}
+        label="Undo"
+        disabled={!canUndo}
+        focusableWhenDisabled
+        onClick={() => view && undo(view)}
+      />
+      <Btn
+        icon={Redo2}
+        label="Redo"
+        disabled={!canRedo}
+        focusableWhenDisabled
+        onClick={() => view && redo(view)}
+      />
       <Sep />
       {(markdown || prose) && <MarkdownGroup view={view} noteId={noteId} />}
       {prose && <Sep />}
@@ -404,6 +429,7 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
             icon={Minus}
             label="Smaller text"
             disabled={size <= EDITOR_FONT_MIN}
+            focusableWhenDisabled
             onClick={() => setSize(size - 1)}
           />
           <SizeInput
@@ -418,6 +444,7 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
             icon={Plus}
             label="Larger text"
             disabled={size >= EDITOR_FONT_MAX}
+            focusableWhenDisabled
             onClick={() => setSize(size + 1)}
           />
         </>

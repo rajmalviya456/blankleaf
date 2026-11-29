@@ -27,7 +27,7 @@ import { runTransform, TRANSFORM_IDS, TRANSFORMS } from '../features/toolbar/tra
 import { canFormat, runFormatCode } from '../features/toolbar/formatCode'
 import type { Shortcut } from '../lib/shortcuts'
 import type { AppState, AppStore } from '../store/store'
-import { editingNote } from '../store/selectors'
+import { canCloseOthers, canCloseToRight, editingNote } from '../store/selectors'
 
 export type CommandSection = 'Note' | 'Tabs' | 'View' | 'Data' | 'App'
 
@@ -58,6 +58,8 @@ const hasOpenText = (s: AppState) => {
   const n = editingNote(s)
   return !!n && !n.locked
 }
+/** That note's editor is showing (not a locked note, nor one showing only its preview). */
+const hasEditor = (s: AppState) => hasOpenText(s) && !!viewForNote(editingNote(s)!.id)
 const st = (ctx: CommandContext) => ctx.store.getState()
 /** The active tab: for commands about tabs themselves. */
 const activeId = (ctx: CommandContext) => st(ctx).session.activeTabId
@@ -121,7 +123,8 @@ export const COMMANDS: Command[] = [
     section: 'Tabs',
     keywords: ['close all'],
     shortcuts: [],
-    when: (s) => hasActive(s) && s.session.openTabIds.length > 1,
+    // Pinned tabs stay open: offered only when there's something to close.
+    when: (s) => !!s.session.activeTabId && canCloseOthers(s, s.session.activeTabId),
     run: (ctx) => {
       const id = activeId(ctx)
       if (id) st(ctx).closeOthers(id)
@@ -132,11 +135,7 @@ export const COMMANDS: Command[] = [
     title: 'Close tabs to the right',
     section: 'Tabs',
     shortcuts: [],
-    when: (s) => {
-      const ids = s.session.openTabIds
-      const i = s.session.activeTabId ? ids.indexOf(s.session.activeTabId) : -1
-      return i >= 0 && i < ids.length - 1
-    },
+    when: (s) => !!s.session.activeTabId && canCloseToRight(s, s.session.activeTabId),
     run: (ctx) => {
       const id = activeId(ctx)
       if (id) st(ctx).closeToRight(id)
@@ -184,7 +183,7 @@ export const COMMANDS: Command[] = [
     run: (ctx) => {
       // The rename box sits on the tab: leave zen so it shows; on phones, in the tabs sheet.
       if (st(ctx).session.zen) st(ctx).toggleZen()
-      st(ctx).setUi({ renamingId: activeId(ctx), paletteOpen: false })
+      st(ctx).setUi({ renamingId: noteId(ctx), paletteOpen: false })
       if (isPhoneNow()) phoneStore.getState().open('tabs')
     },
   },
@@ -287,6 +286,8 @@ export const COMMANDS: Command[] = [
     when: hasOpenText,
     run: (ctx) => {
       const id = noteId(ctx)
+      // Zen hides the panel: leave it, or nothing would show.
+      if (st(ctx).session.zen) st(ctx).toggleZen()
       st(ctx).setUi({ paletteOpen: false })
       if (id) readabilityStore.getState().open(id)
     },
@@ -481,7 +482,12 @@ export const COMMANDS: Command[] = [
     keywords: ['notes', 'panel'],
     shortcuts: [{ code: 'KeyB', mod: true, yieldsToMarkdown: true }],
     only: 'laptop',
-    run: (ctx) => st(ctx).toggleSidebar(),
+    run: (ctx) => {
+      // Zen hides the sidebar: leave it, with the sidebar showing (not closed, unseen).
+      if (!st(ctx).session.zen) return st(ctx).toggleSidebar()
+      st(ctx).toggleZen()
+      st(ctx).setSidebar({ open: true })
+    },
   },
   {
     id: 'library.open',
@@ -523,6 +529,8 @@ export const COMMANDS: Command[] = [
       }
       if (st(ctx).session.zen) st(ctx).toggleZen()
       st(ctx).setSidebar({ open: true, panel: 'trash' })
+      // Focus goes to the list, as Search's goes to its box.
+      st(ctx).setUi({ focusTrash: true })
     },
   },
   {
@@ -683,10 +691,7 @@ export const COMMANDS: Command[] = [
     ],
     // As in VS Code (Shift+Option+F on a Mac is Shift+Ctrl+Option+F here).
     shortcuts: [{ code: 'KeyF', mod2: true, shift: true }],
-    when: (s) => {
-      const n = editingNote(s)
-      return !!n && !n.locked && canFormat(n.language)
-    },
+    when: (s) => hasEditor(s) && canFormat(editingNote(s)!.language),
     run: (ctx) => {
       const n = editingNote(st(ctx))
       const view = editingView(ctx)
@@ -700,7 +705,8 @@ export const COMMANDS: Command[] = [
     section: 'Note',
     keywords: ['transform', 'convert', 'encode', 'decode', 'json', 'yaml', 'base64', 'url'],
     shortcuts: [],
-    when: hasActive,
+    // They change the text in the editor, so they need one showing.
+    when: hasEditor,
     run: (ctx) => {
       const view = editingView(ctx)
       if (view) void runTransform(view, id)

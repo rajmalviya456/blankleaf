@@ -63,4 +63,16 @@ describe('command registry', () => {
     expect(s().session.openTabIds).toEqual([b])
     expect(commandEnabled(others, s())).toBe(false)
   })
+
+  it('offers neither when every tab it would close is pinned: pinned tabs stay open', () => {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    const [a, b] = [s().newNote(), s().newNote()]
+    s().togglePin(a)
+    s().togglePin(b)
+    s().setActive(a)
+    const byId = (id: string) => COMMANDS.find((c) => c.id === id)!
+    expect(commandEnabled(byId('tab.closeOthers'), s())).toBe(false)
+    expect(commandEnabled(byId('tab.closeToRight'), s())).toBe(false)
+  })
 })

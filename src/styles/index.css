@@ -873,6 +873,10 @@ input[type='search']::-webkit-search-decoration {
   background: var(--border);
   pointer-events: none;
 }
+/* In zen the text sits 24px further in (the column's side padding, above): so does the ruler. */
+.np-zen .np-ruler .cm-content::after {
+  left: calc(24px + 14px + var(--np-ruler));
+}
 
 /* Readability: sentences over 25 words. */
 .np-long-sentence {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { composing } from '../../lib/ime'
 
@@ -15,7 +15,7 @@ interface Props {
   anchor?: HTMLElement | null
 }
 
-/** Input used to rename a tab. Enter/blur commits, Escape cancels. */
+/** Input used to rename a tab. Enter, blur or the box going away commits; Escape cancels. */
 export function RenameInput({ initial, onCommit, onCancel, onKeyboardDone, anchor }: Props) {
   const [value, setValue] = useState(initial)
   // Measured once: the tab doesn't move while its rename box is open.
@@ -36,6 +36,17 @@ export function RenameInput({ initial, onCommit, onCancel, onKeyboardDone, ancho
     else onCancel()
   }
 
+  // Taken off the page while it has focus (Back or a drag closing the sheet, the tab closing,
+  // zen mode), the box gets no blur: what was typed is kept then too.
+  const finishOnRemove = useEffectEvent(() => finish(true))
+  useEffect(() => {
+    const el = ref.current
+    return () => {
+      // Still on the page: only StrictMode re-running effects, not the box going away.
+      if (el && !el.isConnected) finishOnRemove()
+    }
+  }, [])
+
   const input = (
     <input
       ref={ref}
@@ -53,6 +64,12 @@ export function RenameInput({ initial, onCommit, onCancel, onKeyboardDone, ancho
         }
       }}
       onPointerDown={(e) => e.stopPropagation()}
+      // A text field like any other: its own menu (paste, spelling) and middle-click. Floated
+      // over a tab, its events still reach the tab's handlers, which would open the tab's menu
+      // or close the tab.
+      onContextMenu={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onAuxClick={(e) => e.stopPropagation()}
       style={
         rect
           ? {

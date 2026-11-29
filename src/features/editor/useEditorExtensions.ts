@@ -4,6 +4,7 @@ import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/sea
 import { EditorState, type Extension } from '@codemirror/state'
 import {
   drawSelection,
+  dropCursor,
   EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
@@ -44,6 +45,9 @@ export function useEditorExtensions({ wrap, settings, large = false }: Options):
     const ext: Extension[] = [
       history(),
       drawSelection(),
+      // drawSelection hides the browser's own caret, so text dragged over the note needs this
+      // one to show where it will land.
+      dropCursor(),
       search({ top: true, createPanel: createFindPanel }),
       EditorState.allowMultipleSelections.of(true),
       EditorState.tabSize.of(tabSize),

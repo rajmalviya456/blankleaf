@@ -35,7 +35,10 @@ async function runCommand(page: Page, title: string) {
   await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
   await page.keyboard.type(title)
-  await expect(page.getByRole('option', { name: startingWith(title) }).first()).toBeVisible()
+  // Enter runs the highlighted one.
+  await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
+    startingWith(title),
+  )
   await page.keyboard.press('Enter')
 }
 

@@ -230,12 +230,14 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                 <div className={row + ' justify-between'}>
                   <span className="pl-[30px]">Text size</span>
                   <span className="flex items-center gap-1">
+                    {/* Off at the limit but still focusable (aria-disabled), so pressing one
+                        there keeps keyboard focus; only the icon fades, not the focus ring. */}
                     <button
                       type="button"
                       aria-label="Smaller text"
-                      disabled={size <= PHONE_FONT_MIN}
-                      onClick={() => setSize(size - 1)}
-                      className="grid size-11 place-items-center rounded-lg text-fg-muted active:bg-bg-hover disabled:opacity-35"
+                      aria-disabled={size <= PHONE_FONT_MIN || undefined}
+                      onClick={() => size > PHONE_FONT_MIN && setSize(size - 1)}
+                      className="grid size-11 place-items-center rounded-lg text-fg-muted active:bg-bg-hover aria-disabled:active:bg-transparent aria-disabled:[&>svg]:opacity-35"
                     >
                       <Minus size={17} />
                     </button>
@@ -243,9 +245,9 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                     <button
                       type="button"
                       aria-label="Larger text"
-                      disabled={size >= PHONE_FONT_MAX}
-                      onClick={() => setSize(size + 1)}
-                      className="grid size-11 place-items-center rounded-lg text-fg-muted active:bg-bg-hover disabled:opacity-35"
+                      aria-disabled={size >= PHONE_FONT_MAX || undefined}
+                      onClick={() => size < PHONE_FONT_MAX && setSize(size + 1)}
+                      className="grid size-11 place-items-center rounded-lg text-fg-muted active:bg-bg-hover aria-disabled:active:bg-transparent aria-disabled:[&>svg]:opacity-35"
                     >
                       <Plus size={17} />
                     </button>

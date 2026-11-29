@@ -40,3 +40,22 @@ export function trashedNotes(s: AppState): Note[] {
     .filter((n) => n.deletedAt !== null)
     .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0))
 }
+
+/** Whether "Close others" would close anything: pinned tabs stay open. */
+export function canCloseOthers(s: AppState, id: string): boolean {
+  return s.session.openTabIds.some((x) => x !== id && !s.notes[x]?.pinned)
+}
+
+/** Whether closing the tabs after `id` would close anything: pinned tabs stay open. */
+export function canCloseToRight(s: AppState, id: string): boolean {
+  const ids = s.session.openTabIds
+  const at = ids.indexOf(id)
+  return at >= 0 && ids.slice(at + 1).some((x) => !s.notes[x]?.pinned)
+}
+
+/** Where tab `id` can move to: pinned tabs stay among the pinned ones, the rest after them. */
+export function tabMoveRange(s: AppState, id: string): [first: number, last: number] {
+  const ids = s.session.openTabIds
+  const pinned = ids.filter((x) => s.notes[x]?.pinned).length
+  return s.notes[id]?.pinned ? [0, pinned - 1] : [pinned, ids.length - 1]
+}

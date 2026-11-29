@@ -1,13 +1,16 @@
+import { getStore } from '../../store/store'
+
 /**
- * What was typed into the palette while its code was still loading. The real palette starts
- * with it, so a fast ⌘K-then-type never loses letters (or sends them into the note).
+ * Typing in the stand-in shown while the command palette's code loads (PaletteLoading). The text
+ * goes straight into the palette's own (ui.paletteQuery), so the palette starts with every letter
+ * however fast someone types. An Enter is kept here until the palette can run its top result.
  */
-let pending = ''
 let submitted = false
 
-export function setPendingQuery(q: string) {
-  pending = q
+/** A letter typed after Enter cancels that Enter. */
+export function typeWhileLoading(q: string) {
   submitted = false
+  getStore().getState().setUi({ paletteQuery: q })
 }
 
 /** Enter was pressed while loading: the palette runs its top result once it is ready. */
@@ -19,15 +22,4 @@ export function takePendingSubmit(): boolean {
   const s = submitted
   submitted = false
   return s
-}
-
-/** Read without clearing: safe in a render, which React may run more than once. */
-export function peekPendingQuery(): string {
-  return pending
-}
-
-export function takePendingQuery(): string {
-  const q = pending
-  pending = ''
-  return q
 }

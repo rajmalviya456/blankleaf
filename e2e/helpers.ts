@@ -25,6 +25,20 @@ export async function openPhoneApp(page: Page) {
 
 export const noteBar = (page: Page) => page.getByRole('banner', { name: 'Note bar' })
 
+/**
+ * Until every animation that ends has ended (a dialog fading in, a panel sliding in): a check
+ * made part-way sees a dialog that isn't on screen yet. Endless ones (the cursor) don't count.
+ */
+export async function settle(page: Page) {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity,
+      ),
+  )
+}
+
 /** `text` for a RegExp, taken as written: command titles hold "(", "?" and "…". */
 const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

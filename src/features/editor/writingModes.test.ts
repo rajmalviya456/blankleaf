@@ -1,4 +1,5 @@
-import { EditorState } from '@codemirror/state'
+import { cursorDocEnd, selectAll } from '@codemirror/commands'
+import { EditorState, type StateCommand, type Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterEach, describe, expect, it } from 'vitest'
 import { focusMode, typewriter } from './writingModes'
@@ -12,6 +13,13 @@ function make(doc: string, cursor: number, ext = focusMode) {
     parent: document.body,
   })
   return view
+}
+
+/** The transaction a command makes, without applying it. */
+function made(v: EditorView, command: StateCommand): Transaction {
+  const trs: Transaction[] = []
+  command({ state: v.state, dispatch: (tr) => void trs.push(tr) })
+  return trs[0]
 }
 
 const dimmed = (v: EditorView) =>
@@ -47,6 +55,17 @@ describe('typewriter mode', () => {
     const v = make('a\nb\nc', 0, typewriter)
     const tr = v.state.update({ selection: { anchor: 2 }, userEvent: 'select.pointer' })
     expect(tr.effects).toHaveLength(0)
+  })
+
+  it('leaves Select all alone, so the page doesn’t jump to the end', () => {
+    const tr = made(make('a\nb\nc', 0, typewriter), selectAll)
+    expect(tr.selection?.main).toMatchObject({ from: 0, to: 5 })
+    expect(tr.effects).toHaveLength(0)
+  })
+
+  it('still keeps the line in the middle as the cursor moves with the keys', () => {
+    const tr = made(make('a\nb\nc', 0, typewriter), cursorDocEnd)
+    expect(tr.effects.length).toBeGreaterThan(0)
   })
 
   it('leaves room below the last line so it can sit in the middle too', () => {

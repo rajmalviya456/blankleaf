@@ -16,6 +16,7 @@ import { exportNote } from '../backup/actions'
 import { shareStore } from '../share/shareStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { requestCloseTab } from '../tabs/requestCloseTab'
+import { canCloseOthers, canCloseToRight, tabMoveRange } from '../../store/selectors'
 import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
 import type { ActionItem } from './ActionSheet'
@@ -27,6 +28,7 @@ export function tabActionItems(noteId: string): ActionItem[] {
   if (!note) return []
   const ids = s.session.openTabIds
   const at = ids.indexOf(noteId)
+  const [first, last] = tabMoveRange(s, noteId)
   return [
     { label: 'Rename', icon: Pencil, onSelect: () => s.setUi({ renamingId: noteId }) },
     {
@@ -68,18 +70,20 @@ export function tabActionItems(noteId: string): ActionItem[] {
     {
       label: 'Close others',
       icon: XCircle,
+      disabled: !canCloseOthers(s, noteId),
       onSelect: () => getStore().getState().closeOthers(noteId),
     },
     {
       label: 'Close tabs below',
       icon: XCircle,
-      disabled: at === ids.length - 1,
+      disabled: !canCloseToRight(s, noteId),
       onSelect: () => getStore().getState().closeToRight(noteId),
     },
     {
       label: 'Move up',
       icon: ArrowUp,
-      disabled: at <= 0,
+      // Pinned tabs stay before the rest.
+      disabled: at <= first,
       onSelect: () =>
         getStore()
           .getState()
@@ -88,7 +92,7 @@ export function tabActionItems(noteId: string): ActionItem[] {
     {
       label: 'Move down',
       icon: ArrowDown,
-      disabled: at === ids.length - 1,
+      disabled: at >= last,
       onSelect: () =>
         getStore()
           .getState()

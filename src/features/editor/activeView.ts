@@ -32,6 +32,22 @@ export function activeViewUpdated(view: EditorView): void {
 
 export const getActiveView = (): EditorView | null => current
 
+/**
+ * A tab the arrow keys just moved focus to. The note it opens leaves the focus there, so the
+ * arrows keep going along the tabs (WAI-ARIA tabs); every other way of opening a note puts the
+ * cursor in it, ready to type.
+ */
+let arrowedTab: Element | null = null
+
+export function keepFocusOnTab(tab: Element | null): void {
+  arrowedTab = tab
+  // Only for the note this switch opens.
+  if (tab) requestAnimationFrame(() => (arrowedTab = null))
+}
+
+export const focusStaysOnTab = (): boolean =>
+  arrowedTab !== null && document.activeElement === arrowedTab
+
 /** Each note's mounted editor, so work aimed at a note (voice typing) survives a redraw. */
 const byNote = new Map<string, EditorView>()
 

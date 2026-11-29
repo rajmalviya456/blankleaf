@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react'
 import { displayTitle } from '../../domain/title'
 import { useIsWide } from '../../lib/media'
-import { lazy, Suspense, useCallback, useEffect } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { useCalmValue } from '../../lib/useCalmValue'
 import { canChunk } from '../../features/editor/previewChunks'
 import { toggleTaskAt } from '../../features/checklist/taskToggle'
@@ -59,6 +59,51 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
   )
 }
 
+/**
+ * The preview's scroller: a stop for the keyboard, so a preview with no links can still be
+ * scrolled. Shown in place of the editor, it takes the focus the editor had.
+ */
+function PreviewPane({
+  noteId,
+  side,
+  replacesEditor = false,
+  className,
+  children,
+}: {
+  noteId: string
+  side: boolean
+  replacesEditor?: boolean
+  className: string
+  children: ReactNode
+}) {
+  const title = useAppStore((s) => {
+    const note = s.notes[noteId]
+    return note ? displayTitle(note) : ''
+  })
+  const pane = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!replacesEditor) return
+    // Only from the editor it replaces (gone now, which leaves focus on the page), from nowhere
+    // or from the palette that switched it (on its way out): focus anywhere else stays put.
+    const now = document.activeElement
+    const free =
+      !now || now === document.body || !!now.closest('[role="dialog"][data-state="closed"]')
+    // The side note's preview only if the side note had the cursor.
+    if (free && (!side || getStore().getState().ui.sideFocused))
+      pane.current?.focus({ preventScroll: true })
+  }, [replacesEditor, side])
+  return (
+    <section
+      ref={pane}
+      tabIndex={0}
+      aria-label={`Preview: ${title}`}
+      className={`np-preview-pane overflow-y-auto ${className}`}
+    >
+      {children}
+    </section>
+  )
+}
+
 function NoteView(props: { noteId: string; viewOverride?: 'edit' | 'preview' }) {
   const locked = useAppStore((s) => !!s.notes[props.noteId]?.locked)
   if (!locked) return <OpenNote {...props} />
@@ -93,9 +138,9 @@ function OpenNote({
 
   if (view === 'preview')
     return (
-      <div className="np-preview-pane min-h-0 flex-1 overflow-y-auto">
+      <PreviewPane noteId={noteId} side={side} replacesEditor className="min-h-0 flex-1">
         <Preview source={deferred} noteId={noteId} />
-      </div>
+      </PreviewPane>
     )
   // Edit and Split keep the editor in the same place, so switching between them doesn't
   // rebuild it (and lose the cursor).
@@ -112,9 +157,9 @@ function OpenNote({
         <Editor noteId={noteId} side={side} />
       </div>
       {split && (
-        <div className="np-preview-pane min-h-0 min-w-0 overflow-y-auto bg-bg">
+        <PreviewPane noteId={noteId} side={side} className="min-h-0 min-w-0 bg-bg">
           <Preview source={deferred} noteId={noteId} />
-        </div>
+        </PreviewPane>
       )}
     </div>
   )

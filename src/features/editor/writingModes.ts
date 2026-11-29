@@ -8,8 +8,9 @@ import {
 } from '@codemirror/view'
 
 /**
- * Typewriter mode: while you type or move with the keys, the cursor's line stays in the middle
- * of the editor. Mouse selections are left alone, so dragging doesn't make the page jump.
+ * Typewriter mode: while you type or move the cursor with the keys, its line stays in the middle
+ * of the editor. Selecting is left alone (with the mouse, Select all, Shift and the arrows), so
+ * dragging doesn't make the page jump and Select all doesn't take it to the end.
  */
 export const typewriter: Extension = [
   EditorState.transactionExtender.of((tr) => {
@@ -17,6 +18,8 @@ export const typewriter: Extension = [
     if (!tr.isUserEvent('input') && !tr.isUserEvent('delete') && !tr.isUserEvent('select'))
       return null
     if (tr.isUserEvent('select.pointer')) return null
+    // Text being selected (Select all, Shift with the arrows) isn't the cursor moving.
+    if (tr.isUserEvent('select') && !tr.newSelection.main.empty) return null
     return { effects: EditorView.scrollIntoView(tr.newSelection.main.head, { y: 'center' }) }
   }),
   EditorView.editorAttributes.of({ class: 'cm-typewriter' }),

@@ -18,13 +18,18 @@ import {
 } from '@dnd-kit/sortable'
 import { ChevronDown, Plus } from 'lucide-react'
 import { TemplateMenu } from '../templates/TemplateMenu'
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { orderedTabs } from '../../store/selectors'
 import { getStore, useAppStore } from '../../store/store'
+import { keepFocusOnTab } from '../editor/activeView'
 import { TabItem } from './TabItem'
 import { TabOverflowMenu } from './TabOverflowMenu'
 import { requestCloseTab } from './requestCloseTab'
+import { tabAnnouncements, tabKeyboardCodes } from './tabDragA11y'
+
+/** Pixels a wheel "line" scrolls, for wheels that count in lines rather than pixels. */
+const LINE_PX = 40
 
 export function TabBar({ actions }: { actions?: ReactNode }) {
   const tabs = useAppStore(useShallow(orderedTabs))
@@ -44,8 +49,33 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
         ? { activationConstraint: { delay: 200, tolerance: 5 } }
         : { activationConstraint: { distance: 5 } },
     ),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: tabKeyboardCodes,
+    }),
   )
+
+  // A plain mouse wheel only goes up and down: over a strip that overflows, it moves it
+  // sideways. Trackpads, tilting wheels and Shift+wheel scroll sideways already; Ctrl+wheel
+  // zooms. A listener of its own: React's onWheel can't keep the page from scrolling as well.
+  useEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if (e.shiftKey || e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+      if (el.scrollWidth <= el.clientWidth) return
+      e.preventDefault()
+      const unit =
+        e.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? LINE_PX
+          : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? el.clientWidth
+            : 1
+      el.scrollLeft += e.deltaY * unit
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
 
   const requestClose = requestCloseTab
 
@@ -61,6 +91,7 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
         sensors={sensors}
         collisionDetection={closestCenter}
         modifiers={[restrictToHorizontalAxis]}
+        accessibility={{ announcements: tabAnnouncements }}
         onDragEnd={onDragEnd}
       >
         <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
@@ -70,9 +101,12 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
             aria-label="Open notes"
             data-fade={edges}
             onKeyDown={(e) => {
-              // Arrow keys, Home and End move between tabs (the WAI-ARIA tabs pattern).
-              const at = tabs.findIndex((t) => t.id === activeId)
-              const last = tabs.length - 1
+              // Arrow keys, Home and End move between tabs (the WAI-ARIA tabs pattern). They
+              // skip the note shown beside: choosing it would swap the two.
+              const side = s().session.splitNoteId
+              const order = tabs.filter((t) => t.id !== side)
+              const at = order.findIndex((t) => t.id === activeId)
+              const last = order.length - 1
               const to =
                 e.key === 'ArrowRight'
                   ? at === last
@@ -89,15 +123,19 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
                         : -1
               if (
                 to < 0 ||
-                !tabs[to] ||
+                !order[to] ||
                 (e.target as HTMLElement).getAttribute('role') !== 'tab' ||
                 // Moving a tab with the keyboard (Space, then arrows) is dnd-kit's.
                 (e.target as HTMLElement).getAttribute('aria-pressed') === 'true'
               )
                 return
               e.preventDefault()
-              getStore().getState().setActive(tabs[to].id)
-              e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus()
+              const els = e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')
+              const next = els[tabs.indexOf(order[to])] ?? null
+              // The note it opens leaves the focus on the tab.
+              keepFocusOnTab(next)
+              s().setActive(order[to].id)
+              next?.focus()
             }}
             className="np-fade-x flex min-w-0 items-end gap-0.5 overflow-x-auto [scrollbar-width:none]"
           >

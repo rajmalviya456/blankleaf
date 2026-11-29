@@ -1,6 +1,7 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { useRef, type ReactNode } from 'react'
 import type { Note } from '../../domain/types'
+import { canCloseOthers, canCloseToRight } from '../../store/selectors'
 import { getStore } from '../../store/store'
 import { useIsWide } from '../../lib/media'
 import { exportNote } from '../backup/actions'
@@ -12,7 +13,7 @@ import { tagsStore } from '../tags/tagsStore'
 import { lockStore } from '../lock/lockStore'
 import { shareStore } from '../share/shareStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
-import { keepMovedFocus } from '../toolbar/toolbarStyles'
+import { copyAllText, keepMovedFocus } from '../toolbar/toolbarStyles'
 import { refocus } from '../../ui/refocus'
 
 interface Props {
@@ -29,7 +30,8 @@ const itemClass = `${itemBase} data-[highlighted]:text-fg`
 export function TabContextMenu({ note, onClose, children }: Props) {
   const wide = useIsWide()
   const s = () => getStore().getState()
-  const copy = () => void navigator.clipboard?.writeText(note.content).catch(() => {})
+  // Says it's copied, or that the browser blocked it, like Copy all text elsewhere.
+  const copy = () => void copyAllText(note.id)
   const trigger = useRef<HTMLElement>(null)
   /** What had focus as a press began: a right-click focuses the tab on its way to the menu. */
   const pressed = useRef<Element | null>(null)
@@ -121,10 +123,18 @@ export function TabContextMenu({ note, onClose, children }: Props) {
           <ContextMenu.Item className={itemClass} onSelect={() => onClose(note.id)}>
             Close
           </ContextMenu.Item>
-          <ContextMenu.Item className={itemClass} onSelect={() => s().closeOthers(note.id)}>
+          <ContextMenu.Item
+            className={itemClass}
+            disabled={!canCloseOthers(s(), note.id)}
+            onSelect={() => s().closeOthers(note.id)}
+          >
             Close others
           </ContextMenu.Item>
-          <ContextMenu.Item className={itemClass} onSelect={() => s().closeToRight(note.id)}>
+          <ContextMenu.Item
+            className={itemClass}
+            disabled={!canCloseToRight(s(), note.id)}
+            onSelect={() => s().closeToRight(note.id)}
+          >
             Close to the right
           </ContextMenu.Item>
           <ContextMenu.Separator className="my-1 h-px bg-border" />

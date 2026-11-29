@@ -26,9 +26,9 @@ export function startOnBlankLeaf(store: StoreApi<AppStore>): void {
   }
   const blank = isEmpty(previous) ? previous! : s().newNote()
   s().setActive(blank)
-  // The tab used last closes last, so "Reopen closed tab" brings it back first.
-  const others = s().session.openTabIds.filter((id) => id !== blank && id !== previous)
-  for (const id of others) s().closeTab(id)
+  // Closed together, so "Reopen closed tab" brings them back in their order. The tab used last
+  // closes last, so it comes back first.
+  s().closeTabs(s().session.openTabIds.filter((id) => id !== blank && id !== previous))
   if (previous && previous !== blank) s().closeTab(previous)
   s().setSplitNote(null)
 }
