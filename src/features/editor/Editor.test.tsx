@@ -1,7 +1,9 @@
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { language } from '@codemirror/language'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { whenParsed } from '../../../tests/editor'
+import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
 import { Editor } from './Editor'
 
@@ -52,6 +54,104 @@ describe('Editor', () => {
     const { container } = render(<Editor noteId={id} />)
     const view = EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!
     expect(view.state.selection.main.head).toBe(2)
+  })
+})
+
+describe('Editor and changes made elsewhere', () => {
+  // A box ticked in the split preview, a version restored, another window's typing.
+  it('a box ticked elsewhere leaves the cursor where it was', () => {
+    const text = '# Shopping\n\n- [ ] Buy milk\n- [ ] Call Sam about the budget'
+    const ticked = text.replace('- [ ]', '- [x]')
+    const { view, id, s } = setup(text)
+    act(() => view.dispatch({ selection: { anchor: 34 } }))
+    act(() => s().updateContent(id, ticked))
+    expect(view.state.doc.toString()).toBe(ticked)
+    expect(view.state.selection.main.head).toBe(34)
+  })
+
+  it('text added above moves the cursor along with its words, and the session keeps up', () => {
+    const { view, id, s } = setup('one\ntwo')
+    act(() => view.dispatch({ selection: { anchor: 5 } }))
+    act(() => s().updateContent(id, 'zero\none\ntwo'))
+    expect(view.state.selection.main.head).toBe(10)
+    // Back on this tab later, the cursor is still after the "t" of "two".
+    expect(s().session.perTab[id]).toMatchObject({ anchor: 10, head: 10 })
+  })
+
+  it('a change made elsewhere isn’t saved again as typing, and typing after it still saves', () => {
+    const { view, id, s } = setup('one')
+    const save = vi.spyOn(s(), 'updateContent')
+    act(() => s().updateContent(id, 'one two'))
+    expect(save).toHaveBeenCalledTimes(1)
+    act(() => view.dispatch({ changes: { from: 7, insert: '!' }, selection: { anchor: 8 } }))
+    expect(s().notes[id].content).toBe('one two!')
+  })
+})
+
+describe('Editor focus as notes switch', () => {
+  function app(texts: string[]) {
+    const store = initStore(createAppStore())
+    const ids = texts.map((text) => store.getState().newNote({ content: text }))
+    store.getState().setActive(ids[0])
+    render(<App />)
+    const tabs = () =>
+      within(screen.getByRole('tablist', { name: 'Open notes' })).getAllByRole('tab')
+    const note = () => document.querySelector('.cm-content') as HTMLElement
+    return { store, ids, tabs, note }
+  }
+
+  it('arrowing along the tabs keeps focus on the tabs (WAI-ARIA tabs), not in the note', () => {
+    const { store, ids, tabs } = app(['one', 'two', 'three'])
+    const right = () =>
+      act(() => void fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' }))
+    act(() => tabs()[0].focus())
+    right()
+    right()
+    expect(tabs()[2]).toHaveFocus()
+    expect(store.getState().session.activeTabId).toBe(ids[2])
+  })
+
+  it('the note showing takes focus when the note before had it, or nothing did', () => {
+    const { store, ids, note } = app(['one', 'two'])
+    expect(note()).toHaveFocus()
+    act(() => store.getState().nextTab(1))
+    expect(store.getState().session.activeTabId).toBe(ids[1])
+    expect(note()).toHaveTextContent('two')
+    expect(note()).toHaveFocus()
+  })
+
+  it('a click on a tab, or on New note, puts the cursor in the note so typing goes there', async () => {
+    const { store, tabs, note } = app(['one', 'two'])
+    const user = userEvent.setup()
+    await user.click(tabs()[1])
+    expect(note()).toHaveTextContent('two')
+    expect(note()).toHaveFocus()
+    await user.click(screen.getAllByRole('button', { name: 'New note' })[0])
+    await user.keyboard('hi')
+    const s = store.getState()
+    expect(s.notes[s.session.activeTabId!].content).toBe('hi')
+  })
+
+  it('opening the app with the Search panel showing still puts the cursor in the note', () => {
+    const store = initStore(createAppStore())
+    store.getState().newNote({ content: 'one' })
+    store.getState().setSidebar({ open: true, panel: 'search' })
+    render(<App />)
+    expect(document.querySelector('.cm-content')).toHaveFocus()
+  })
+})
+
+describe('opening a note at a search match', () => {
+  it('shows the match, not the place the note was scrolled to before', async () => {
+    const store = initStore(createAppStore())
+    const id = store.getState().newNote({ content: 'match\n' + 'line\n'.repeat(200) })
+    store.getState().setViewState(id, { anchor: 900, head: 900, scrollTop: 800 })
+    store.getState().reveal(id, 0, 5)
+    const { container } = render(<Editor noteId={id} />)
+    const view = EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!
+    expect(view.state.selection.main).toMatchObject({ from: 0, to: 5 })
+    await act(() => new Promise((r) => requestAnimationFrame(() => r(null))))
+    expect(view.scrollDOM.scrollTop).not.toBe(800)
   })
 })
 
@@ -148,5 +248,19 @@ describe('Editor on a phone', () => {
     await act(() => new Promise((r) => setTimeout(r, 50)))
     expect(view.state.doc.toString()).toBe('My note')
     expect(s().notes[id].content).toBe('My note')
+  })
+})
+
+describe('Editor drag and drop', () => {
+  it('text dragged over the note shows where it will land', () => {
+    const { view } = setup('Buy milk\nCall Sam')
+    const over = new Event('dragover', { bubbles: true, cancelable: true })
+    Object.defineProperty(over, 'dataTransfer', {
+      value: { files: [], types: ['text/plain'], getData: () => '', dropEffect: 'move' },
+    })
+    Object.defineProperty(over, 'clientX', { value: 0 })
+    Object.defineProperty(over, 'clientY', { value: 0 })
+    act(() => void view.contentDOM.querySelector('.cm-line')!.dispatchEvent(over))
+    expect(view.dom.querySelector('.cm-dropCursor')).not.toBeNull()
   })
 })

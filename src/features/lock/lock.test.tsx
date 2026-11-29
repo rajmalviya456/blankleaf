@@ -8,7 +8,11 @@ import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions, saveVersion } from '../../db/versionsRepo'
 import { cleanLocked } from '../../domain/locked'
 import { registerStorage } from '../../store/dataReset'
-import { startPersistence, type Persistence } from '../../store/persistence'
+import {
+  startPersistence,
+  type Persistence,
+  type PersistenceOptions,
+} from '../../store/persistence'
 import { createAppStore, initStore } from '../../store/store'
 import { backupText, parseBackup } from '../backup/backup'
 import { searchNotes } from '../sidebar/search'
@@ -34,11 +38,11 @@ let db: BlankleafDB
 let persistence: Persistence
 let media: ReturnType<typeof stubMedia> | undefined
 
-function setup(patch = {}) {
+function setup(patch = {}, delays: PersistenceOptions = { contentDelay: 0, sessionDelay: 0 }) {
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote({ content: SECRET, ...patch })
-  persistence = startPersistence(store, db, { contentDelay: 0, sessionDelay: 0 })
+  persistence = startPersistence(store, db, delays)
   registerStorage(db, persistence)
   return { store, s, id }
 }
@@ -219,6 +223,35 @@ it('removing the lock gives the note back as normal text', async () => {
   await user.click(await screen.findByRole('button', { name: 'Remove lock' }))
   expect(s().notes[id].content).toBe(SECRET)
   expect(s().notes[id].locked).toBeUndefined()
+})
+
+it('words typed just before leaving the page are saved as soon as they’re sealed', async () => {
+  // The app's own save delays: a write that waits them out may never happen.
+  const { store, id } = setup({}, {})
+  lockStore.getState().open(id)
+  await lockNote(id, PASSWORD)
+  act(() => lockStore.getState().close())
+  const user = userEvent.setup()
+  const { container } = render(<App />)
+  await user.type(await screen.findByLabelText('Password'), `${PASSWORD}{Enter}`)
+  await waitFor(() => expect(container).toHaveTextContent(SECRET))
+  await user.click(container.querySelector('.cm-content')!)
+  await user.keyboard(' last words')
+
+  let sealedAt = 0
+  let savedAt = 0
+  store.subscribe((next, prev) => {
+    if (next.notes[id]?.locked !== prev.notes[id]?.locked) sealedAt = performance.now()
+  })
+  persistence.onWrite((e) => {
+    if (e.t === 'note' && e.id === id) savedAt = performance.now()
+  })
+  window.dispatchEvent(new Event('pagehide'))
+  await waitFor(() => expect(savedAt).toBeGreaterThan(0))
+  // Not after the 300 ms save delay: the page may be gone by then.
+  expect(savedAt - sealedAt).toBeLessThan(300)
+  const stored = await db.notes.get(id)
+  expect((await unseal(PASSWORD, stored!.locked!)).text).toContain('last words')
 })
 
 it('the lock dialog insists on a matching password and the warning', async () => {

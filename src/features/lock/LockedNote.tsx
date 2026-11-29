@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNoteFont } from '../editor/useNoteFont'
 import { useNoteFontSize } from '../editor/useNoteFontSize'
 import { displayTitle } from '../../domain/title'
+import { flushStorage } from '../../store/dataReset'
 import { getStore, useAppStore } from '../../store/store'
 import { toast } from '../../ui/toast'
 import { calmEditorTheme } from '../editor/theme'
@@ -114,12 +115,18 @@ function UnlockedEditor({
 
   useEffect(() => {
     const save = saveNow.current
-    const onHide = () => document.visibilityState === 'hidden' && save()
+    // Leaving the page: write the text as soon as it's sealed, as other notes are written on
+    // hide, not after the usual save delay. By then the page may be gone.
+    const leave = () => {
+      save()
+      void queue.current.then(flushStorage)
+    }
+    const onHide = () => document.visibilityState === 'hidden' && leave()
     document.addEventListener('visibilitychange', onHide)
-    window.addEventListener('pagehide', save)
+    window.addEventListener('pagehide', leave)
     return () => {
       document.removeEventListener('visibilitychange', onHide)
-      window.removeEventListener('pagehide', save)
+      window.removeEventListener('pagehide', leave)
       save()
     }
   }, [])

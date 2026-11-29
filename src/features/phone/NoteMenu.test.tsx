@@ -102,9 +102,25 @@ describe('Note menu', () => {
     await user.click(within(menu).getByRole('button', { name: 'Smaller text' }))
     await user.click(within(menu).getByRole('button', { name: 'Smaller text' }))
     expect(s().notes[id].phoneFontSize).toBeUndefined()
-    expect(within(menu).getByRole('button', { name: 'Smaller text' })).toBeDisabled()
+    expect(within(menu).getByRole('button', { name: 'Smaller text' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     expect(s().settings.phoneEditorFontSize).toBe(16)
     expect(s().notes[id].fontSize).toBeUndefined()
+  })
+
+  it('text size − stays reachable by keyboard at the smallest size, and does nothing', async () => {
+    const { s, id, user } = setup()
+    const menu = await openMenu()
+    const smaller = within(menu).getByRole('button', { name: 'Smaller text' })
+    // A disabled button can't hold focus: pressing it to the limit would drop focus to the page.
+    act(() => smaller.focus())
+    expect(smaller).toHaveFocus()
+    expect(smaller).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Enter}')
+    expect(s().notes[id].phoneFontSize).toBeUndefined()
+    expect(smaller).toHaveFocus()
   })
 
   it('font picks this note’s font; the Settings font follows Settings again', async () => {

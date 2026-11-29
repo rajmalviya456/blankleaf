@@ -28,6 +28,14 @@ function editor(doc: string, cursor = doc.length) {
 const suggest = (v: EditorView) =>
   slashSource(new CompletionContext(v.state, v.state.selection.main.head, false))
 
+/** The note's top-level blocks, as Markdown reads them. */
+function blocks(v: EditorView) {
+  forceParsing(v, v.state.doc.length, 1000)
+  const names: string[] = []
+  for (let n = syntaxTree(v.state).topNode.firstChild; n; n = n.nextSibling) names.push(n.name)
+  return names
+}
+
 /** Pick an item the way the menu does. */
 function pick(v: EditorView, label: string) {
   const result = suggest(v)!
@@ -71,6 +79,42 @@ describe('slash menu', () => {
     pick(v, 'Code block')
     expect(v.state.doc.toString()).toBe('```\n\n```')
     expect(v.state.selection.main.head).toBe(4)
+  })
+
+  it('a code block typed before text goes on lines of its own, with the text after it', () => {
+    // A fence can't share its closing line: "```Buy milk" would turn the rest of the note to code.
+    const v = editor('/Buy milk\n\n# Heading', 1)
+    pick(v, 'Code block')
+    expect(v.state.doc.toString()).toBe('```\n\n```\nBuy milk\n\n# Heading')
+    expect(v.state.selection.main.head).toBe(4)
+    expect(blocks(v)).toContain('ATXHeading1')
+  })
+
+  it('a table typed before text keeps the text out of its cells', () => {
+    // Right under a table, a line would join it as another row: a blank line keeps it apart.
+    const v = editor('/Buy milk', 1)
+    pick(v, 'Table')
+    expect(v.state.doc.toString()).toBe(
+      '| Column | Column |\n| ------ | ------ |\n|        |        |\n\nBuy milk',
+    )
+    expect(blocks(v)).toEqual(['Table', 'Paragraph'])
+    expect(v.state.doc.lineAt(v.state.selection.main.head).number).toBe(3)
+  })
+
+  it('a table typed above a line of text keeps that line out of it', () => {
+    const v = editor('/\nBuy milk', 1)
+    pick(v, 'Table')
+    expect(v.state.doc.toString()).toBe(
+      '| Column | Column |\n| ------ | ------ |\n|        |        |\n\nBuy milk',
+    )
+    expect(blocks(v)).toEqual(['Table', 'Paragraph'])
+    expect(v.state.doc.lineAt(v.state.selection.main.head).number).toBe(3)
+  })
+
+  it('a code block typed above a line of text needs no gap', () => {
+    const v = editor('/\nBuy milk', 1)
+    pick(v, 'Code block')
+    expect(v.state.doc.toString()).toBe('```\n\n```\nBuy milk')
   })
 
   it('a table puts the cursor in the first cell', () => {
