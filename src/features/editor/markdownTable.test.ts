@@ -83,6 +83,17 @@ describe('Tab in a table', () => {
     expect(next.state.doc.lineAt(next.at).number).toBe(4)
   })
 
+  it('a table inside a list item stays in it: every row keeps its indent', () => {
+    const doc = '- item\n  | a | b |\n  | - | - |\n  | 1 | 2 |\n- next'
+    const r = press(doc, doc.indexOf('a |'))
+    expect(r.doc).toBe('- item\n  | a   | b   |\n  | --- | --- |\n  | 1   | 2   |\n- next')
+    expect(cellAt(r)).toBe('b')
+    // So does a new row, from the last cell.
+    const next = press(r.doc, r.doc.indexOf('2'))
+    expect(next.doc.split('\n')[4]).toBe('  |     |     |')
+    expect(next.state.doc.lineAt(next.at).number).toBe(5)
+  })
+
   it('does nothing outside a table, or in a code block', () => {
     expect(press('just text | with a pipe', 3).handled).toBe(false)
     expect(press('```\n| a | b |\n| - | - |\n```', 6).handled).toBe(false)

@@ -18,27 +18,97 @@ function done(view: EditorView) {
   return true
 }
 
-/** Wrap or unwrap each selection in `mark` (e.g. `**` for bold). */
+const HEADING = /^#{1,6} /
+/** A line's indent and quote markers, then its list marker if it has one. */
+const LIST = /^((?:[ \t]*>[ \t]?)*[ \t]*)([-*+] \[[ xX]\] |[-*+] |\d+\. )?/
+const QUOTE = /^([ \t]*)> ?/
+/** A line with nothing on it but spaces and quote markers. */
+const BLANK = /^[ \t>]*$/
+
+/** Where a line's heading marker goes, after any quote or list marker, and its length now. */
+function headingAt(text: string): [at: number, length: number] {
+  const at = LIST.exec(text)![0].length
+  return [at, HEADING.exec(text.slice(at))?.[0].length ?? 0]
+}
+
+type Span = { from: number; to: number }
+
+/**
+ * The text a selection covers on each of its lines: after the line's list, quote or heading
+ * marker, without the space at either end or the line break. Lines with no text are left out.
+ */
+function textSpans(state: EditorState, r: SelectionRange): Span[] {
+  const { doc } = state
+  const spans: Span[] = []
+  const last = doc.lineAt(r.to).number
+  for (let n = doc.lineAt(r.from).number; n <= last; n++) {
+    const line = doc.line(n)
+    const [at, heading] = headingAt(line.text)
+    const from = Math.max(r.from, line.from + at + heading)
+    const to = Math.min(r.to, line.to)
+    const text = from < to ? doc.sliceString(from, to) : ''
+    if (text.trim())
+      spans.push({
+        from: from + text.length - text.trimStart().length,
+        to: to - (text.length - text.trimEnd().length),
+      })
+  }
+  return spans
+}
+
+/**
+ * Wrap or unwrap each selection in `mark` (e.g. `**` for bold). On each line it covers, the
+ * marks go around the text, after any list, quote or heading marker; the space and line break
+ * at its ends stay outside them.
+ */
 export function toggleInline(view: EditorView, mark: string): boolean {
   const n = mark.length
-  const tr = view.state.changeByRange((r) => {
-    const doc = view.state.doc
-    const before = doc.sliceString(Math.max(0, r.from - n), r.from)
-    const after = doc.sliceString(r.to, r.to + n)
-    if (before === mark && after === mark)
+  const { state } = view
+  const isMark = (from: number, to: number) => state.sliceDoc(Math.max(0, from), to) === mark
+  const tr = state.changeByRange((r) => {
+    const spans = textSpans(state, r)
+    // Only space selected, or nothing: the selection as it is.
+    if (!spans.length) spans.push(r)
+    // Where each span's marks are already, as [open, close]: just outside it, or just inside
+    // (lines done together stay selected, marks and all).
+    const marks = spans.map(({ from, to }): [number, number] | undefined =>
+      isMark(from - n, from) && isMark(to, to + n)
+        ? [from - n, to]
+        : to - from >= 2 * n && isMark(from, from + n) && isMark(to - n, to)
+          ? [from, to - n]
+          : undefined,
+    )
+    const off = marks.every(Boolean)
+    const changes = spans.flatMap(({ from, to }, i): ChangeSpec[] => {
+      const at = marks[i]
+      if (off)
+        return [
+          { from: at![0], to: at![0] + n },
+          { from: at![1], to: at![1] + n },
+        ]
+      // A line marked already, among some that are not, stays as it is.
+      return at
+        ? []
+        : [
+            { from, insert: mark },
+            { from: to, insert: mark },
+          ]
+    })
+    const set = state.changes(changes)
+    if (spans.length > 1)
+      // The lines stay selected, marks and all, so doing it again takes them off.
       return {
-        changes: [
-          { from: r.from - n, to: r.from },
-          { from: r.to, to: r.to + n },
-        ],
-        range: EditorSelection.range(r.from - n, r.to - n),
+        changes: set,
+        range: EditorSelection.range(set.mapPos(r.from, -1), set.mapPos(r.to, 1)),
       }
+    // The text stays selected; at a cursor, it goes between the new marks.
+    const [{ from, to }] = spans
     return {
-      changes: [
-        { from: r.from, insert: mark },
-        { from: r.to, insert: mark },
-      ],
-      range: EditorSelection.range(r.from + n, r.to + n),
+      changes: set,
+      range:
+        r.empty && !off
+          ? EditorSelection.cursor(from + n)
+          : EditorSelection.range(set.mapPos(from, 1), set.mapPos(to, -1)),
     }
   })
   view.dispatch(tr, { userEvent: 'input.format' })
@@ -66,27 +136,40 @@ function lineBlocks(
   return blocks
 }
 
-const HEADING = /^#{1,6} /
-
-/** Set the current lines to heading `level` (0 clears it). */
-export function setHeading(view: EditorView, level: number): boolean {
-  const changes: ChangeSpec[] = lineBlocks(view.state)
-    .flat()
-    .map((line) => {
-      const old = HEADING.exec(line.text)?.[0].length ?? 0
-      return {
-        from: line.from,
-        to: line.from + old,
-        insert: level > 0 ? '#'.repeat(level) + ' ' : '',
-      }
-    })
-  view.dispatch({ changes, userEvent: 'input.format' })
+/** Make the line changes; a cursor where a marker goes in ends up after it, ready to type. */
+function changeLines(view: EditorView, changes: ChangeSpec[]): boolean {
+  const set = view.state.changes(changes)
+  view.dispatch({
+    changes: set,
+    selection: view.state.selection.map(set, 1),
+    userEvent: 'input.format',
+  })
   return done(view)
 }
 
-/** A line's indent and quote markers, then its list marker if it has one. */
-const LIST = /^((?:[ \t]*>[ \t]?)*[ \t]*)([-*+] \[[ xX]\] |[-*+] |\d+\. )?/
-const QUOTE = /^([ \t]*)> ?/
+/** A run's lines that have text, so blank ones stay blank; all of them on an empty line. */
+const withText = (block: Line[]) => {
+  const text = block.filter((l) => !BLANK.test(l.text))
+  return text.length ? text : block
+}
+
+/**
+ * Set the current lines to heading `level` (0 clears it). The heading goes after any quote or
+ * list marker: "> # Title", "- ## item".
+ */
+export function setHeading(view: EditorView, level: number): boolean {
+  const changes: ChangeSpec[] = lineBlocks(view.state)
+    .flatMap(withText)
+    .map((line) => {
+      const [at, old] = headingAt(line.text)
+      return {
+        from: line.from + at,
+        to: line.from + at + old,
+        insert: level > 0 ? '#'.repeat(level) + ' ' : '',
+      }
+    })
+  return changeLines(view, changes)
+}
 
 const kindOf = (marker = '') =>
   marker.includes('[') ? 'check' : /\d/.test(marker) ? 'number' : marker ? 'bullet' : ''
@@ -122,6 +205,22 @@ function numberLevels(state: EditorState, block: Line[]): ChangeSpec[] {
 }
 
 /**
+ * The lines of a run that a list command marks: not blank lines, nor the indented lines under
+ * an item that carry on its text.
+ */
+function listLines(state: EditorState, block: Line[]): Line[] {
+  let list = Infinity // indent of the list the lines are in, if they are in one
+  return withText(block).filter((line) => {
+    const [, lead, marker] = LIST.exec(line.text)!
+    const indent = countColumn(lead.replace(/^(?:[ \t]*>[ \t]?)*/, ''), state.tabSize)
+    if (marker) list = Math.min(list, indent)
+    else if (indent > list) return false
+    else list = Infinity
+    return true
+  })
+}
+
+/**
  * Toggle a line prefix ('- ', '1. ', '- [ ] ', '> ') on the selected lines. If every line
  * already has it, remove it; otherwise replace any other list marker with it. A quote goes
  * around the whole line, list marker and all.
@@ -139,13 +238,13 @@ export function toggleLinePrefix(view: EditorView, prefix: string): boolean {
     }
   } else {
     const kind = kindOf(prefix)
-    const remove = lines.every((l) => kindOf(LIST.exec(l.text)![2]) === kind)
+    const items = blocks.map((block) => listLines(view.state, block))
+    const remove = items.flat().every((l) => kindOf(LIST.exec(l.text)![2]) === kind)
     if (kind === 'number' && !remove) {
-      for (const block of blocks) changes.push(...numberLevels(view.state, block))
-      view.dispatch({ changes, userEvent: 'input.format' })
-      return done(view)
+      for (const block of items) changes.push(...numberLevels(view.state, block))
+      return changeLines(view, changes)
     }
-    for (const block of blocks)
+    for (const block of items)
       block.forEach((line, i) => {
         const [, lead, marker = ''] = LIST.exec(line.text)!
         // A box that is already there stays as it is, ticked or not.
@@ -157,8 +256,7 @@ export function toggleLinePrefix(view: EditorView, prefix: string): boolean {
         })
       })
   }
-  view.dispatch({ changes, userEvent: 'input.format' })
-  return done(view)
+  return changeLines(view, changes)
 }
 
 /** Fence the selection (or an empty block) in ``` on its own lines. */
@@ -183,7 +281,10 @@ export function insertCodeBlock(view: EditorView): boolean {
 
 /** Turn the selection into `[text](https://)` with the URL selected for typing. */
 export function insertLink(view: EditorView): boolean {
-  const r = view.state.selection.main
+  const main = view.state.selection.main
+  // Its text only, as for bold: not the space, line break or list marker at its ends.
+  const spans = textSpans(view.state, main)
+  const r = spans.length ? { from: spans[0].from, to: spans.at(-1)!.to } : main
   const label = view.state.sliceDoc(r.from, r.to) || 'link'
   const insert = `[${label}](https://)`
   const urlFrom = r.from + label.length + 3

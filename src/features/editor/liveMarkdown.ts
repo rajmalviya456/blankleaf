@@ -5,15 +5,17 @@
  * Only the lines on screen are decorated. Loaded lazily with the Markdown language.
  */
 import { syntaxTree } from '@codemirror/language'
-import type { EditorState, Range } from '@codemirror/state'
+import { Prec, type EditorState, type Range } from '@codemirror/state'
 import {
   Decoration,
   type DecorationSet,
   EditorView,
+  keymap,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view'
+import { platform } from '../../lib/platform'
 
 /** A link address safe to open from a click: web and mail only (never `javascript:`). */
 export function safeLinkUrl(raw: string): string | null {
@@ -88,12 +90,20 @@ function activeLines(state: EditorState): Set<number> {
   return out
 }
 
-function build(view: EditorView): DecorationSet {
+/** What the plugin draws, and the task boxes in it. */
+interface Built {
+  decorations: DecorationSet
+  /** Each box with the space after it: the cursor steps over them as one character. */
+  boxes: DecorationSet
+}
+
+function build(view: EditorView): Built {
   const { state } = view
   const { doc } = state
   const active = activeLines(state)
   const isActive = (pos: number) => active.has(doc.lineAt(pos).number)
   const marks: Range<Decoration>[] = []
+  const boxes: Range<Decoration>[] = []
   const lineClasses = new Map<number, Set<string>>()
   const addLine = (pos: number, cls: string) => {
     const from = doc.lineAt(pos).from
@@ -159,9 +169,12 @@ function build(view: EditorView): DecorationSet {
           }
           case 'TaskMarker': {
             const checked = /x/i.test(doc.sliceString(node.from, node.to))
-            marks.push(
-              Decoration.replace({ widget: new CheckWidget(checked) }).range(node.from, node.to),
-            )
+            const box = Decoration.replace({ widget: new CheckWidget(checked) })
+            marks.push(box.range(node.from, node.to))
+            // The space after the box (Markdown needs one there) goes with it: deleting the box
+            // leaves `- milk`, and the cursor past it lands where the task's text starts.
+            const end = /[ \t]/.test(doc.sliceString(node.to, node.to + 1)) ? node.to + 1 : node.to
+            boxes.push(box.range(node.from, end))
             if (checked) addLine(node.from, 'cm-md-done')
             return
           }
@@ -191,7 +204,7 @@ function build(view: EditorView): DecorationSet {
   }
   for (const [from, classes] of lineClasses)
     marks.push(Decoration.line({ class: [...classes].join(' ') }).range(from))
-  return Decoration.set(marks, true)
+  return { decorations: Decoration.set(marks, true), boxes: Decoration.set(boxes, true) }
 }
 
 /** Toggle the `[ ]` / `[x]` that starts at `pos`. */
@@ -207,9 +220,9 @@ function toggleTask(view: EditorView, pos: number): boolean {
 
 const plugin = ViewPlugin.fromClass(
   class {
-    decorations: DecorationSet
+    built: Built
     constructor(view: EditorView) {
-      this.decorations = build(view)
+      this.built = build(view)
     }
     update(u: ViewUpdate) {
       if (
@@ -218,11 +231,15 @@ const plugin = ViewPlugin.fromClass(
         u.selectionSet ||
         syntaxTree(u.startState) !== syntaxTree(u.state)
       )
-        this.decorations = build(u.view)
+        this.built = build(u.view)
     }
   },
   {
-    decorations: (p) => p.decorations,
+    decorations: (p) => p.built.decorations,
+    // Arrow keys and clicks step over a box instead of into the hidden `[ ]`, and Delete
+    // before it takes the whole box.
+    provide: (p) =>
+      EditorView.atomicRanges.of((view) => view.plugin(p)?.built.boxes ?? Decoration.none),
     eventHandlers: {
       // The text decides the box's state (it redraws after the change): never let a click flip it.
       click(e) {
@@ -232,6 +249,8 @@ const plugin = ViewPlugin.fromClass(
       mousedown(e, view) {
         const target = e.target as HTMLElement
         if (target instanceof HTMLInputElement && target.classList.contains('cm-md-check')) {
+          // Only the main button ticks it: a right-click (Ctrl+click on a Mac) opens the menu.
+          if (e.button !== 0 || (e.ctrlKey && platform() === 'mac')) return false
           e.preventDefault()
           return toggleTask(view, view.posAtDOM(target))
         }
@@ -248,6 +267,29 @@ const plugin = ViewPlugin.fromClass(
     },
   },
 )
+
+/**
+ * Backspace just after a task box takes the box away and leaves a plain list item: `- [ ] milk`
+ * becomes `- milk`. (Markdown's own Backspace there would take the whole `- [ ] `.)
+ */
+function deleteBox(view: EditorView): boolean {
+  const { main, ranges } = view.state.selection
+  const boxes = view.plugin(plugin)?.built.boxes
+  if (!boxes || ranges.length > 1 || !main.empty) return false
+  const at = main.head
+  const hit: { from: number; to: number }[] = []
+  boxes.between(at, at, (from, to) => {
+    if (from < at && at <= to) hit.push({ from, to })
+  })
+  if (!hit.length) return false
+  view.dispatch({
+    changes: hit[0],
+    selection: { anchor: hit[0].from },
+    scrollIntoView: true,
+    userEvent: 'delete.backward',
+  })
+  return true
+}
 
 const theme = EditorView.baseTheme({
   '.cm-md-h1, .cm-md-h2, .cm-md-h3, .cm-md-h4, .cm-md-h5, .cm-md-h6': { fontWeight: '650' },
@@ -280,4 +322,9 @@ const theme = EditorView.baseTheme({
   },
 })
 
-export const liveMarkdown = [plugin, theme]
+export const liveMarkdown = [
+  plugin,
+  theme,
+  // Ahead of the Markdown keys, whose Backspace runs first otherwise.
+  Prec.highest(keymap.of([{ key: 'Backspace', run: deleteBox }])),
+]

@@ -2,14 +2,18 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { forceParsing } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { undo, history } from '@codemirror/commands'
+import { cursorCharLeft, cursorCharRight, undo, history } from '@codemirror/commands'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { liveMarkdown, safeLinkUrl } from './liveMarkdown'
+
+const os = vi.hoisted(() => ({ mac: false }))
+vi.mock('../../lib/platform', () => ({ platform: () => (os.mac ? 'mac' : 'other') }))
 
 let view: EditorView | null = null
 afterEach(() => {
   view?.destroy()
   view = null
+  os.mac = false
 })
 
 /** An editor with the cursor at `cursor` (default: the very end). */
@@ -86,6 +90,29 @@ describe('formatted while you type', () => {
     expect(v.state.doc.line(1).text).toBe('- [x] milk')
     undo(v)
     expect(v.state.doc.line(1).text).toBe('- [ ] milk')
+  })
+
+  it('a right-click (or Ctrl+click on a Mac) leaves the box alone, for the context menu', () => {
+    const v = editor('- [ ] milk\n\nend')
+    const box = () => v.contentDOM.querySelector('input.cm-md-check') as HTMLInputElement
+    const right = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2 })
+    box().dispatchEvent(right)
+    expect(v.state.doc.line(1).text).toBe('- [ ] milk')
+    expect(right.defaultPrevented).toBe(false)
+    os.mac = true
+    box().dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, cancelable: true, ctrlKey: true }),
+    )
+    expect(v.state.doc.line(1).text).toBe('- [ ] milk')
+  })
+
+  it('the cursor steps over a task box, never into it', () => {
+    const v = editor('- [ ] milk\n\nend', 2)
+    cursorCharRight(v)
+    // Past the box and its space, where the task's text starts.
+    expect(v.state.selection.main.head).toBe(6)
+    cursorCharLeft(v)
+    expect(v.state.selection.main.head).toBe(2)
   })
 
   it('a click never flips the box by itself: the text decides', () => {

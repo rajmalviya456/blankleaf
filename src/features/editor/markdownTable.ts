@@ -21,6 +21,8 @@ export function splitRow(line: string): string[] {
 }
 
 const isSeparator = (line: string) => SEPARATOR.test(line) && line.includes('-')
+/** A row's indent: a table in a list item is indented under it, and must stay so. */
+const indentOf = (line: string) => /^[ \t]*/.exec(line)![0]
 
 function alignOf(cell: string): Align {
   const l = cell.startsWith(':')
@@ -45,7 +47,7 @@ function dashes(w: number, align: Align): string {
   return '-'.repeat(w)
 }
 
-/** The table's lines with every column padded to its widest cell. */
+/** The table's lines with every column padded to its widest cell, each row at its own indent. */
 export function formatTable(lines: string[]): string[] {
   const rows = lines.map(splitRow)
   const sep = lines.findIndex(isSeparator)
@@ -60,7 +62,7 @@ export function formatTable(lines: string[]): string[] {
     const cells = widths.map((w, i) =>
       j === sep ? dashes(w, aligns[i]) : pad(r[i] ?? '', w, aligns[i]),
     )
-    return `| ${cells.join(' | ')} |`
+    return `${indentOf(lines[j])}| ${cells.join(' | ')} |`
   })
 }
 
@@ -122,7 +124,8 @@ export const tableTab =
     if (row >= rows.length) {
       // A new empty row, as wide as the others (the line of dashes has each column's width).
       const widths = splitRow(rows[1]).map(width)
-      rows.push(`| ${widths.map((w) => ' '.repeat(w)).join(' | ')} |`)
+      const cells = widths.map((w) => ' '.repeat(w)).join(' | ')
+      rows.push(`${indentOf(rows.at(-1)!)}| ${cells} |`)
     }
     const from = state.doc.line(first).from
     const text = rows.join('\n')

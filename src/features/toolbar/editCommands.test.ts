@@ -85,6 +85,35 @@ describe('toggleInline', () => {
     undo(v)
     expect(text(v)).toBe('x')
   })
+  it('bolds a whole line without its line break, and takes it off again', () => {
+    // A triple-click selects the line break too.
+    const v = make('[hello\n]world')
+    toggleInline(v, '**')
+    expect(text(v)).toBe('**hello**\nworld')
+    expect(selected(v)).toBe('hello')
+    toggleInline(v, '**')
+    expect(text(v)).toBe('hello\nworld')
+  })
+  it('leaves space at either end of the selection outside the marks', () => {
+    const v = make('say[ hello ]now')
+    toggleInline(v, '**')
+    expect(text(v)).toBe('say **hello** now')
+    expect(selected(v)).toBe('hello')
+  })
+  it('formats each selected line on its own, after its list, quote or heading marker', () => {
+    const v = make('[- a\n- b]')
+    toggleInline(v, '**')
+    expect(text(v)).toBe('- **a**\n- **b**')
+    toggleInline(v, '**')
+    expect(text(v)).toBe('- a\n- b')
+    const w = all('1. one\n\n> two\n## three\n- [ ] four ')
+    toggleInline(w, '_')
+    expect(text(w)).toBe('1. _one_\n\n> _two_\n## _three_\n- [ ] _four_ ')
+    toggleInline(w, '_')
+    expect(text(w)).toBe('1. one\n\n> two\n## three\n- [ ] four ')
+    undo(w)
+    expect(text(w)).toBe('1. _one_\n\n> _two_\n## _three_\n- [ ] _four_ ')
+  })
 })
 
 describe('line prefixes', () => {
@@ -174,6 +203,57 @@ describe('line prefixes', () => {
     expect(text(v)).toBe('1. a\n   1. b\n   2. c\n2. d')
   })
 
+  it('puts the cursor after the marker on an empty line, ready to type', () => {
+    const commands: [(v: EditorView) => boolean, string][] = [
+      [(v) => setHeading(v, 2), '## Title'],
+      [(v) => toggleLinePrefix(v, '- '), '- Title'],
+      [(v) => toggleLinePrefix(v, '1. '), '1. Title'],
+      [(v) => toggleLinePrefix(v, '- [ ] '), '- [ ] Title'],
+      [(v) => toggleLinePrefix(v, '> '), '> Title'],
+    ]
+    const typed = commands.map(([run]) => {
+      const v = make('a\n|\nb')
+      run(v)
+      insertText(v, 'Title')
+      return text(v)
+    })
+    expect(typed).toEqual(commands.map(([, line]) => `a\n${line}\nb`))
+  })
+  it('leaves the blank lines in a selection blank', () => {
+    const v = all('- a\n\n- b')
+    toggleLinePrefix(v, '1. ')
+    expect(text(v)).toBe('1. a\n\n2. b')
+    undo(v)
+    expect(text(v)).toBe('- a\n\n- b')
+    const w = all('- a\n\n- b')
+    toggleLinePrefix(w, '- ')
+    expect(text(w)).toBe('a\n\nb')
+    const x = all('a\n\nb')
+    setHeading(x, 2)
+    expect(text(x)).toBe('## a\n\n## b')
+  })
+  it('keeps an item’s indented continuation line part of it, not an item of its own', () => {
+    const v = all('- a\n  more\n- b')
+    toggleLinePrefix(v, '1. ')
+    expect(text(v)).toBe('1. a\n  more\n2. b')
+    selectAll(v)
+    toggleLinePrefix(v, '- [ ] ')
+    expect(text(v)).toBe('- [ ] a\n  more\n- [ ] b')
+    selectAll(v)
+    toggleLinePrefix(v, '- [ ] ')
+    expect(text(v)).toBe('a\n  more\nb')
+  })
+  it('puts a heading after a quote or list marker', () => {
+    const v = make('> ## Ti|tle')
+    setHeading(v, 1)
+    expect(text(v)).toBe('> # Title')
+    setHeading(v, 0)
+    expect(text(v)).toBe('> Title')
+    const w = make('- it|em')
+    setHeading(w, 2)
+    expect(text(w)).toBe('- ## item')
+  })
+
   it('switches a list from one kind to another', () => {
     const v = all('- a\n- b\n- c')
     toggleLinePrefix(v, '1. ')
@@ -203,6 +283,15 @@ describe('blocks and inserts', () => {
     insertLink(v)
     expect(text(v)).toBe('see [docs](https://)')
     expect(selected(v)).toBe('https://')
+  })
+  it('makes a link from the selected text only, not the space, line break or bullet', () => {
+    const v = make('see [docs \n]next')
+    insertLink(v)
+    expect(text(v)).toBe('see [docs](https://) \nnext')
+    expect(selected(v)).toBe('https://')
+    const w = make('[- docs]')
+    insertLink(w)
+    expect(text(w)).toBe('- [docs](https://)')
   })
   it('inserts text over the selection', () => {
     const v = make('a [b] c')

@@ -2,6 +2,7 @@
  * Word-style formatting keys for Markdown notes. They write Markdown (`**bold**`, `## `…), so the
  * note stays plain text; each is one undo step. Loaded with the Markdown language.
  */
+import { syntaxTree } from '@codemirror/language'
 import { countColumn, Prec, type EditorState, type Line } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
 import { insertLink, setHeading, toggleInline, toggleLinePrefix } from '../toolbar/editCommands'
@@ -27,12 +28,16 @@ export const MARKDOWN_SHORTCUTS: readonly MarkdownShortcut[] = [
   { key: 'Mod-Shift-7', label: 'Numbered list', run: (v) => toggleLinePrefix(v, '1. ') },
   { key: 'Mod-Shift-8', label: 'Bulleted list', run: (v) => toggleLinePrefix(v, '- ') },
   { key: 'Mod-Shift-9', label: 'Checklist', run: (v) => toggleLinePrefix(v, '- [ ] ') },
+  // As in Obsidian. Off a task, Mod-Enter still adds a line below.
+  { key: 'Mod-Enter', label: 'Tick or untick a task', run: toggleTasks },
 ]
 
 /** How a shortcut reads to people: `⌘⇧K` on a Mac, `Ctrl+Shift+K` elsewhere. */
 export function shortcutText(key: string, mac: boolean): string {
   const parts = key.split('-')
-  const last = parts.pop()!.toUpperCase()
+  const name = parts.pop()!
+  // A letter in capitals, a named key as it's spelled (`Enter`).
+  const last = name.length === 1 ? name.toUpperCase() : name
   if (mac) {
     const sym: Record<string, string> = { Mod: '⌘', Alt: '⌥', Shift: '⇧' }
     return parts.map((p) => sym[p] ?? p).join('') + last
@@ -45,6 +50,44 @@ export function shortcutText(key: string, mac: boolean): string {
 export function shortcutFor(label: string, mac: boolean): string | undefined {
   const s = MARKDOWN_SHORTCUTS.find((x) => x.label === label)
   return s && shortcutText(s.key, mac)
+}
+
+/**
+ * Tick the task on the cursor's line, or every task the selection covers: if any is open they
+ * all get ticked, if all are done they all open again. One undo step. Off a task it returns
+ * false.
+ */
+function toggleTasks({ state, dispatch }: EditorView): boolean {
+  const { doc } = state
+  const boxes = new Set<number>()
+  for (const r of state.selection.ranges) {
+    const from = doc.lineAt(r.from).from
+    // As in CodeMirror, a selection that ends at the very start of a line leaves that line out.
+    const to = doc.lineAt(!r.empty && doc.lineAt(r.to).from === r.to ? r.to - 1 : r.to).to
+    // Tasks as Markdown reads them (none in a code block). One can run on over several
+    // lines; its box is where it starts.
+    syntaxTree(state).iterate({
+      from,
+      to,
+      enter: (node) => {
+        if (node.name === 'Task') boxes.add(node.from)
+      },
+    })
+  }
+  if (!boxes.size) return false
+  const open = [...boxes].filter((pos) => doc.sliceString(pos + 1, pos + 2) === ' ')
+  const insert = open.length ? 'x' : ' '
+  dispatch(
+    state.update({
+      changes: (open.length ? open : [...boxes]).map((pos) => ({
+        from: pos + 1,
+        to: pos + 2,
+        insert,
+      })),
+      userEvent: 'input.toggle',
+    }),
+  )
+  return true
 }
 
 /** A list item's start: indent, marker (`-`, `*`, `+`, `1.`, `1)`), and the spaces after it. */

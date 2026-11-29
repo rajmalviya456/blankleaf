@@ -1,8 +1,10 @@
-import { markdown } from '@codemirror/lang-markdown'
+import { defaultKeymap, history, redo, undo } from '@codemirror/commands'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { forceParsing } from '@codemirror/language'
 import { EditorSelection, EditorState } from '@codemirror/state'
-import { EditorView, runScopeHandlers } from '@codemirror/view'
+import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MARKDOWN_SHORTCUTS, markdownKeys } from './markdownKeys'
+import { MARKDOWN_SHORTCUTS, markdownKeys, shortcutText } from './markdownKeys'
 
 let view: EditorView | null = null
 afterEach(() => view?.destroy())
@@ -12,17 +14,26 @@ function editor(doc: string, from: number, to = from) {
     state: EditorState.create({
       doc,
       selection: EditorSelection.range(from, to),
-      extensions: [markdown(), markdownKeys],
+      // As in a note: task lists, undo, and CodeMirror's own keys under ours.
+      extensions: [
+        history(),
+        markdown({ base: markdownLanguage }),
+        markdownKeys,
+        keymap.of(defaultKeymap),
+      ],
     }),
     parent: document.body,
   })
+  forceParsing(view, doc.length, 1000)
   return view
 }
 
 /** Press Mod+key (jsdom is not a Mac, so Mod is Ctrl). */
 function press(v: EditorView, key: string, mods: { shift?: boolean; alt?: boolean } = {}) {
-  const code = /^\d$/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`
-  const keyCode = /^\d$/.test(key) ? 48 + Number(key) : key.toUpperCase().charCodeAt(0)
+  const named = key.length > 1
+  const code = named ? key : /^\d$/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`
+  const keyCode =
+    key === 'Enter' ? 13 : /^\d$/.test(key) ? 48 + Number(key) : key.toUpperCase().charCodeAt(0)
   const e = new KeyboardEvent('keydown', {
     key,
     code,
@@ -86,6 +97,54 @@ describe('Markdown shortcuts', () => {
   it('every shortcut has a label for the shortcuts sheet', () => {
     expect(MARKDOWN_SHORTCUTS.length).toBeGreaterThanOrEqual(12)
     for (const s of MARKDOWN_SHORTCUTS) expect(s.label).toBeTruthy()
+  })
+})
+
+describe('Mod-Enter ticks tasks', () => {
+  it('ticks the task on the cursor’s line, and again unticks it, one undo step each', () => {
+    const v = editor('- [ ] milk\n- [ ] eggs', 8)
+    expect(press(v, 'Enter')).toBe(true)
+    expect(v.state.doc.toString()).toBe('- [x] milk\n- [ ] eggs')
+    expect(v.state.selection.main.head).toBe(8)
+    press(v, 'Enter')
+    expect(v.state.doc.toString()).toBe('- [ ] milk\n- [ ] eggs')
+    undo(v)
+    expect(v.state.doc.toString()).toBe('- [x] milk\n- [ ] eggs')
+  })
+
+  it('ticks every task the selection covers in one undo step, or unticks them when all are done', () => {
+    const doc = '- [ ] a\n- [x] b\n- plain\n1. [ ] c'
+    const v = editor(doc, 0, doc.length)
+    press(v, 'Enter')
+    expect(v.state.doc.toString()).toBe('- [x] a\n- [x] b\n- plain\n1. [x] c')
+    undo(v)
+    expect(v.state.doc.toString()).toBe(doc)
+    redo(v)
+    press(v, 'Enter')
+    expect(v.state.doc.toString()).toBe(doc.replace('[x]', '[ ]'))
+    // A selection that ends at the very start of a line leaves that line out.
+    v.dispatch({ selection: { anchor: 0, head: v.state.doc.line(2).from } })
+    press(v, 'Enter')
+    expect(v.state.doc.toString()).toBe('- [x] a\n- [ ] b\n- plain\n1. [ ] c')
+  })
+
+  it('anywhere else, Mod-Enter still adds a line below as usual', () => {
+    const v = editor('plain\n- [ ] milk', 2)
+    expect(press(v, 'Enter')).toBe(true)
+    expect(v.state.doc.toString()).toBe('plain\n\n- [ ] milk')
+    v.destroy()
+    // In a code block, `- [ ]` is just text.
+    const w = editor('```\n- [ ] x\n```', 6)
+    press(w, 'Enter')
+    expect(w.state.doc.line(2).text).toBe('- [ ] x')
+    expect(w.state.doc.lines).toBe(4)
+  })
+
+  it('is on the shortcuts sheet as Ctrl+Enter (⌘Enter on a Mac)', () => {
+    expect(shortcutText('Mod-Enter', false)).toBe('Ctrl+Enter')
+    expect(shortcutText('Mod-Enter', true)).toBe('⌘Enter')
+    const s = MARKDOWN_SHORTCUTS.find((x) => x.key === 'Mod-Enter')
+    expect(s?.label).toBe('Tick or untick a task')
   })
 })
 
