@@ -50,7 +50,7 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
     <>
       <PanelHeader title="Search" count={deferred.trim() ? total : undefined} />
       <div className="px-2 pb-2">
-        <label className="flex h-8 items-center gap-2 rounded-md border border-border bg-bg pl-2 pr-1 transition-colors focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
+        <label className="flex h-8 items-center gap-2 rounded-md border border-border-field bg-bg pl-2 pr-1 transition-colors focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
           <Search size={13} className="shrink-0 text-fg-faint" />
           <input
             ref={input}

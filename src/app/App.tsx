@@ -207,6 +207,8 @@ export function App() {
       <>
         <PhoneShell />
         <Dialogs />
+        {/* Narrow windows (tablet split screen) can still drop files onto the note. */}
+        <DropZone />
         <Toaster />
       </>
     )

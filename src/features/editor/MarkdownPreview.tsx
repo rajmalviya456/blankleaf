@@ -119,9 +119,11 @@ function TaskBox({ node: _node, ...props }: ComponentProps<'input'> & ExtraProps
   const tasks = useContext(Tasks)
   // Show a tick at once: the rendered text catches up a moment later (and this then expires).
   const [ticked, setTicked] = useState<{ from: boolean; to: boolean } | null>(null)
-  if (props.type !== 'checkbox' || offset === null || !tasks?.onToggleTask)
-    return <input {...props} />
+  if (props.type !== 'checkbox' || offset === null || !tasks) return <input {...props} />
   const { source, onToggleTask } = tasks
+  // Read-only (shared, printed and exported notes): still named by its item for screen readers.
+  if (!onToggleTask)
+    return <input {...props} aria-label={taskLabelAt(source, offset) || 'Empty task'} />
   const rendered = !!props.checked
   const checked = ticked?.from === rendered ? ticked.to : rendered
   return (

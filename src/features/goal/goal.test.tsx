@@ -84,6 +84,16 @@ describe('word goals', () => {
     expect(s().notes[id].wordGoal).toBeUndefined()
   })
 
+  it('the target field has an outline that stands out (3:1), not the faint divider colour', async () => {
+    const { id } = setup()
+    render(<App />)
+    act(() => goalStore.getState().open(id))
+    const dialog = await screen.findByRole('dialog', { name: 'Word goal' })
+    const field = within(dialog).getByLabelText('Target words')
+    expect(field).toHaveClass('border-border-field')
+    expect(field).not.toHaveClass('border-border')
+  })
+
   it('survives duplicates and backups, and is a palette command', () => {
     const { store, s, id } = setup()
     act(() => s().setWordGoal(id, 42))

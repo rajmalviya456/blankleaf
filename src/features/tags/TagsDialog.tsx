@@ -105,7 +105,7 @@ function TagsForm({ noteId }: { noteId: string }) {
         enterKeyHint="done"
         onChange={(e) => onType(e.target.value)}
         onKeyDown={onKeyDown}
-        className="h-9 rounded-md border border-border bg-bg px-2.5 text-[13px] text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11"
+        className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-[13px] text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11"
       />
       {suggestions.length > 0 && (
         <div>
@@ -130,7 +130,7 @@ function TagsForm({ noteId }: { noteId: string }) {
         <button
           type="button"
           onClick={() => tagsStore.getState().close()}
-          className="rounded-md bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg max-sm:min-h-11 max-sm:px-5"
+          className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg max-sm:min-h-11 max-sm:px-5"
         >
           Done
         </button>

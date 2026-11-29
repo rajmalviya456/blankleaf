@@ -1,8 +1,8 @@
 import * as Popover from '@radix-ui/react-popover'
 import { Omega } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { getActiveView } from '../editor/activeView'
+import type { EditorView } from '@codemirror/view'
 import { getStore, useAppStore } from '../../store/store'
 import {
   EMOJI_CATEGORIES,
@@ -15,8 +15,11 @@ import {
 import { SYMBOL_GROUPS, findSymbols, type Sym } from './symbols'
 import { symbolStore } from './symbolStore'
 
-/** Toolbar button and popup: pick a symbol or emoji to type it at the cursor. */
-export function SymbolPicker({ className, disabled }: { className: string; disabled?: boolean }) {
+/**
+ * Toolbar button and popup: pick a symbol or emoji to type it at the cursor. `view` is the
+ * editor of the toolbar's note (none while that note shows only its preview).
+ */
+export function SymbolPicker({ className, view }: { className: string; view: EditorView | null }) {
   const open = useStore(symbolStore, (s) => s.open)
   const setOpen = symbolStore.getState().setOpen
   const [tab, setTab] = useState<string>(SYMBOL_GROUPS[0].id)
@@ -26,7 +29,14 @@ export function SymbolPicker({ className, disabled }: { className: string; disab
   const [failed, setFailed] = useState(false)
   const [inserted, setInserted] = useState('')
   const content = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const tone = useAppStore((s) => s.settings.emojiSkinTone)
+
+  // On a phone the button can be scrolled out of sight in the toolbar row (opened from the
+  // palette, say): bring it back so the picker opens beside it, on screen.
+  useLayoutEffect(() => {
+    if (open) trigger.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [open])
 
   // Every emoji is a big list, so it loads the first time the picker opens.
   useEffect(() => {
@@ -58,7 +68,6 @@ export function SymbolPicker({ className, disabled }: { className: string; disab
 
   // The picker stays open so several can be typed in a row; Escape or a click outside closes it.
   const pick = (sym: Sym) => {
-    const view = getActiveView()
     if (!view) return
     // Not insertText: it focuses the note, which would close the picker.
     view.dispatch(view.state.replaceSelection(sym.char), { userEvent: 'input' })
@@ -75,9 +84,10 @@ export function SymbolPicker({ className, disabled }: { className: string; disab
   return (
     <Popover.Root open={open} onOpenChange={changeOpen}>
       <Popover.Trigger
+        ref={trigger}
         aria-label="Insert symbol or emoji"
         title="Insert symbol or emoji"
-        disabled={disabled}
+        disabled={!view}
         onMouseDown={(e) => e.preventDefault()}
         className={className}
       >
@@ -89,15 +99,18 @@ export function SymbolPicker({ className, disabled }: { className: string; disab
           align="start"
           sideOffset={4}
           collisionPadding={8}
+          // Stays on screen even when its button is partly or wholly scrolled away (phones,
+          // 400% zoom); otherwise it would follow the button off the edge.
+          sticky="always"
           ref={content}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
             // Back to the note, after what was typed, unless a click outside moved focus on.
             const now = document.activeElement
-            if (!now || now === document.body || content.current?.contains(now))
-              getActiveView()?.focus()
+            if (!now || now === document.body || content.current?.contains(now)) view?.focus()
           }}
-          className="z-50 flex w-[min(320px,calc(100vw-16px))] flex-col gap-2 rounded-md border border-border bg-bg-elev p-2 shadow-lg"
+          // No taller than the room beside the button: on a short screen the grid gives way first.
+          className="z-50 flex max-h-[var(--radix-popover-content-available-height)] w-[min(320px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto rounded-md border border-border bg-bg-elev p-2 shadow-lg"
         >
           <input
             type="search"

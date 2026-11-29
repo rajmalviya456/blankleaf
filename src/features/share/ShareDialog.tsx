@@ -153,7 +153,7 @@ function Created({
         <button
           type="button"
           onClick={close}
-          className="ml-auto h-8 rounded-md bg-accent px-4 text-[12px] font-medium text-accent-fg"
+          className="ml-auto h-8 rounded-md border border-transparent bg-accent px-4 text-[12px] font-medium text-accent-fg"
         >
           Done
         </button>
@@ -234,7 +234,10 @@ function Options({ noteId }: { noteId: string }) {
               onClick={() => setExpiry(e.ms)}
               className={[
                 'flex-1 rounded py-1.5 text-[12px]',
-                expiry === e.ms ? 'bg-bg-elev text-fg shadow-sm' : 'text-fg-muted hover:text-fg',
+                // The chosen option's edge, not only its slightly lighter fill, shows it (3:1).
+                expiry === e.ms
+                  ? 'bg-bg-elev text-fg shadow-sm ring-1 ring-border-field'
+                  : 'text-fg-muted hover:text-fg',
               ].join(' ')}
             >
               {e.label}
@@ -255,9 +258,10 @@ function Options({ noteId }: { noteId: string }) {
             aria-label="Protect with password"
             checked={protect}
             onCheckedChange={setProtect}
-            className="relative h-5 w-9 shrink-0 rounded-full bg-bg-hover transition-colors data-[state=checked]:bg-accent"
+            // Track and knob both have a 3:1 edge, so an off switch doesn't fade into the dialog.
+            className="relative h-5 w-9 shrink-0 rounded-full border border-border-field bg-bg-hover transition-colors data-[state=checked]:border-accent data-[state=checked]:bg-accent"
           >
-            <Switch.Thumb className="block size-4 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+            <Switch.Thumb className="block size-4 translate-x-px rounded-full border border-border-field bg-white shadow transition-transform data-[state=checked]:translate-x-[17px] data-[state=checked]:border-white" />
           </Switch.Root>
         </div>
         {protect && (
@@ -307,7 +311,7 @@ function Options({ noteId }: { noteId: string }) {
           type="button"
           disabled={!canCreate}
           onClick={() => void create()}
-          className="ml-auto flex h-8 items-center gap-1.5 rounded-md bg-accent px-4 text-[12px] font-medium text-accent-fg disabled:opacity-40"
+          className="ml-auto flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-accent px-4 text-[12px] font-medium text-accent-fg disabled:opacity-40"
         >
           {busy && <Loader size={12} className="animate-spin" />}
           {busy ? 'Creating link…' : 'Create link'}

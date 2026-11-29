@@ -65,6 +65,23 @@ describe('reloading the share page', () => {
     expect(takeShareEntry()).toBeNull()
   })
 
+  it('text shared into the app, or a home-screen shortcut, opens the notepad instead', () => {
+    for (const launch of [
+      '?text=hello',
+      '?title=Note&text=hi',
+      '?url=https%3A%2F%2Fx.dev',
+      '?shortcut=new',
+    ]) {
+      goTo(`/blankleaf/${shareHash()}`)
+      takeShareEntry()
+      goTo(`/blankleaf/${launch}`)
+      expect(takeShareEntry()).toBeNull()
+      // And the waiting link is let go of: the next reload opens the notepad too.
+      goTo('/blankleaf/')
+      expect(takeShareEntry()).toBeNull()
+    }
+  })
+
   it('a newer link takes the place of the one waiting, a cut-off one too', () => {
     goTo(`/blankleaf/${shareHash()}`)
     takeShareEntry()

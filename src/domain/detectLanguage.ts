@@ -125,9 +125,12 @@ export function detectLanguage(text: string): LanguageId {
   const exported =
     /^\s*export\s+((default|const|let|var|function|class|async)\b|\{[^}\n]*\}\s*(from\s*['"]|;|$)|\*\s*(as\s+[\w$]+\s*)?from\s*['"])/m
   // An import line alone reads like prose too ("import taxes from "accountant""): it needs
-  // some code around it.
+  // some code around it. A trailing comment or import attributes (`with { … }`) are fine.
   const imported =
-    /^\s*import\s+(['"][^'"\n]+['"]|[\w$*{][^\n]*\bfrom\s*['"][^'"\n]+['"])\s*;?\s*$/m
+    /^\s*import\s+(['"][^'"\n]+['"]|[\w$*{][^\n]*\bfrom\s*['"][^'"\n]+['"])\s*((with|assert)\s*\{[^}\n]*\})?\s*;?\s*(\/\/.*)?$/m
+  // So does a bare "let total" line ("let go"): it counts with code around it.
+  const bareLet = /^\s*(let|var)\s+[\w$]+\s*;?\s*$/m
+  const codeAround = /[;{}()=]/
   if (
     has(/^\s*(export )?(interface \w+\s*(\{|extends\b)|type \w+\s*(<[^>\n]*>)?\s*=)/m) ||
     has(/(\b(const|let|var)\s+[\w$]+|\(\s*[\w$]+)\s*:\s*(string|number|boolean|void)\b/) ||
@@ -138,7 +141,7 @@ export function detectLanguage(text: string): LanguageId {
     has(declaration) ||
     has(/^\s*(async\s+)?function\s*\*?\s*[\w$]*\s*\(/m) ||
     has(exported) ||
-    (has(imported) && has(/[;{}()=]/)) ||
+    ((has(imported) || has(bareLet)) && has(codeAround)) ||
     (has(/(\)|\b\w+)\s*=>\s*[{(\w'"`[]/) && has(/[;{}()]/) && !has(/,\s*\w+\s*=>/))
   )
     return 'javascript'

@@ -7,7 +7,7 @@ import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from './crypto'
 import { createShareHost, type ShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
-import { ShareView } from './ShareView'
+import { BrokenShareLink, ShareView } from './ShareView'
 import { TransportError, type ShareTransport } from './transport'
 
 beforeAll(() => __setPbkdf2Iterations(1000))
@@ -157,9 +157,9 @@ describe('ShareView', () => {
     const created = await h.create(note(), { expiresInMs: 300_000, password: null })
     h.dispose()
     const { onClose, user } = view(t, created.link)
-    await user.click(
-      await screen.findByRole('button', { name: /go to my notes/i }, { timeout: 4000 }),
-    )
+    // Connecting has the same way out; wait for the waiting card itself.
+    await screen.findByRole('heading', { name: /waiting for the sender/i }, { timeout: 4000 })
+    await user.click(screen.getByRole('button', { name: /go to my notes/i }))
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -269,6 +269,84 @@ describe('screen readers and keyboards', () => {
     act(() => attempts[1]())
     await waitFor(() => expect(heading()).toHaveFocus())
     expect(screen.getByRole('status')).toHaveTextContent(/couldn’t reach the sharing service/i)
+  })
+})
+
+describe('landmarks and keyboard reach (axe)', () => {
+  const soon = () => (Math.ceil(Date.now() / 1000) + 300).toString(36)
+
+  it('a card (the cut-off link, the password prompt) is the page’s main content', async () => {
+    const { unmount } = render(<BrokenShareLink onClose={() => {}} />)
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByRole('heading', { name: /incomplete/i }),
+    )
+    unmount()
+    view(createMemoryTransport(), `https://x.dev/blankleaf/#/s/${'A'.repeat(43)}.${soon()}.p`)
+    const heading = await screen.findByRole('heading', { name: /password/i })
+    expect(screen.getByRole('main')).toContainElement(heading)
+    expect(screen.getByRole('main')).toContainElement(screen.getByLabelText(/^password$/i))
+  })
+
+  it('the shared note’s scroller can be reached from the keyboard', async () => {
+    const t = createMemoryTransport()
+    const created = await host(t).create(
+      note({ title: 'plan', content: '# Plan\n\n- [ ] call mum', mode: 'markdown' }),
+      { expiresInMs: 300_000, password: null },
+    )
+    view(t, created.link)
+    const main = await screen.findByRole('main', { name: 'Shared note' })
+    expect(main).toHaveAttribute('tabindex', '0')
+    // Read-only task boxes are named by their item.
+    expect(await screen.findByRole('checkbox', { name: 'call mum' })).toBeDisabled()
+  })
+
+  it('the source view’s text takes focus, and Tab moves on (it doesn’t indent)', async () => {
+    const t = createMemoryTransport()
+    const created = await host(t).create(note(), { expiresInMs: 300_000, password: null })
+    const { user } = view(t, created.link)
+    const text = await screen.findByRole('textbox', { name: 'Shared note' })
+    expect(text).toHaveAttribute('tabindex', '0')
+    text.focus()
+    expect(text).toHaveFocus()
+    await user.tab()
+    expect(text).not.toHaveFocus()
+    expect(text).toHaveTextContent(/^const retry = 3$/)
+  })
+})
+
+describe('a way out of every state', () => {
+  const soon = () => (Math.ceil(Date.now() / 1000) + 300).toString(36)
+  const link = (flag: 'n' | 'p') =>
+    `https://x.dev/blankleaf/#/s/${'A'.repeat(43)}.${soon()}.${flag}`
+  const out = () => screen.getByRole('button', { name: /go to my notes/i })
+
+  it('while asking for a password', async () => {
+    view(createMemoryTransport(), link('p'))
+    await screen.findByRole('heading', { name: /password/i })
+    expect(out()).toBeInTheDocument()
+  })
+
+  it('when the sharing service can’t be reached, or connecting fails', async () => {
+    for (const reason of ['unavailable', 'blocked'] as const) {
+      const down: ShareTransport = {
+        host: () => Promise.reject(new TransportError(reason)),
+        connect: () => Promise.reject(new TransportError(reason)),
+      }
+      view(down, link('n'))
+      await screen.findByRole('heading', { name: /couldn’t/i })
+      expect(out()).toBeInTheDocument()
+      cleanups.pop()!()
+    }
+  })
+
+  it('while connecting', async () => {
+    const pending: ShareTransport = {
+      host: () => new Promise(() => {}),
+      connect: () => new Promise(() => {}),
+    }
+    view(pending, link('n'))
+    await screen.findByRole('heading', { name: /connecting|opening/i })
+    expect(out()).toBeInTheDocument()
   })
 })
 

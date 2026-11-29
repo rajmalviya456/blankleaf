@@ -25,6 +25,12 @@ export async function openPhoneApp(page: Page) {
 
 export const noteBar = (page: Page) => page.getByRole('banner', { name: 'Note bar' })
 
+/** `text` for a RegExp, taken as written: command titles hold "(", "?" and "…". */
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** A name that starts with `text`, as written. */
+export const startingWith = (text: string) => new RegExp(`^${literally(text)}`)
+
 type Box = { top: number; bottom: number; left: number; right: number }
 
 /** The match the cursor is on and the find widget, as boxes on the page. */

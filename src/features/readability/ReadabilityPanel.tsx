@@ -59,11 +59,12 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
               aria-checked={highlight}
               aria-label="Highlight long sentences"
               onClick={() => readabilityStore.getState().setHighlight(!highlight)}
-              className="relative h-5 w-9 shrink-0 rounded-full bg-border transition-colors aria-checked:bg-accent"
+              // Track and knob both have a 3:1 edge, so an off switch doesn't fade into the panel.
+              className="relative h-5 w-9 shrink-0 rounded-full border border-border-field bg-bg-hover transition-colors aria-checked:border-accent aria-checked:bg-accent"
             >
               <span
                 aria-hidden
-                className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${highlight ? 'left-[18px]' : 'left-0.5'}`}
+                className={`absolute top-px size-4 rounded-full border bg-white shadow transition-[left] ${highlight ? 'left-[17px] border-white' : 'left-px border-border-field'}`}
               />
             </button>
           </div>

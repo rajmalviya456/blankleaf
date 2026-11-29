@@ -1,5 +1,6 @@
+import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { nextFold } from './useFold'
+import { nextFold, useFold } from './useFold'
 
 describe('nextFold', () => {
   it('folds one more group while the tools don’t fit', () => {
@@ -28,5 +29,29 @@ describe('nextFold', () => {
 
   it('stays put when it fits with nothing folded', () => {
     expect(nextFold({ fold: 0, max: 3, natural: 700, room: 2000, freed: [] })).toBe(0)
+  })
+})
+
+describe('useFold', () => {
+  /** A toolbar element that counts how often its layout is read. */
+  function bar() {
+    const el = document.createElement('div')
+    let reads = 0
+    Object.defineProperty(el, 'clientWidth', { get: () => (reads++, 800) })
+    Object.defineProperty(el, 'scrollWidth', { get: () => (reads++, 700) })
+    return { ref: { current: el }, reads: () => reads }
+  }
+
+  it('measures the toolbar where folding is on', () => {
+    const b = bar()
+    renderHook(() => useFold(b.ref, 3, 'note'))
+    expect(b.reads()).toBeGreaterThan(0)
+  })
+
+  it('never measures where folding is off (phones scroll their toolbar): no forced layout', () => {
+    const b = bar()
+    const { result } = renderHook(() => useFold(b.ref, 0, 'note'))
+    expect(result.current).toBe(0)
+    expect(b.reads()).toBe(0)
   })
 })

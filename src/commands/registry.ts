@@ -114,6 +114,34 @@ export const COMMANDS: Command[] = [
       else st(ctx).closeTab(id)
     },
   },
+  // The tab menu's, for keyboards with no menu key (a Mac's): pinned tabs stay open.
+  {
+    id: 'tab.closeOthers',
+    title: 'Close other tabs',
+    section: 'Tabs',
+    keywords: ['close all'],
+    shortcuts: [],
+    when: (s) => hasActive(s) && s.session.openTabIds.length > 1,
+    run: (ctx) => {
+      const id = activeId(ctx)
+      if (id) st(ctx).closeOthers(id)
+    },
+  },
+  {
+    id: 'tab.closeToRight',
+    title: 'Close tabs to the right',
+    section: 'Tabs',
+    shortcuts: [],
+    when: (s) => {
+      const ids = s.session.openTabIds
+      const i = s.session.activeTabId ? ids.indexOf(s.session.activeTabId) : -1
+      return i >= 0 && i < ids.length - 1
+    },
+    run: (ctx) => {
+      const id = activeId(ctx)
+      if (id) st(ctx).closeToRight(id)
+    },
+  },
   {
     id: 'tab.reopen',
     title: 'Reopen closed tab',
@@ -241,8 +269,9 @@ export const COMMANDS: Command[] = [
     section: 'Note',
     keywords: ['emoji', 'character', 'arrow', 'special', 'unicode', 'euro', 'check'],
     shortcuts: [],
-    // The picker opens from the toolbar's button, so it needs the toolbar (zen leaves first).
-    when: (s) => hasOpenText(s) && s.settings.showToolbar,
+    // The picker opens from the toolbar's button, so it needs the toolbar (zen leaves first),
+    // and a note being edited, not one showing only its preview.
+    when: (s) => hasOpenText(s) && s.settings.showToolbar && !!viewForNote(editingNote(s)!.id),
     run: (ctx) => {
       if (st(ctx).session.zen) st(ctx).toggleZen()
       st(ctx).setUi({ paletteOpen: false })

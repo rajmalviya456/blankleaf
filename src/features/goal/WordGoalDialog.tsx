@@ -41,7 +41,7 @@ function Form({ noteId }: { noteId: string }) {
           aria-invalid={invalid}
           aria-describedby={invalid ? 'word-goal-error' : undefined}
           onChange={(e) => setValue(e.target.value)}
-          className="h-9 rounded-md border border-border bg-bg px-2.5 text-[13px] text-fg outline-none focus:border-accent max-sm:h-11 max-sm:text-[16px]"
+          className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-[13px] text-fg outline-none focus:border-accent max-sm:h-11 max-sm:text-[16px]"
           autoFocus
         />
         {invalid && (
@@ -73,7 +73,7 @@ function Form({ noteId }: { noteId: string }) {
         <button
           type="submit"
           disabled={invalid}
-          className="rounded-md bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40 max-sm:min-h-11"
+          className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40 max-sm:min-h-11"
         >
           Save
         </button>

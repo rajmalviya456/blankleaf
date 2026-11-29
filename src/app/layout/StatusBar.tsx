@@ -310,9 +310,11 @@ function NoteInfo({ note }: { note: Note }) {
 export function StatusBar() {
   const note = useAppStore(editingNote)
   return (
+    // Wraps onto a second line rather than cutting text off when it runs out of room (larger
+    // text, wider letter and word spacing): the save state is always shown in full.
     <footer
       aria-label="Status bar"
-      className="flex h-6 shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap border-t border-border bg-bg-sunken px-3 text-[11px] text-fg-faint tabular-nums"
+      className="flex min-h-6 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap border-t border-border bg-bg-sunken px-3 text-[11px] text-fg-faint tabular-nums"
     >
       {note && <NoteInfo note={note} />}
       <div className="ml-auto flex shrink-0 items-center gap-2 bg-bg-sunken pl-2">

@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { getStore } from '../../store/store'
+import { refocus } from '../../ui/refocus'
 import { setPendingQuery, submitPendingQuery } from './pendingQuery'
 
 /**
@@ -6,6 +8,9 @@ import { setPendingQuery, submitPendingQuery } from './pendingQuery'
  * from the note at once and keeps what is typed, which the real palette then picks up.
  */
 export function PaletteLoading() {
+  // What had focus before (read while rendering, before the field below takes it): closed
+  // before the palette arrives, focus goes back there rather than to the page.
+  const [opener] = useState(() => document.activeElement)
   return (
     <>
       <div className="np-overlay fixed inset-0 z-40" />
@@ -23,6 +28,7 @@ export function PaletteLoading() {
               if (e.key === 'Escape') {
                 setPendingQuery('')
                 getStore().getState().setUi({ paletteOpen: false })
+                refocus(opener)
               }
             }}
             className="h-11 flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-fg-faint"

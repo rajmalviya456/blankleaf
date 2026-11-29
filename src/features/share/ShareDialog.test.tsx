@@ -74,6 +74,22 @@ describe('ShareDialog', () => {
     expect(field.value).not.toBe(before)
   })
 
+  it('the password switch and the chosen expiry show an edge (3:1), not only a faint tint', async () => {
+    fakeHost()
+    setup()
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    expect(within(dialog).getByRole('switch', { name: /protect with password/i })).toHaveClass(
+      'border',
+      'border-border-field',
+    )
+    const expiry = within(dialog).getByRole('radiogroup', { name: 'Link expires after' })
+    for (const option of within(expiry).getAllByRole('radio')) {
+      if (option.getAttribute('aria-checked') === 'true')
+        expect(option).toHaveClass('ring-1', 'ring-border-field')
+      else expect(option).not.toHaveClass('ring-border-field')
+    }
+  })
+
   it('custom password shorter than 8 disables Create', async () => {
     fakeHost()
     const { user } = setup()

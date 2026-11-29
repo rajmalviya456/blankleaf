@@ -13,6 +13,17 @@ describe('decodeText', () => {
     expect(await decodeText(bytes('be.txt', 0xfe, 0xff, 0, 0x48, 0, 0x69))).toBe('Hi')
   })
 
+  it('keeps a UTF-8 file UTF-8 when a stray byte or a cut-off character is in it', async () => {
+    const utf8 = new TextEncoder().encode('Café — naïve 😀 ')
+    // One bad byte: only that byte becomes a replacement character.
+    expect(await decodeText(new File([utf8, Uint8Array.of(0xff)], 'x.txt'))).toBe(
+      'Café — naïve 😀 \uFFFD',
+    )
+    // A log cut off in the middle of a character (head -c): the rest stays readable.
+    const cut = utf8.slice(0, utf8.length - 3)
+    expect(await decodeText(new File([cut], 'cut.txt'))).toMatch(/^Café — naïve /)
+  })
+
   it('reads UTF-8, dropping a byte order mark', async () => {
     expect(await decodeText(new File(['Café – naïve'], 'u.txt'))).toBe('Café – naïve')
     expect(await decodeText(bytes('bom.txt', 0xef, 0xbb, 0xbf, 0x68, 0x69))).toBe('hi')

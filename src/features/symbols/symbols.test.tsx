@@ -124,4 +124,14 @@ describe('symbol picker', () => {
     expect(symbolStore.getState().open).toBe(true)
     act(() => symbolStore.getState().setOpen(false))
   })
+
+  it('brings its button into view as it opens (a phone’s toolbar row scrolls sideways)', () => {
+    const { store } = setup()
+    const button = screen.getByRole('button', { name: 'Insert symbol or emoji' })
+    const scrolled: unknown[] = []
+    button.scrollIntoView = (o?: boolean | ScrollIntoViewOptions) => void scrolled.push(o)
+    act(() => COMMANDS.find((c) => c.id === 'edit.symbol')!.run({ store }))
+    expect(scrolled).toEqual([{ block: 'nearest', inline: 'nearest' }])
+    expect(screen.getByRole('dialog', { name: 'Insert symbol or emoji' })).toBeInTheDocument()
+  })
 })

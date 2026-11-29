@@ -48,6 +48,16 @@ describe('Readability panel', () => {
     await waitFor(() => expect(document.querySelector('.np-long-sentence')).toBeNull())
   })
 
+  it('the highlight switch has an edge (3:1), so it shows when off', async () => {
+    const { store } = setup()
+    act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
+    const panel = await screen.findByRole('region', { name: 'Readability' })
+    expect(within(panel).getByRole('switch', { name: 'Highlight long sentences' })).toHaveClass(
+      'border',
+      'border-border-field',
+    )
+  })
+
   it('lists overused words', async () => {
     const { store } = setup('Really good. Really fast. Really simple. Really done.')
     act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))

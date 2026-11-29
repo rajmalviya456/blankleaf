@@ -162,6 +162,14 @@ describe('Rail + SidePanel', () => {
     expect(box).toHaveFocus()
   })
 
+  it('the search box has an outline that stands out (3:1), not the faint divider colour', () => {
+    const { s } = setup()
+    act(() => s().setSidebar({ open: true, panel: 'search' }))
+    const field = screen.getByRole('searchbox', { name: 'Search all notes' }).closest('label')
+    expect(field).toHaveClass('border-border-field')
+    expect(field).not.toHaveClass('border-border')
+  })
+
   it('moves a note to Trash from the list without opening it, with undo', async () => {
     const { s, mk, user } = setup()
     const keep = mk('keep me')

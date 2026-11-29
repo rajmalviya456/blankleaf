@@ -95,9 +95,9 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
 }
 
 /**
- * A share link (#/s/…) opens the lightweight recipient view without booting the app, so
- * nothing is written to this browser until the recipient chooses Save or Close. A reload comes
- * back to that view (the link waits in the tab, see shareEntry), not to the notepad.
+ * A share link (#/s/…) opens the lightweight recipient view without booting the app, so no
+ * notes or settings are written until the recipient chooses Save or Go to my notes. A reload
+ * comes back to that view: the link waits in this tab's session storage (see shareEntry).
  */
 async function main() {
   const share = takeShareEntry()

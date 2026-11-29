@@ -133,4 +133,30 @@ describe('phone toolbar dock', () => {
     act(() => more.click())
     expect(scrolledBy).toBeGreaterThan(0)
   })
+
+  it('"More tools" jumps instead of gliding when the system asks for reduced motion', () => {
+    const { s } = setup()
+    act(() => void s().newNote())
+    const row = toolbar()!
+    Object.defineProperty(row, 'clientWidth', { configurable: true, value: 300 })
+    Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 700 })
+    act(() => void window.dispatchEvent(new Event('resize')))
+    const scrolls: ScrollToOptions[] = []
+    row.scrollBy = ((o: ScrollToOptions) => void scrolls.push(o)) as typeof row.scrollBy
+    const more = () => screen.getByRole('button', { name: 'More tools' })
+    act(() => more().click())
+    expect(scrolls.at(-1)?.behavior).toBe('smooth')
+    // Reduced motion on; every other query answers as stubMedia says.
+    const stubbed = window.matchMedia
+    window.matchMedia = ((q: string) =>
+      q === '(prefers-reduced-motion: reduce)'
+        ? ({ matches: true, media: q } as MediaQueryList)
+        : stubbed(q)) as typeof window.matchMedia
+    try {
+      act(() => more().click())
+      expect(scrolls.at(-1)?.behavior).toBe('auto')
+    } finally {
+      window.matchMedia = stubbed
+    }
+  })
 })

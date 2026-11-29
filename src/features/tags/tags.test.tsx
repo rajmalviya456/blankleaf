@@ -155,6 +155,17 @@ describe.each([
     expect(input).toHaveValue('draf')
   })
 
+  it('the tag field has an outline that stands out (3:1), not the faint divider colour', async () => {
+    media = stubMedia({ phone, touch: phone })
+    const { none } = setup()
+    render(<App />)
+    act(() => tagsStore.getState().open(none))
+    const dialog = await screen.findByRole('dialog', { name: 'Tags' })
+    const input = within(dialog).getByRole('textbox', { name: 'Add a tag' })
+    expect(input).toHaveClass('border-border-field')
+    expect(input).not.toHaveClass('border-border')
+  })
+
   it('Enter that only confirms IME text does not add a tag', async () => {
     media = stubMedia({ phone, touch: phone })
     const { s, none } = setup()
