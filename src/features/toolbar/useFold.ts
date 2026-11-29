@@ -51,7 +51,8 @@ export function useFold(bar: RefObject<HTMLElement | null>, max: number, content
   // Before paint, after each change of what's shown: no flash of a toolbar that doesn't fit.
   useLayoutEffect(() => {
     const el = bar.current
-    if (!el) return
+    // Folding off (phones scroll their toolbar): reading the layout would only force a reflow.
+    if (!el || max === 0) return
     const check = () => {
       if (!el.clientWidth) return // not laid out (hidden, or a test without layout)
       const f = Math.min(fold, max)

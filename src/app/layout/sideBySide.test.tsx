@@ -7,6 +7,7 @@ import { getActiveView } from '../../features/editor/activeView'
 import { createAppStore, getStore, initStore } from '../../store/store'
 import { EditorView } from '@codemirror/view'
 import { App } from '../App'
+import { symbolStore } from '../../features/symbols/symbolStore'
 
 let media: ReturnType<typeof stubMedia> | undefined
 afterEach(() => media?.restore())
@@ -229,6 +230,14 @@ describe('working in the side note', () => {
     const encode = COMMANDS.find((c) => c.id === 'text.base64.encode')!
     await act(async () => encode.run({ store: getStore() }))
     expect(s().notes[b].content).toBe('beta text')
+    // Nor does a symbol picked from the palette's picker.
+    const symbol = COMMANDS.find((c) => c.id === 'edit.symbol')!
+    expect(commandEnabled(symbol, s())).toBe(false)
+    act(() => symbol.run({ store: getStore() }))
+    const arrow = await screen.findAllByRole('button', { name: 'right arrow' }).catch(() => [])
+    if (arrow[0]) await userEvent.setup().click(arrow[0])
+    expect(s().notes[b].content).toBe('beta text')
+    act(() => symbolStore.getState().setOpen(false))
   })
 
   it('once the side note is hidden (zen), commands go back to the main note', () => {

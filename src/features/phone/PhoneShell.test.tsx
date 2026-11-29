@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
@@ -118,6 +118,22 @@ describe('PhoneShell', () => {
     // Shown, but not announced on every pause in typing.
     expect(within(bar).getByRole('status')).toHaveTextContent('')
     expect(bar).toHaveTextContent('Saving…')
+  })
+
+  it('a file dropped on the note opens as a note of its own (narrow windows too)', async () => {
+    const { s } = setup()
+    act(() => void s().newNote({ content: 'My note' }))
+    await screen.findByRole('banner', { name: 'Note bar' })
+    const file = new File(['DROPPED'], 'd.txt', { type: 'text/plain' })
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { files: [file], types: ['Files'], getData: () => '', dropEffect: 'copy' },
+    })
+    act(() => void document.querySelector('.cm-line')!.dispatchEvent(drop))
+    await waitFor(() =>
+      expect(Object.values(s().notes).some((n) => n.content === 'DROPPED')).toBe(true),
+    )
+    expect(Object.values(s().notes).some((n) => n.content === 'My note')).toBe(true)
   })
 
   it('save state: hidden when saved, "Saving…" while saving, "Not saved" on error', async () => {

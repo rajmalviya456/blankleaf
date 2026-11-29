@@ -241,8 +241,9 @@ export const COMMANDS: Command[] = [
     section: 'Note',
     keywords: ['emoji', 'character', 'arrow', 'special', 'unicode', 'euro', 'check'],
     shortcuts: [],
-    // The picker opens from the toolbar's button, so it needs the toolbar (zen leaves first).
-    when: (s) => hasOpenText(s) && s.settings.showToolbar,
+    // The picker opens from the toolbar's button, so it needs the toolbar (zen leaves first),
+    // and a note being edited, not one showing only its preview.
+    when: (s) => hasOpenText(s) && s.settings.showToolbar && !!viewForNote(editingNote(s)!.id),
     run: (ctx) => {
       if (st(ctx).session.zen) st(ctx).toggleZen()
       st(ctx).setUi({ paletteOpen: false })

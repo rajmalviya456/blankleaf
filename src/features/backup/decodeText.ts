@@ -14,9 +14,11 @@ export async function decodeText(file: Blob): Promise<string> {
   const marked = MARKED.find(([, bom]) => bom.every((b, i) => bytes[i] === b))
   // The decoder drops the byte order mark itself.
   if (marked) return new TextDecoder(marked[0]).decode(bytes)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes)
-  }
+  const utf8 = new TextDecoder('utf-8').decode(bytes)
+  if (!utf8.includes('\uFFFD')) return utf8
+  // Some bytes aren't UTF-8. If the rest has real UTF-8 characters (é, —, 😀), it's a UTF-8
+  // file with a stray byte or a character cut off at the end: keep it, losing only those bytes.
+  // With none at all, it's an older Windows file: read it as Windows-1252.
+  const readable = /[\u0080-\uFFFC\uFFFE\uFFFF]/.test(utf8)
+  return readable ? utf8 : new TextDecoder('windows-1252').decode(bytes)
 }

@@ -12,6 +12,8 @@ import { parseShareHash, SHARE_HASH_PREFIX, type ShareLinkParts } from './link'
 export type ShareEntry = { kind: 'link'; parts: ShareLinkParts } | { kind: 'broken' }
 
 const OPEN_SHARE = 'blankleaf:open-share'
+/** Opening the app for something else (text shared into it, a home-screen shortcut). */
+const LAUNCH_PARAMS = ['title', 'text', 'url', 'shortcut']
 
 /** This tab's session storage. Browsers that block storage throw on merely reading it. */
 function tabStorage(): Storage | null {
@@ -30,6 +32,12 @@ function tabStorage(): Storage | null {
 export function takeShareEntry(): ShareEntry | null {
   const { hash } = location
   if (!hash.startsWith(SHARE_HASH_PREFIX)) {
+    // The app was opened for something else: that wins, and the share page is let go of.
+    const params = new URLSearchParams(location.search)
+    if (LAUNCH_PARAMS.some((p) => params.has(p))) {
+      forgetShare()
+      return null
+    }
     let waiting: string | null = null
     try {
       waiting = tabStorage()?.getItem(OPEN_SHARE) ?? null

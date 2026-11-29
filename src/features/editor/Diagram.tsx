@@ -82,7 +82,7 @@ export function Diagram({ code }: { code: string }) {
           <span role="status">
             {retrying
               ? 'Loading the diagram tools…'
-              : 'Couldn’t load the diagram tools. Check your connection, then try again.'}
+              : 'Couldn’t load the diagram tools. Check your connection, then try again (or reload the page if it keeps failing).'}
           </span>{' '}
           <button
             type="button"

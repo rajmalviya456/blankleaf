@@ -429,7 +429,7 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
         disabled={off}
         onClick={() => view && openSearchPanel(view)}
       />
-      <SymbolPicker className={btn} disabled={off} />
+      <SymbolPicker className={btn} view={view} />
       {!compact && fold < 3 && (
         <Btn icon={Maximize2} label="Zen mode" onClick={() => getStore().getState().toggleZen()} />
       )}

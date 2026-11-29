@@ -458,10 +458,15 @@ export function ShareView({ parts, transport, onSave, onClose, onDownload, onEnd
               receiver.submitPassword(pw)
             }}
           />
+          {close}
         </Card>,
       )
     case 'connecting':
-      return page(<Card icon={<Lock size={18} />} title={HEADINGS[state.s]} />)
+      return page(
+        <Card icon={<Lock size={18} />} title={HEADINGS[state.s]}>
+          {close}
+        </Card>,
+      )
     case 'waiting':
       return page(
         <Card icon={<WifiOff size={18} />} title={HEADINGS[state.s]}>
@@ -482,15 +487,17 @@ export function ShareView({ parts, transport, onSave, onClose, onDownload, onEnd
           <button type="button" className={primary + ' mx-auto'} onClick={() => receiver.retry()}>
             Try again
           </button>
+          {close}
         </Card>,
       )
     case 'unavailable':
       return page(
         <Card icon={<AlertTriangle size={18} />} title={HEADINGS[state.s]}>
-          <p>Check your connection and try again.</p>
+          <p>Check your connection and try again. If it keeps failing, reload the page.</p>
           <button type="button" className={primary + ' mx-auto'} onClick={() => receiver.retry()}>
             Try again
           </button>
+          {close}
         </Card>,
       )
     case 'corrupt':
@@ -500,6 +507,7 @@ export function ShareView({ parts, transport, onSave, onClose, onDownload, onEnd
           <button type="button" className={primary + ' mx-auto'} onClick={() => receiver.retry()}>
             Try again
           </button>
+          {close}
         </Card>,
       )
   }
