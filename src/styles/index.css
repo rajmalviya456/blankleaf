@@ -24,15 +24,16 @@
   --ok: #1b7340;
   --selection: #3d5ce633;
 
-  /* Each at least 4.6:1 on code blocks and the highlighted line, not only on white. */
-  --syn-keyword: #823bed;
-  --syn-string: #207650;
+  /* Each at least 4.5:1 on every surface and on the line with the cursor, in any accent
+     (src/styles/contrast.test.ts), not only on white. */
+  --syn-keyword: #7f3ae8;
+  --syn-string: #20744f;
   --syn-number: #a45009;
   --syn-comment: #63676e;
   --syn-function: #2f5bd8;
   --syn-type: #0d7084;
   --syn-property: #a1356f;
-  --syn-meta: #626875;
+  --syn-meta: #616673;
   --syn-punct: #616775;
 
   --find-match: #ffd23f73;
@@ -69,7 +70,7 @@
   --syn-keyword: #c792ea;
   --syn-string: #a5d6a7;
   --syn-number: #f5b97a;
-  --syn-comment: #6b7280;
+  --syn-comment: #949aa6;
   --syn-function: #82aaff;
   --syn-type: #7fdbca;
   --syn-property: #f48fb1;
@@ -127,17 +128,42 @@ body {
   outline-offset: -2px;
 }
 
-/* Text fields and selects show focus on their own border (or their wrapper's), and menu/list
-   items on their highlight background — never with a second outline drawn inside them. */
-input:focus-visible,
+/* Text fields show focus on their own border (or their wrapper's), never with a second outline
+   drawn inside them. Everything else, checkboxes and sliders included, keeps the outline. */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']):focus-visible,
 textarea:focus-visible,
-select:focus-visible,
 [contenteditable]:focus-visible,
-[cmdk-input]:focus-visible,
-[role='combobox']:focus-visible,
-[role='option']:focus-visible,
-[role^='menuitem']:focus-visible {
+[cmdk-input]:focus-visible {
   outline: none;
+}
+
+/* Too small (or too thin) for the outline inside them: draw it around them. */
+input:is([type='checkbox'], [type='radio'], [type='range'], [type='color']):focus-visible {
+  outline-offset: 2px;
+}
+
+/* The item a menu, list or the command palette is on: outlined, not only the faint tint, so it
+   stands out (3:1) and survives forced colours, which drop backgrounds. */
+[role^='menuitem'][data-highlighted],
+[role='option'][data-highlighted],
+[role='option'][aria-selected='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Centred dialogs never run off the screen: taller than it (at 200% zoom, say), they scroll.
+   A layer below the utilities, so a dialog's own max-h-… and overflow-… still win. */
+@layer components {
+  [data-surface='dialog'] {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+}
+/* Short screens: near the top, where their usual 14–20vh offset would push the buttons off. */
+@media (max-height: 600px) {
+  [data-surface='dialog'] {
+    top: 1rem !important;
+  }
 }
 
 /* The browser's own search-field clear (×) and decorations clash with the theme. */
@@ -636,14 +662,14 @@ input[type='search']::-webkit-search-decoration {
     --warn: #8f5a0a;
     --ok: #1b7340;
     --selection: #3d5ce633;
-    --syn-keyword: #823bed;
-    --syn-string: #207650;
+    --syn-keyword: #7f3ae8;
+    --syn-string: #20744f;
     --syn-number: #a45009;
     --syn-comment: #63676e;
     --syn-function: #2f5bd8;
     --syn-type: #0d7084;
     --syn-property: #a1356f;
-    --syn-meta: #626875;
+    --syn-meta: #616673;
     --syn-punct: #616775;
     --find-match: #ffd23f73;
     --find-current: #ff9a1fb3;
@@ -890,4 +916,103 @@ input[type='search']::-webkit-search-decoration {
     #000 calc(100% - 28px),
     transparent
   );
+}
+
+/*
+ * Forced colours (Windows high contrast): every colour becomes one of a few system ones, and
+ * backgrounds and shadows are dropped. Whatever showed a state only with a fill or a shadow
+ * gets an edge or a system colour here instead (e2e/a11y-forced-colors.spec.ts).
+ */
+@media (forced-colors: active) {
+  /* Switches: an edge, a knob that shows on its track, and the highlight colour when on. */
+  [role='switch'] {
+    border-color: ButtonText;
+  }
+  [role='switch'] > * {
+    background-color: ButtonText;
+    border-color: ButtonText;
+  }
+  [role='switch'][aria-checked='true'] {
+    background-color: Highlight;
+    border-color: Highlight;
+  }
+  [role='switch'][aria-checked='true'] > * {
+    background-color: HighlightText;
+    border-color: HighlightText;
+  }
+
+  /* The chosen option, the open tab, a pressed button and the current note or heading, in the
+     highlight colours. Not adjusted further: that would put their text on a Canvas backplate. */
+  [role='radio'][aria-checked='true']:not(.np-swatch),
+  [role='tab'][aria-selected='true'],
+  [aria-pressed='true'],
+  [aria-current]:not([aria-current='false']) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+    outline-color: HighlightText;
+  }
+  :is(
+      [role='radio'][aria-checked='true']:not(.np-swatch),
+      [role='tab'][aria-selected='true'],
+      [aria-pressed='true'],
+      [aria-current]:not([aria-current='false'])
+    )
+    * {
+    color: inherit;
+  }
+
+  /* Accent swatches keep their colour (it's what they offer), inside an edge. The chosen one is
+     outlined; focus is outlined too, doubled on the chosen one so both show. */
+  .np-swatch {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+  }
+  .np-swatch[aria-checked='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .np-swatch:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+  .np-swatch[aria-checked='true']:focus-visible {
+    outline: 6px double Highlight;
+    outline-offset: 0;
+  }
+
+  /* The item a menu, list or the palette is on (outlined above), in the highlight colour. */
+  [role^='menuitem'][data-highlighted],
+  [role='option'][data-highlighted],
+  [role='option'][aria-selected='true'] {
+    outline-color: Highlight;
+  }
+
+  /* Text fields show focus by their border colour, which is all one colour here. */
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']):focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  /* Find matches: outlined, the one the cursor is on in the highlight colour. */
+  .cm-searchMatch {
+    outline: 1px solid CanvasText;
+  }
+  .cm-searchMatch.cm-searchMatch-selected {
+    outline: 2px solid Highlight;
+  }
+
+  /* The time left on a share: the bar in the highlight colour, inside an outlined track. */
+  [role='progressbar'] {
+    background-color: Highlight;
+  }
+  :has(> [role='progressbar']) {
+    outline: 1px solid CanvasText;
+  }
+
+  /* A filled button with no border of its own still needs an edge once its fill is gone. */
+  :is(button, a):is(.bg-accent, .bg-danger):not(.border, :focus-visible) {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
 }

@@ -3,12 +3,22 @@
  * dialog passes), a bottom sheet on phones. The sheet keeps the dialog's own padding/layout,
  * drops its centring and width, and adds a drag handle; dragging it down closes the dialog by
  * sending Escape, so each dialog's own close logic runs.
+ *
+ * Closing hands focus back to what had it when the dialog opened, or else to the note.
  */
 import * as AlertDialog from '@radix-ui/react-alert-dialog'
 import * as Dialog from '@radix-ui/react-dialog'
-import { forwardRef, useImperativeHandle, useRef, type ComponentPropsWithoutRef } from 'react'
+import {
+  forwardRef,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+} from 'react'
+import { getActiveView } from '../features/editor/activeView'
 import { useIsPhone } from '../lib/media'
 import { keepOpenOnToast } from './keepOpenOnToast'
+import { refocus } from './refocus'
 import { useDragToClose } from './useDragToClose'
 
 type Props = ComponentPropsWithoutRef<typeof Dialog.Content> & { kind?: 'dialog' | 'alert' }
@@ -28,13 +38,38 @@ function sheetClasses(laptop: string): string {
   return `${SHEET} ${kept}`.trim()
 }
 
+/** A mouse or trackpad is there: focusing the note won't pop up an on-screen keyboard. */
+const finePointer = () =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(any-pointer: fine)').matches
+
+/**
+ * Where focus goes as a dialog closes. Dialogs here open from shortcuts and the store, not a
+ * Radix trigger, so Radix would leave focus on <body>: typing then reaches nothing and Tab
+ * starts again from the top. Focus that something else already took (a field a command
+ * opened, another dialog) stays put.
+ */
+function returnFocus(e: Event, opener: Element | null) {
+  // StrictMode replays effects while the dialog is still open: nothing is closing yet.
+  if (e.target instanceof Node && e.target.isConnected) return
+  e.preventDefault()
+  const now = document.activeElement
+  if (now && now !== document.body) return
+  if (refocus(opener)) return
+  // Else the note, but on a touch-only phone only if it had focus: that would raise the
+  // keyboard the reader had put away.
+  if (finePointer() || opener?.closest('.cm-editor')) getActiveView()?.focus()
+}
+
 export const DialogSurface = forwardRef<HTMLDivElement, Props>(function DialogSurface(
-  { kind = 'dialog', className = '', children, onInteractOutside, ...props },
+  { kind = 'dialog', className = '', children, onInteractOutside, onCloseAutoFocus, ...props },
   forwarded,
 ) {
   const phone = useIsPhone()
   const ref = useRef<HTMLDivElement>(null)
   useImperativeHandle(forwarded, () => ref.current as HTMLDivElement)
+  // What had focus as the dialog opened. Read while rendering: a field inside with autoFocus
+  // takes focus before any effect runs, and Radix then skips onOpenAutoFocus altogether.
+  const [opener] = useState(() => document.activeElement)
   // Escape closes only the topmost layer: if a popup inside the sheet is open, the first one
   // closes that, so keep sending until the sheet itself has closed (a few at most).
   const drag = useDragToClose(() => {
@@ -52,6 +87,11 @@ export const DialogSurface = forwardRef<HTMLDivElement, Props>(function DialogSu
     onInteractOutside: (e: Parameters<NonNullable<Props['onInteractOutside']>>[0]) => {
       keepOpenOnToast(e)
       onInteractOutside?.(e)
+    },
+    // A dialog that moves focus itself (calls preventDefault) keeps that.
+    onCloseAutoFocus: (e: Event) => {
+      onCloseAutoFocus?.(e)
+      if (!e.defaultPrevented) returnFocus(e, opener)
     },
   }
   const Content = (kind === 'alert' ? AlertDialog.Content : Dialog.Content) as typeof Dialog.Content

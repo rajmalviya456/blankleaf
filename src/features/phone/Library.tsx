@@ -69,10 +69,12 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
+        {/* On a short screen (a phone on its side, 400% zoom) the list keeps a usable height
+            and the whole Library scrolls instead, the app links below it. */}
         <Dialog.Content
           aria-describedby={undefined}
           onInteractOutside={keepOpenOnToast}
-          className="np-library fixed inset-0 z-40 flex flex-col bg-bg-elev pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] outline-none"
+          className="np-library fixed inset-0 z-40 flex flex-col overflow-y-auto bg-bg-elev pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] outline-none"
         >
           <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-1">
             <Dialog.Close
@@ -103,7 +105,10 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
               </button>
             ))}
           </div>
-          <div role="tabpanel" className="np-library-panel flex min-h-0 flex-1 flex-col">
+          <div
+            role="tabpanel"
+            className="np-library-panel flex min-h-0 flex-1 flex-col [@media(max-height:520px)]:min-h-[min(60dvh,24rem)]"
+          >
             {section === 'notes' && <NotesList onOpened={opened} />}
             {section === 'search' && <SearchPanel onOpened={opened} />}
             {section === 'trash' && <TrashPanel />}

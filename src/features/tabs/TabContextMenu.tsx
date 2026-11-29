@@ -1,9 +1,10 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import type { Note } from '../../domain/types'
 import { getStore } from '../../store/store'
 import { useIsWide } from '../../lib/media'
 import { exportNote } from '../backup/actions'
+import { getActiveView } from '../editor/activeView'
 import { exportNoteAs } from '../export/exportNote'
 import { historyStore } from '../history/historyStore'
 import { printStore } from '../print/printStore'
@@ -11,6 +12,8 @@ import { tagsStore } from '../tags/tagsStore'
 import { lockStore } from '../lock/lockStore'
 import { shareStore } from '../share/shareStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
+import { keepMovedFocus } from '../toolbar/toolbarStyles'
+import { refocus } from '../../ui/refocus'
 
 interface Props {
   note: Note
@@ -27,18 +30,67 @@ export function TabContextMenu({ note, onClose, children }: Props) {
   const wide = useIsWide()
   const s = () => getStore().getState()
   const copy = () => void navigator.clipboard?.writeText(note.content).catch(() => {})
+  const trigger = useRef<HTMLElement>(null)
+  /** What had focus as a press began: a right-click focuses the tab on its way to the menu. */
+  const pressed = useRef<Element | null>(null)
+  /** Where the menu was opened from, for focus to go back to. */
+  const opener = useRef<Element | null>(null)
+  /**
+   * Runs once the menu has closed. The rename box takes focus as it appears, which the open
+   * menu would take straight back (it keeps focus inside itself), so it opens after.
+   */
+  const afterClose = useRef<(() => void) | null>(null)
+
+  /** Back where the menu was opened from, else the tab, else the note now showing. */
+  const returnFocus = () => {
+    const tab = trigger.current?.querySelector('[role="tab"]') ?? null
+    if (refocus(opener.current) || refocus(tab)) return
+    getActiveView()?.focus()
+  }
 
   return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
+    <ContextMenu.Root
+      onOpenChange={(open) => {
+        if (open) opener.current = pressed.current ?? document.activeElement
+        pressed.current = null
+      }}
+    >
+      <ContextMenu.Trigger
+        asChild
+        ref={trigger}
+        onPointerDown={() => {
+          pressed.current = document.activeElement
+        }}
+        // Opened from the keyboard (the menu key or Shift+F10 on the tab): back to the tab.
+        onKeyDown={() => {
+          pressed.current = null
+        }}
+      >
+        {children}
+      </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content
           className="z-50 min-w-48 rounded-md border border-border bg-bg-elev p-1 shadow-lg"
-          onCloseAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => {
+            const run = afterClose.current
+            afterClose.current = null
+            if (run) {
+              e.preventDefault()
+              run()
+              return
+            }
+            // Focus an action moved (into a dialog, say) stays there.
+            keepMovedFocus(e)
+            if (e.defaultPrevented) return
+            e.preventDefault()
+            returnFocus()
+          }}
         >
           <ContextMenu.Item
             className={itemClass}
-            onSelect={() => s().setUi({ renamingId: note.id })}
+            onSelect={() => {
+              afterClose.current = () => s().setUi({ renamingId: note.id })
+            }}
           >
             Rename
           </ContextMenu.Item>

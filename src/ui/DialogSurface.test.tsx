@@ -1,9 +1,12 @@
 import * as AlertDialog from '@radix-ui/react-alert-dialog'
 import * as Dialog from '@radix-ui/react-dialog'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { useState } from 'react'
+import { EditorView } from '@codemirror/view'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { StrictMode, useEffect, useRef, useState } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../tests/media'
+import { releaseActiveView, setActiveView } from '../features/editor/activeView'
 import { DialogSurface } from './DialogSurface'
 
 let media: ReturnType<typeof stubMedia>
@@ -83,5 +86,193 @@ describe('DialogSurface', () => {
     )
     drag(screen.getByTestId('sheet-handle'), 120)
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+})
+
+/** A field that takes focus once it's on the page, as the tab rename box and search panel do. */
+function FindField() {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => ref.current?.focus(), [])
+  return <input ref={ref} aria-label="Find" />
+}
+
+/**
+ * Opened the way the app's dialogs are: from a shortcut or the store, with no Dialog.Trigger
+ * for Radix to hand focus back to. ⌘K in the "Note" box opens it; "Find" closes it and shows a
+ * field that takes focus (as a palette command can); "Gone" removes the Note box.
+ */
+function FromStore({
+  alert = false,
+  onCloseAutoFocus,
+}: {
+  alert?: boolean
+  onCloseAutoFocus?(e: Event): void
+}) {
+  const [open, setOpen] = useState(false)
+  const [finding, setFinding] = useState(false)
+  const [gone, setGone] = useState(false)
+  const Root = alert ? AlertDialog.Root : Dialog.Root
+  const Portal = alert ? AlertDialog.Portal : Dialog.Portal
+  const Title = alert ? AlertDialog.Title : Dialog.Title
+  return (
+    <>
+      {!gone && (
+        <input aria-label="Note" onKeyDown={(e) => e.key === 'k' && e.metaKey && setOpen(true)} />
+      )}
+      <button type="button">Elsewhere</button>
+      {finding && <FindField />}
+      <Root open={open} onOpenChange={setOpen}>
+        <Portal>
+          <DialogSurface
+            kind={alert ? 'alert' : 'dialog'}
+            aria-describedby={undefined}
+            className="fixed w-80"
+            onCloseAutoFocus={onCloseAutoFocus}
+          >
+            <Title>Palette</Title>
+            {alert && <AlertDialog.Description>Pick one.</AlertDialog.Description>}
+            <input aria-label="Command" autoFocus />
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                setFinding(true)
+              }}
+            >
+              Find
+            </button>
+            <button type="button" onClick={() => setGone(true)}>
+              Gone
+            </button>
+          </DialogSurface>
+        </Portal>
+      </Root>
+    </>
+  )
+}
+
+describe('focus when a dialog closes', () => {
+  const note = () => screen.getByRole('textbox', { name: 'Note' })
+  async function openFromNote() {
+    const user = userEvent.setup()
+    const box = note()
+    await user.click(box)
+    await user.keyboard('{Meta>}k{/Meta}')
+    expect(await screen.findByRole('textbox', { name: 'Command' })).toHaveFocus()
+    return { user, box }
+  }
+
+  it('goes back to what had focus when it opened (there is no trigger to go back to)', async () => {
+    media = stubMedia({ phone: false })
+    render(<FromStore />)
+    const { user, box } = await openFromNote()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(box).toHaveFocus())
+    await user.keyboard('x')
+    expect(box).toHaveValue('x')
+  })
+
+  it('alert dialogs and sheets do the same', async () => {
+    media = stubMedia({ phone: true })
+    render(<FromStore alert />)
+    const { user, box } = await openFromNote()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(box).toHaveFocus())
+  })
+
+  /** A mouse or trackpad, or none (a phone): what `(any-pointer: fine)` answers. */
+  function pointer(fine: boolean) {
+    const stubbed = window.matchMedia
+    window.matchMedia = ((q: string) =>
+      q === '(any-pointer: fine)'
+        ? ({ matches: fine, media: q } as MediaQueryList)
+        : stubbed(q)) as typeof window.matchMedia
+    return () => void (window.matchMedia = stubbed)
+  }
+
+  async function closeWithOpenerGone(fine: boolean) {
+    const view = new EditorView({ doc: 'hello', parent: document.body })
+    setActiveView(view)
+    const restore = pointer(fine)
+    try {
+      render(<FromStore />)
+      const { user } = await openFromNote()
+      await user.click(screen.getByRole('button', { name: 'Gone' }))
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      return view.hasFocus
+    } finally {
+      restore()
+      releaseActiveView(view)
+      view.destroy()
+    }
+  }
+
+  it('falls back to the note’s editor when what had focus is gone', async () => {
+    media = stubMedia({ phone: false })
+    expect(await closeWithOpenerGone(true)).toBe(true)
+  })
+
+  it('on a touch-only phone it doesn’t focus the note in its place (no keyboard popping up)', async () => {
+    media = stubMedia({ phone: true, touch: true })
+    expect(await closeWithOpenerGone(false)).toBe(false)
+  })
+
+  it('leaves focus where the dialog’s own handler put it (it called preventDefault)', async () => {
+    media = stubMedia({ phone: false })
+    render(
+      <FromStore
+        onCloseAutoFocus={(e) => {
+          e.preventDefault()
+          screen.getByRole('button', { name: 'Elsewhere' }).focus()
+        }}
+      />,
+    )
+    const { user } = await openFromNote()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus())
+    // And stays there once the dialog's close has fully run.
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus()
+  })
+
+  it('a handler that doesn’t prevent it still runs, and focus still goes back', async () => {
+    media = stubMedia({ phone: false })
+    const calls: string[] = []
+    render(<FromStore onCloseAutoFocus={() => calls.push('closed')} />)
+    const { user, box } = await openFromNote()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(box).toHaveFocus())
+    expect(calls).toEqual(['closed'])
+  })
+
+  it('keeps focus that the closing action moved on (a field that took it)', async () => {
+    media = stubMedia({ phone: false })
+    render(<FromStore />)
+    const { user } = await openFromNote()
+    await user.click(screen.getByRole('button', { name: 'Find' }))
+    const find = await screen.findByRole('textbox', { name: 'Find' })
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(find).toHaveFocus()
+  })
+
+  it('doesn’t pull focus out of a dialog that is still open (StrictMode re-runs effects)', async () => {
+    media = stubMedia({ phone: false })
+    render(
+      <StrictMode>
+        <FromStore />
+      </StrictMode>,
+    )
+    const user = userEvent.setup()
+    const box = note()
+    await user.click(box)
+    let focused = 0
+    box.addEventListener('focus', () => focused++)
+    await user.keyboard('{Meta>}k{/Meta}')
+    const command = await screen.findByRole('textbox', { name: 'Command' })
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(command).toHaveFocus()
+    expect(focused).toBe(0)
   })
 })

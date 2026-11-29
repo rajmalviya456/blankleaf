@@ -1,6 +1,6 @@
 import * as Popover from '@radix-ui/react-popover'
 import { Omega } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import type { EditorView } from '@codemirror/view'
 import { getStore, useAppStore } from '../../store/store'
@@ -29,7 +29,14 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
   const [failed, setFailed] = useState(false)
   const [inserted, setInserted] = useState('')
   const content = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const tone = useAppStore((s) => s.settings.emojiSkinTone)
+
+  // On a phone the button can be scrolled out of sight in the toolbar row (opened from the
+  // palette, say): bring it back so the picker opens beside it, on screen.
+  useLayoutEffect(() => {
+    if (open) trigger.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [open])
 
   // Every emoji is a big list, so it loads the first time the picker opens.
   useEffect(() => {
@@ -77,6 +84,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
   return (
     <Popover.Root open={open} onOpenChange={changeOpen}>
       <Popover.Trigger
+        ref={trigger}
         aria-label="Insert symbol or emoji"
         title="Insert symbol or emoji"
         disabled={!view}
@@ -91,6 +99,9 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
           align="start"
           sideOffset={4}
           collisionPadding={8}
+          // Stays on screen even when its button is partly or wholly scrolled away (phones,
+          // 400% zoom); otherwise it would follow the button off the edge.
+          sticky="always"
           ref={content}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
@@ -98,7 +109,8 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
             const now = document.activeElement
             if (!now || now === document.body || content.current?.contains(now)) view?.focus()
           }}
-          className="z-50 flex w-[min(320px,calc(100vw-16px))] flex-col gap-2 rounded-md border border-border bg-bg-elev p-2 shadow-lg"
+          // No taller than the room beside the button: on a short screen the grid gives way first.
+          className="z-50 flex max-h-[var(--radix-popover-content-available-height)] w-[min(320px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto rounded-md border border-border bg-bg-elev p-2 shadow-lg"
         >
           <input
             type="search"

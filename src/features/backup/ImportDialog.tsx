@@ -67,7 +67,7 @@ export function ImportDialog() {
                     setPassword(e.target.value)
                     setWrong(false)
                   }}
-                  className="mt-1 w-full rounded-md border border-border bg-bg px-2.5 py-1.5 text-[13px] text-fg outline-none focus:border-accent max-sm:h-11"
+                  className="mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-[13px] text-fg outline-none focus:border-accent max-sm:h-11"
                 />
               </label>
               {wrong && (
@@ -82,7 +82,7 @@ export function ImportDialog() {
                 <button
                   type="submit"
                   disabled={!password || opening}
-                  className="rounded-md bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40"
+                  className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40"
                 >
                   {opening ? 'Opening…' : 'Open backup'}
                 </button>
@@ -146,7 +146,7 @@ export function ImportDialog() {
                   setRestoreDeleted(false)
                   toast(`Imported ${count} note${count === 1 ? '' : 's'}.`)
                 }}
-                className="rounded-md bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40"
+                className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40"
               >
                 Import
               </button>

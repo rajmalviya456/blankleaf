@@ -108,6 +108,73 @@ describe('SettingsDialog', () => {
     }
   })
 
+  it('selects and the size field have outlines that stand out (3:1), not the faint divider colour', async () => {
+    const { s } = setup()
+    open(s)
+    const dialog = await screen.findByRole('dialog', { name: /settings/i })
+    const fields = [
+      ...within(dialog).getAllByRole('combobox'),
+      within(dialog).getByRole('spinbutton', { name: 'Editor font size in px' }),
+    ]
+    for (const field of fields) {
+      expect(field).toHaveClass('border-border-field')
+      expect(field).not.toHaveClass('border-border')
+      expect(field).not.toHaveClass('border-transparent')
+    }
+  })
+
+  it('switches and the chosen option show an edge (3:1), not only a faint tint', async () => {
+    const { s } = setup()
+    open(s)
+    const dialog = await screen.findByRole('dialog', { name: /settings/i })
+    for (const sw of within(dialog).getAllByRole('switch'))
+      expect(sw).toHaveClass('border', 'border-border-field')
+    const theme = within(dialog).getByRole('radiogroup', { name: 'Theme' })
+    for (const option of within(theme).getAllByRole('radio')) {
+      if (option.getAttribute('aria-checked') === 'true')
+        expect(option).toHaveClass('ring-1', 'ring-border-field')
+      else expect(option).not.toHaveClass('ring-border-field')
+    }
+  })
+
+  it('a set of options is one Tab stop, and the arrow keys move and choose (radio group)', async () => {
+    const { s, user } = setup()
+    open(s)
+    const dialog = await screen.findByRole('dialog', { name: /settings/i })
+    const group = within(dialog).getByRole('radiogroup', { name: 'Theme' })
+    const [system, light, dark] = within(group).getAllByRole('radio')
+    const stops = () => [system, light, dark].map((r) => r.tabIndex)
+    expect(s().settings.theme).toBe('system')
+    expect(stops()).toEqual([0, -1, -1])
+
+    act(() => system.focus())
+    await user.keyboard('{ArrowRight}')
+    expect(s().settings.theme).toBe('light')
+    expect(light).toHaveFocus()
+    expect(light).toHaveAttribute('aria-checked', 'true')
+    expect(stops()).toEqual([-1, 0, -1])
+    await user.keyboard('{ArrowDown}')
+    expect(dark).toHaveFocus()
+    await user.keyboard('{ArrowRight}') // wraps round to the first
+    expect(system).toHaveFocus()
+    expect(s().settings.theme).toBe('system')
+    await user.keyboard('{ArrowLeft}') // and back to the last
+    expect(dark).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(light).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(system).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(dark).toHaveFocus()
+    expect(s().settings.theme).toBe('dark')
+
+    // Tab leaves the group from the chosen option, and Shift+Tab comes back to it.
+    await user.tab()
+    expect(group).not.toContainElement(document.activeElement as HTMLElement)
+    await user.tab({ shift: true })
+    expect(dark).toHaveFocus()
+  })
+
   it('the editor font size can be typed, up to 72', async () => {
     const { s, user } = setup()
     open(s)

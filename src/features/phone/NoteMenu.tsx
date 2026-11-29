@@ -117,13 +117,14 @@ function SwitchRow({ label, on, onToggle }: { label: string; on: boolean; onTogg
         aria-label={label}
         aria-checked={on}
         onClick={onToggle}
-        className="relative h-7 w-12 rounded-full bg-bg-hover transition-colors aria-checked:bg-accent"
+        // Track and knob both have a 3:1 edge, so an off switch doesn't fade into the menu.
+        className="relative h-7 w-12 rounded-full border border-border-field bg-bg-hover transition-colors aria-checked:border-accent aria-checked:bg-accent"
       >
         <span
           aria-hidden
           className={[
-            'absolute top-0.5 size-6 rounded-full bg-white shadow transition-[left]',
-            on ? 'left-[22px]' : 'left-0.5',
+            'absolute top-px size-6 rounded-full border bg-white shadow transition-[left]',
+            on ? 'left-[21px] border-white' : 'left-px border-border-field',
           ].join(' ')}
         />
       </button>
@@ -261,7 +262,7 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                         aria-checked={font === f.value}
                         onClick={() => s().setNoteFont(noteId, f.value)}
                         style={{ fontFamily: editorFontStack(f.value) }}
-                        className="h-11 rounded-lg px-2 text-[14px] text-fg-muted active:bg-bg-hover aria-checked:bg-bg-sunken aria-checked:text-fg"
+                        className="h-11 rounded-lg px-2 text-[14px] text-fg-muted active:bg-bg-hover aria-checked:bg-bg-sunken aria-checked:text-fg aria-checked:ring-1 aria-checked:ring-border-field"
                       >
                         {f.value === 'mono' ? 'Mono' : f.value === 'rounded' ? 'Round' : f.label}
                       </button>

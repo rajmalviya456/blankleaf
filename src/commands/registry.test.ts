@@ -1,4 +1,5 @@
-import { COMMANDS } from './registry'
+import { createAppStore, initStore } from '../store/store'
+import { COMMANDS, commandEnabled } from './registry'
 
 const key = (c: (typeof COMMANDS)[number]) =>
   c.shortcuts.map(
@@ -43,5 +44,23 @@ describe('command registry', () => {
     const byId = Object.fromEntries(COMMANDS.map((c) => [c.id, key(c)]))
     expect(byId['note.new']).toContain('A:mKeyT')
     expect(byId['tab.close']).toContain('A:mKeyW')
+  })
+
+  it('closes the other tabs, or those to the right, from the palette (a Mac has no menu key)', () => {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    const [a, b] = [s().newNote(), s().newNote()]
+    s().newNote()
+    s().setActive(b)
+    const byId = (id: string) => COMMANDS.find((c) => c.id === id)!
+    const toRight = byId('tab.closeToRight')
+    const others = byId('tab.closeOthers')
+    expect(commandEnabled(toRight, s())).toBe(true)
+    toRight.run({ store })
+    expect(s().session.openTabIds).toEqual([a, b])
+    expect(commandEnabled(toRight, s())).toBe(false)
+    others.run({ store })
+    expect(s().session.openTabIds).toEqual([b])
+    expect(commandEnabled(others, s())).toBe(false)
   })
 })

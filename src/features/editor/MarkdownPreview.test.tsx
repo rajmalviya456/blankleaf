@@ -31,6 +31,25 @@ describe('MarkdownPreview', () => {
     expect(ticked).toEqual([0])
   })
 
+  it('names read-only task boxes by their item too (shared, printed and exported notes)', async () => {
+    const source = '- [ ] buy milk\n- [x] call mum\n- [ ]'
+    render(<MarkdownPreview source={source} />)
+    expect(screen.getByRole('checkbox', { name: 'buy milk' })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'call mum' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Empty task' })).toBeDisabled()
+    const html = await noteToHtml({
+      ...newNoteDraft(1, DEFAULT_SETTINGS),
+      mode: 'markdown',
+      content: source,
+    })
+    const page = new DOMParser().parseFromString(html, 'text/html')
+    expect([...page.querySelectorAll('input')].map((i) => i.getAttribute('aria-label'))).toEqual([
+      'buy milk',
+      'call mum',
+      'Empty task',
+    ])
+  })
+
   it('strips <script> and on* handlers', () => {
     const { container } = render(
       <MarkdownPreview

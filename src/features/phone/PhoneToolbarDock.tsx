@@ -40,7 +40,11 @@ export function PhoneToolbarDock({ noteId }: { noteId: string }) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             const row = box.current?.querySelector<HTMLElement>('[role="toolbar"]')
-            row?.scrollBy({ left: row.clientWidth * 0.8, behavior: 'smooth' })
+            // Jump rather than glide for people who turned motion down.
+            const still =
+              typeof window.matchMedia === 'function' &&
+              window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            row?.scrollBy({ left: row.clientWidth * 0.8, behavior: still ? 'auto' : 'smooth' })
           }}
           className="absolute right-0 top-0 grid h-11 w-11 place-items-center bg-gradient-to-l from-bg via-bg to-transparent text-fg-muted"
         >

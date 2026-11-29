@@ -102,20 +102,23 @@ function useTakeLostFocus(target: RefObject<HTMLElement | null>) {
 function Card({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useTakeLostFocus(heading)
+  // The card is the whole page: its main landmark, so screen readers can jump to it.
   return (
-    <div className="mx-auto mt-[14vh] w-[min(420px,calc(100vw-32px))] rounded-xl border border-border bg-bg-elev p-6 text-center shadow-xl">
-      <div className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-accent-soft text-accent">
-        {icon}
+    <main>
+      <div className="mx-auto mt-[14vh] w-[min(420px,calc(100vw-32px))] rounded-xl border border-border bg-bg-elev p-6 text-center shadow-xl">
+        <div className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-accent-soft text-accent">
+          {icon}
+        </div>
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className={`text-[15px] font-semibold text-fg ${FOCUS_TARGET}`}
+        >
+          {title}
+        </h1>
+        <div className="mt-2 space-y-3 text-[12.5px] leading-snug text-fg-muted">{children}</div>
       </div>
-      <h1
-        ref={heading}
-        tabIndex={-1}
-        className={`text-[15px] font-semibold text-fg ${FOCUS_TARGET}`}
-      >
-        {title}
-      </h1>
-      <div className="mt-2 space-y-3 text-[12.5px] leading-snug text-fg-muted">{children}</div>
-    </div>
+    </main>
   )
 }
 
@@ -225,7 +228,19 @@ function ReadyView({
     () => [
       lineNumbers(),
       EditorView.editable.of(false),
-      EditorView.contentAttributes.of({ 'aria-label': 'Shared note', 'aria-readonly': 'true' }),
+      // Focusable though not editable, so the text can be reached and scrolled from the keyboard.
+      EditorView.contentAttributes.of({
+        'aria-label': 'Shared note',
+        'aria-readonly': 'true',
+        tabindex: '0',
+      }),
+      // The app's editor theme hides the outline; keyboard focus on the text must still show.
+      EditorView.theme({
+        '&:has(.cm-content:focus-visible)': {
+          outline: '2px solid var(--accent)',
+          outlineOffset: '-2px',
+        },
+      }),
       ...(lineWrap ? [EditorView.lineWrapping] : []),
       ...(lang ? [lang, calmSyntax] : []),
     ],
@@ -283,7 +298,8 @@ function ReadyView({
           <X size={14} />
         </button>
       </header>
-      <main className="min-h-0 flex-1 overflow-auto">
+      {/* Focusable, so the note can be scrolled from the keyboard (a preview may have no links). */}
+      <main aria-label="Shared note" tabIndex={0} className="min-h-0 flex-1 overflow-auto">
         {/* Keyed so "Show source" / "Preview" get a fresh try after a failure. */}
         <ShareErrorBoundary
           key={preview ? 'preview' : 'source'}
@@ -297,6 +313,8 @@ function ReadyView({
             <CodeMirror
               value={snapshot.content}
               editable={false}
+              // Read-only too, so Tab moves on from the text instead of indenting it.
+              readOnly
               basicSetup={false}
               theme={calmEditorTheme}
               extensions={extensions}

@@ -1,6 +1,8 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { EditorView } from '@codemirror/view'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAppStore, initStore } from '../../store/store'
+import { releaseActiveView, setActiveView } from '../editor/activeView'
 import { TabBar } from './TabBar'
 import { UnpinPrompt } from './UnpinPrompt'
 
@@ -204,5 +206,65 @@ describe('TabBar', () => {
     await user.keyboard('{Home}')
     expect(tab(/first/)).toHaveFocus()
     expect(s().session.activeTabId).toBe(ids[0])
+  })
+})
+
+describe('focus after the tab menu', () => {
+  const later = () => act(() => new Promise((r) => setTimeout(r, 20)))
+
+  it('Escape puts focus back on the tab, not on the page', async () => {
+    const { user } = setup()
+    tab(/first/).focus()
+    fireEvent.contextMenu(tab(/first/))
+    await screen.findByRole('menu')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await later()
+    expect(tab(/first/)).toHaveFocus()
+  })
+
+  it('right-clicked from elsewhere (the note), Escape goes back there', async () => {
+    const { user } = setup()
+    const note = document.body.appendChild(document.createElement('textarea'))
+    try {
+      note.focus()
+      // A right-click: the press focuses the tab on its way, then the menu opens.
+      fireEvent.pointerDown(tab(/first/), { button: 2, pointerType: 'mouse' })
+      tab(/first/).focus()
+      fireEvent.contextMenu(tab(/first/))
+      await screen.findByRole('menu')
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+      await later()
+      expect(note).toHaveFocus()
+    } finally {
+      note.remove()
+    }
+  })
+
+  it('Rename keeps focus in the rename box', async () => {
+    const { user } = setup()
+    tab(/first/).focus()
+    fireEvent.contextMenu(tab(/first/))
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    await later()
+    expect(screen.getByRole('textbox', { name: /rename/i })).toHaveFocus()
+  })
+
+  it('Close: the tab is gone, so focus goes to the note now showing', async () => {
+    const { user, ids, s } = setup()
+    const view = new EditorView({ doc: 'second', parent: document.body })
+    setActiveView(view)
+    try {
+      tab(/first/).focus()
+      fireEvent.contextMenu(tab(/first/))
+      await user.click(await screen.findByRole('menuitem', { name: 'Close' }))
+      expect(s().session.openTabIds).toEqual([ids[1]])
+      await later()
+      expect(view.hasFocus).toBe(true)
+    } finally {
+      releaseActiveView(view)
+      view.destroy()
+    }
   })
 })

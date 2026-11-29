@@ -121,6 +121,18 @@ describe('Note menu', () => {
     expect(s().notes[id].font).toBeUndefined()
   })
 
+  it('switches and the chosen font show an edge (3:1), not only a faint tint', async () => {
+    setup()
+    const menu = await openMenu()
+    for (const sw of within(menu).getAllByRole('switch'))
+      expect(sw).toHaveClass('border', 'border-border-field')
+    // Only the chosen font is ringed: the class applies while aria-checked is true.
+    for (const font of within(within(menu).getByRole('radiogroup', { name: 'Font' })).getAllByRole(
+      'radio',
+    ))
+      expect(font).toHaveClass('aria-checked:ring-1', 'aria-checked:ring-border-field')
+  })
+
   it('footer shows line, column, words and characters', async () => {
     const { s, id } = setup('one two three\nfour')
     act(() => s().setViewState(id, { anchor: 16, head: 16 }))

@@ -52,7 +52,7 @@ export function AppearanceSection({ settings: s, update }: Props) {
               aria-label={a.label}
               title={a.label}
               onClick={() => update({ accent: a.value })}
-              className="relative size-5 rounded-full outline-none ring-offset-2 ring-offset-bg aria-checked:ring-2 aria-checked:ring-fg-muted focus-visible:ring-2 focus-visible:ring-accent max-sm:size-8 max-sm:before:absolute max-sm:before:-inset-1.5"
+              className="np-swatch relative size-5 rounded-full outline-none ring-offset-2 ring-offset-bg aria-checked:ring-2 aria-checked:ring-fg-muted focus-visible:ring-2 focus-visible:ring-accent max-sm:size-8 max-sm:before:absolute max-sm:before:-inset-1.5"
               style={{ background: a.value || '#5b7cff' }}
             />
           ))}

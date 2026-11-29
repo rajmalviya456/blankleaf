@@ -6,6 +6,7 @@ import { toastStore } from '../../ui/toast'
 import { exportAll, exportNote, importFileList } from './actions'
 import { buildBackup } from './backup'
 import { ImportDialog } from './ImportDialog'
+import { importStore } from './importStore'
 
 function setup() {
   const store = initStore(createAppStore())
@@ -64,6 +65,16 @@ describe('importing files', () => {
     await user.click(within(dialog).getByRole('checkbox', { name: /also restore 1 note/i }))
     await user.click(within(dialog).getByRole('button', { name: /^import$/i }))
     expect(s().notes[gone.id]?.content).toBe('deleted here')
+  })
+
+  it('the backup password field has an outline that stands out (3:1)', async () => {
+    setup()
+    act(() => importStore.getState().show({ fileName: 'backup.json', encrypted: 'sealed' }))
+    const dialog = await screen.findByRole('dialog', { name: /import/i })
+    const field = within(dialog).getByLabelText('Backup password')
+    expect(field).toHaveClass('border-border-field')
+    expect(field).not.toHaveClass('border-border')
+    act(() => importStore.getState().close())
   })
 
   it('recognises a backup by its content even without a .json name', async () => {
