@@ -7,6 +7,7 @@ import * as saveFile from '../features/backup/saveFile'
 import { toastStore } from '../ui/toast'
 import { symbolStore } from '../features/symbols/symbolStore'
 import { createAppStore, getStore, initStore } from '../store/store'
+import { whenParsed } from '../../tests/editor'
 import { App } from './App'
 
 // jsdom reports a non-Mac platform: mod = Ctrl, Mod2 = Alt.
@@ -102,7 +103,7 @@ describe('global shortcuts', () => {
     act(() => s().setLanguage(id, 'markdown'))
     const content = document.querySelector('.cm-content') as HTMLElement
     const view = EditorView.findFromDOM(content)!
-    await waitFor(() => expect(view.state.facet(language)?.name).toBe('markdown'))
+    await whenParsed(view, 'markdown')
     act(() => view.dispatch({ selection: { anchor: 0, head: 5 } }))
     act(
       () => void fireEvent.keyDown(content, { code: 'KeyB', key: 'b', keyCode: 66, ctrlKey: true }),

@@ -1,7 +1,8 @@
-import { act, render, waitFor } from '@testing-library/react'
-import { foldCode, foldedRanges, language } from '@codemirror/language'
+import { act, render } from '@testing-library/react'
+import { foldCode, foldedRanges } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
+import { whenParsed } from '../../../tests/editor'
 import { createAppStore, initStore } from '../../store/store'
 import { Editor } from './Editor'
 
@@ -18,7 +19,7 @@ async function noteEditor(content: string, lang: 'markdown') {
   s().setLanguage(id, lang)
   const utils = render(<Editor noteId={id} />)
   const view = viewIn(utils.container)
-  await waitFor(() => expect(view.state.facet(language)?.name).toBe(lang))
+  await whenParsed(view, lang)
   return { id, utils, view }
 }
 
@@ -35,7 +36,7 @@ describe('collapsing sections in the editor', () => {
     utils.unmount()
     const again = render(<Editor noteId={id} />)
     const v2 = viewIn(again.container)
-    await waitFor(() => expect(v2.state.facet(language)?.name).toBe('markdown'))
+    await whenParsed(v2, 'markdown')
     expect(foldCount(v2)).toBe(1)
   })
 })

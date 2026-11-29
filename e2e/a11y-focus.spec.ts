@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openApp, startingWith } from './helpers'
+import { openApp, settle, startingWith } from './helpers'
 
 // Where keyboard focus is, and which item a menu or list is on, has to be visible: an outline
 // that stands out (3:1) from what's around it (WCAG 2.4.7, 1.4.11). And at 200% zoom every
@@ -50,7 +50,10 @@ async function runCommand(page: Page, title: string) {
   await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
   await page.keyboard.type(title)
-  await expect(page.getByRole('option', { name: startingWith(title) }).first()).toBeVisible()
+  // Enter runs the highlighted one.
+  await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
+    startingWith(title),
+  )
   await page.keyboard.press('Enter')
 }
 
@@ -171,7 +174,7 @@ for (const [width, height] of [
         else await page.keyboard.press('ControlOrMeta+k')
         const dialog = page.locator('[data-surface=dialog][data-state=open]')
         await expect(dialog).toBeVisible()
-        await page.waitForTimeout(200) // open animation
+        await settle(page)
         const fit = await dialog.evaluate((d) => ({
           top: d.getBoundingClientRect().top,
           bottom: d.getBoundingClientRect().bottom,

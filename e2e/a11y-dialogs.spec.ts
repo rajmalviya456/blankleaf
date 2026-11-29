@@ -1,27 +1,30 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-import { editor, openApp, startingWith } from './helpers'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { editor, openApp, settle, startingWith } from './helpers'
 
 // Every dialog and panel, opened the way a person would, scanned for any WCAG 2.2 AA or
-// best-practice problem (not only serious ones), in both themes.
-const COMMANDS = [
-  'About Blankleaf',
-  'Change format…',
-  'Compare with another note…',
-  'Insert symbol or emoji…',
-  'Keyboard shortcuts',
-  'Lock with password…',
-  'Readability…',
-  'Search all notes',
-  'Set word goal…',
-  'Settings',
-  'Share note…',
-  'Show Trash',
-  'Tags…',
-  'Version history…',
-  'What’s new',
-  'Rename note',
+// best-practice problem (not only serious ones), in both themes. Each with what it opens: the
+// scan waits for that (several load their code on first use), so it never runs while one is
+// still arriving, and never passes on a page where nothing opened.
+const COMMANDS: [title: string, opens: (page: Page) => Locator][] = [
+  ['About Blankleaf', (p) => p.getByRole('dialog', { name: 'About Blankleaf' })],
+  ['Change format…', (p) => p.getByRole('option', { name: 'Auto-detect', exact: true })],
+  ['Compare with another note…', (p) => p.getByRole('dialog', { name: 'Compare' })],
+  ['Insert symbol or emoji…', (p) => p.getByRole('dialog', { name: 'Insert symbol or emoji' })],
+  ['Keyboard shortcuts', (p) => p.getByRole('dialog', { name: 'Keyboard shortcuts' })],
+  ['Lock with password…', (p) => p.getByRole('dialog', { name: 'Lock with password' })],
+  ['Readability…', (p) => p.getByRole('region', { name: 'Readability' })],
+  ['Search all notes', (p) => p.getByRole('searchbox', { name: 'Search all notes' })],
+  ['Set word goal…', (p) => p.getByRole('dialog', { name: 'Word goal' })],
+  ['Settings', (p) => p.getByRole('dialog', { name: 'Settings' })],
+  ['Share note…', (p) => p.getByRole('dialog', { name: /^Share / })],
+  ['Show Trash', (p) => p.getByRole('list', { name: 'Trashed notes' })],
+  ['Tags…', (p) => p.getByRole('dialog', { name: 'Tags' })],
+  ['Version history…', (p) => p.getByRole('dialog', { name: 'Version history' })],
+  ['What’s new', (p) => p.getByRole('dialog', { name: 'What’s new' })],
+  ['Rename note', (p) => p.getByRole('textbox', { name: 'Rename note' })],
 ]
+const OPENS = new Map(COMMANDS)
 
 async function violations(page: Page) {
   // CodeMirror's scroller holds the focusable contenteditable, which axe doesn't count.
@@ -46,10 +49,13 @@ async function openPalette(page: Page) {
 async function runCommand(page: Page, title: string) {
   await openPalette(page)
   await page.keyboard.type(title)
-  await expect(page.getByRole('option', { name: startingWith(title) }).first()).toBeVisible()
+  // Enter runs the highlighted one.
+  await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
+    startingWith(title),
+  )
   await page.keyboard.press('Enter')
-  // Let the dialog's open animation settle before scanning.
-  await page.waitForTimeout(400)
+  await expect(OPENS.get(title)!(page)).toBeVisible()
+  await settle(page)
 }
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -63,7 +69,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(await violations(page)).toEqual([])
     })
 
-    for (const title of COMMANDS) {
+    for (const [title] of COMMANDS) {
       test(title, async ({ page }) => {
         await runCommand(page, title)
         expect(await violations(page)).toEqual([])
@@ -100,11 +106,15 @@ for (const scheme of ['light', 'dark'] as const) {
 
     test('Markdown split and preview', async ({ page }) => {
       await editor(page).click()
+      // The whole note is this text, wherever in the sample note the click lands.
+      await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.type('# Plan\n\n- [ ] call mum\n\n| a | b |\n|---|---|\n| 1 | 2 |\n')
       const view = page.getByRole('radiogroup', { name: 'View' })
       for (const mode of ['Split', 'Preview']) {
         await view.getByRole('radio', { name: mode }).click()
-        await page.waitForTimeout(400)
+        const preview = page.getByRole('article')
+        await expect(preview.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible()
+        await settle(page)
         expect(await violations(page)).toEqual([])
       }
     })

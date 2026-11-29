@@ -1,7 +1,8 @@
-import { act, render, waitFor } from '@testing-library/react'
-import { ensureSyntaxTree, language } from '@codemirror/language'
+import { act, render } from '@testing-library/react'
+import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { EditorSelection } from '@codemirror/state'
+import { whenParsed } from '../../../tests/editor'
 import { createAppStore, initStore } from '../../store/store'
 import { Editor } from './Editor'
 
@@ -13,7 +14,7 @@ async function markdownEditor(content: string) {
   s().setLanguage(id, 'markdown')
   const utils = render(<Editor noteId={id} />)
   const view = EditorView.findFromDOM(utils.container.querySelector('.cm-editor') as HTMLElement)!
-  await waitFor(() => expect(view.state.facet(language)?.name).toBe('markdown'))
+  await whenParsed(view, 'markdown')
   act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }))
   return view
 }
