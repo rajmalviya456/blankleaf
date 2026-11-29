@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.3](https://github.com/rajmalviya456/blankleaf/compare/v1.25.2...v1.25.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* rounds 1–5 — palette typing, editor, Markdown, tabs and palette commands ([#141](https://github.com/rajmalviya456/blankleaf/issues/141)) ([d4c4f55](https://github.com/rajmalviya456/blankleaf/commit/d4c4f5555734c3c14342c98b7d06ff7b7d3ccf28))
+
 ## [1.25.2](https://github.com/rajmalviya456/blankleaf/compare/v1.25.1...v1.25.2) (2026-11-29)
 
 
