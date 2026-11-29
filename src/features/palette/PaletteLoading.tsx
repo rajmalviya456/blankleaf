@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { composing } from '../../lib/ime'
 import { getStore } from '../../store/store'
 import { refocus } from '../../ui/refocus'
 import { submitPendingQuery, typeWhileLoading } from './pendingQuery'
@@ -24,7 +25,8 @@ export function PaletteLoading() {
             placeholder="Type a command or note title…"
             onChange={(e) => typeWhileLoading(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') submitPendingQuery()
+              // Not an Enter that only confirms Japanese or Chinese input.
+              if (e.key === 'Enter' && !composing(e)) submitPendingQuery()
               if (e.key === 'Escape') {
                 getStore().getState().setUi({ paletteOpen: false })
                 refocus(opener)

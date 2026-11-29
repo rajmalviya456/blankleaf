@@ -1,8 +1,9 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { createAppStore, initStore, useAppStore } from '../../store/store'
 import { PaletteLoading } from './PaletteLoading'
+import { takePendingSubmit } from './pendingQuery'
 
 function Page() {
   const open = useAppStore((s) => s.ui.paletteOpen)
@@ -25,5 +26,17 @@ describe('PaletteLoading', () => {
     await userEvent.setup().keyboard('{Escape}')
     expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull()
     expect(opener).toHaveFocus()
+  })
+
+  it('an Enter that only confirms Japanese or Chinese input runs nothing', () => {
+    initStore(createAppStore()).getState().setUi({ paletteOpen: true })
+    render(<Page />)
+    const box = screen.getByRole('combobox', { name: 'Command palette' })
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
+    expect(takePendingSubmit()).toBe(false)
+    fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 })
+    expect(takePendingSubmit()).toBe(false)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(takePendingSubmit()).toBe(true)
   })
 })

@@ -69,6 +69,11 @@ export function CommandPalette() {
     close()
     fn()
   }
+  // From the formats back to the commands, ready to type: the Back button goes away with them.
+  const back = () => {
+    store.getState().setUi({ paletteMode: 'commands', paletteQuery: '' })
+    input.current?.focus()
+  }
 
   const setFormat = (lang: LanguageId) => {
     const s = store.getState()
@@ -101,7 +106,7 @@ export function CommandPalette() {
             onKeyDown={(e) => {
               if (mode === 'formats' && e.key === 'Backspace' && !query) {
                 e.preventDefault()
-                store.getState().setUi({ paletteMode: 'commands' })
+                back()
               }
             }}
           >
@@ -110,7 +115,9 @@ export function CommandPalette() {
                 <button
                   type="button"
                   aria-label="Back to commands"
-                  onClick={() => store.getState().setUi({ paletteMode: 'commands' })}
+                  onClick={back}
+                  // Enter presses this button, not the palette's highlighted format.
+                  onKeyDown={(e) => e.key === 'Enter' && e.stopPropagation()}
                   className="grid size-6 place-items-center rounded text-fg-muted hover:bg-bg-hover"
                 >
                   <ChevronLeft size={14} />

@@ -1,6 +1,6 @@
 import { useIsTouch } from '../../lib/media'
 import { RotateCcw, Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { TRASH_RETENTION_DAYS } from '../../domain/defaults'
 import { displayTitle } from '../../domain/title'
@@ -30,6 +30,15 @@ export function TrashPanel() {
     return row?.querySelector<HTMLElement>(`[data-action="${button}"]`) ?? list.current
   }
   const afterConfirm = useRef<HTMLElement | null>(null)
+
+  // Show Trash brings focus to the list; opened from the rail or the phone's Library, the
+  // panel leaves focus where it was.
+  const focusTrash = useAppStore((s) => s.ui.focusTrash)
+  useEffect(() => {
+    if (!focusTrash) return
+    list.current?.focus()
+    getStore().getState().setUi({ focusTrash: false })
+  }, [focusTrash])
 
   const restore = (id: string, title: string) => {
     const target = nextFocus(id, 'restore')
@@ -65,7 +74,7 @@ export function TrashPanel() {
         aria-label="Trashed notes"
         // Focus lands here when the last note leaves the list.
         tabIndex={-1}
-        className="flex-1 overflow-y-auto px-1.5 pb-2 outline-none"
+        className="flex-1 overflow-y-auto px-1.5 pb-2"
       >
         {notes.map((n) => {
           const title = displayTitle(n)
