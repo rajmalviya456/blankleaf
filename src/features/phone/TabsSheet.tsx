@@ -28,6 +28,7 @@ import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { RenameInput } from '../tabs/RenameInput'
 import { requestCloseTab } from '../tabs/requestCloseTab'
+import { tabAnnouncements, tabKeyboardCodes } from '../tabs/tabDragA11y'
 import { phoneStore } from './phoneStore'
 
 const LONG_PRESS_MS = 500
@@ -39,6 +40,10 @@ function Row({ note, active }: { note: Note; active: boolean }) {
   const renaming = useAppStore((s) => s.ui.renamingId === note.id)
   const title = displayTitle(note)
   const s = () => getStore().getState()
+  // Unless another note's rename has started meanwhile (its box took this one's place).
+  const stopRenaming = () => {
+    if (s().ui.renamingId === note.id) s().setUi({ renamingId: null })
+  }
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const longPress = useRef(false)
   const actions = () => phoneStore.getState().open({ kind: 'tabActions', noteId: note.id })
@@ -75,9 +80,9 @@ function Row({ note, active }: { note: Note; active: boolean }) {
             initial={note.title ?? title}
             onCommit={(v) => {
               s().renameNote(note.id, v)
-              s().setUi({ renamingId: null })
+              stopRenaming()
             }}
-            onCancel={() => s().setUi({ renamingId: null })}
+            onCancel={stopRenaming}
           />
         </div>
       ) : (
@@ -138,9 +143,15 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
   const sensors = useSensors(
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: tabKeyboardCodes,
+    }),
   )
+  // While a tab is being moved, Escape puts it back: it doesn't close the sheet as well.
+  const moving = useRef(false)
   const onDragEnd = ({ active, over }: DragEndEvent) => {
+    moving.current = false
     if (!over || active.id === over.id) return
     const ids = s().session.openTabIds
     s().moveTab(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))
@@ -154,6 +165,7 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
         <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
         <DialogSurface
           aria-describedby={undefined}
+          onEscapeKeyDown={(e) => moving.current && e.preventDefault()}
           className="fixed left-1/2 top-[10vh] flex w-96 -translate-x-1/2 flex-col px-2"
         >
           <Dialog.Title className="px-3 pb-1 text-[12px] font-semibold uppercase tracking-wider text-fg-faint">
@@ -163,7 +175,10 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
             sensors={sensors}
             collisionDetection={closestCenter}
             modifiers={[restrictToVerticalAxis]}
+            accessibility={{ announcements: tabAnnouncements }}
+            onDragStart={() => (moving.current = true)}
             onDragEnd={onDragEnd}
+            onDragCancel={() => (moving.current = false)}
           >
             <SortableContext items={tabs.map((t) => t.id)} strategy={verticalListSortingStrategy}>
               <ul aria-label="Open tabs" className="max-h-[60dvh] space-y-0.5 overflow-y-auto">

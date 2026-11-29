@@ -33,6 +33,10 @@ export function TabItem({ note, active, onRequestClose }: Props) {
   )
   const title = displayTitle(note)
   const s = () => getStore().getState()
+  // Unless another note's rename has started meanwhile (its box took this one's place).
+  const stopRenaming = () => {
+    if (s().ui.renamingId === note.id) s().setUi({ renamingId: null })
+  }
 
   useEffect(() => {
     if (active) node?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
@@ -97,9 +101,9 @@ export function TabItem({ note, active, onRequestClose }: Props) {
             initial={note.title ?? title}
             onCommit={(v) => {
               s().renameNote(note.id, v)
-              s().setUi({ renamingId: null })
+              stopRenaming()
             }}
-            onCancel={() => s().setUi({ renamingId: null })}
+            onCancel={stopRenaming}
             onKeyboardDone={() => node?.querySelector<HTMLElement>('[role="tab"]')?.focus()}
           />
         )}

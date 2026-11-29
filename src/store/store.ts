@@ -55,6 +55,8 @@ export interface UiState {
   unpinPromptId: string | null
   /** Bumped to ask the search box to take focus. */
   focusSearch: number
+  /** Asks the Trash list to take focus as it shows (Show Trash); cleared once it has. */
+  focusTrash: boolean
   /** The tag the notes list is filtered by, if any. */
   tagFilter: string | null
   /** The note beside the active one has keyboard focus, so the toolbar acts on it. */
@@ -73,6 +75,8 @@ export interface AppActions {
   openNote(id: string): void
   setActive(id: string): void
   closeTab(id: string): void
+  /** Close these tabs together: "Reopen closed tab" brings them back in their order. */
+  closeTabs(ids: string[]): void
   closeOthers(id: string): void
   closeToRight(id: string): void
   reopenClosedTab(): void
@@ -142,6 +146,7 @@ const initialUi = (): UiState => ({
   whatsNewOpen: false,
   unpinPromptId: null,
   focusSearch: 0,
+  focusTrash: false,
   tagFilter: null,
   sideFocused: false,
 })
@@ -225,6 +230,12 @@ export function createAppStore(
       set({ session: { ...next, closedStack } })
     }
 
+    /**
+     * Close several tabs, right to left: "Reopen closed tab" opens each tab it brings back
+     * right of the one before, so together they come back in their left-to-right order.
+     */
+    const closeMany = (ids: string[]) => [...ids].reverse().forEach(closeOne)
+
     const openExisting = (id: string) => {
       const { notes, session } = get()
       const note = notes[id]
@@ -273,11 +284,10 @@ export function createAppStore(
       },
 
       closeTab: closeOne,
+      closeTabs: closeMany,
 
       closeOthers(id) {
-        get()
-          .session.openTabIds.filter((x) => x !== id)
-          .forEach(closeOne)
+        closeMany(get().session.openTabIds.filter((x) => x !== id))
         get().setActive(id)
       },
 
@@ -285,7 +295,7 @@ export function createAppStore(
         const ids = get().session.openTabIds
         const idx = ids.indexOf(id)
         if (idx < 0) return
-        ids.slice(idx + 1).forEach(closeOne)
+        closeMany(ids.slice(idx + 1))
         if (!get().session.activeTabId) get().setActive(id)
       },
 
@@ -317,17 +327,21 @@ export function createAppStore(
       },
 
       nextTab(dir) {
-        const { openTabIds, activeTabId } = get().session
-        if (!openTabIds.length) return
-        const idx = activeTabId ? openTabIds.indexOf(activeTabId) : 0
-        const next = (idx + dir + openTabIds.length) % openTabIds.length
-        get().setActive(openTabIds[next])
+        const { openTabIds, activeTabId, splitNoteId } = get().session
+        // Choosing the note beside would swap the two, so going through the tabs skips it.
+        const ids = openTabIds.filter((id) => id !== splitNoteId)
+        if (!ids.length) return
+        const idx = activeTabId ? ids.indexOf(activeTabId) : 0
+        const next = (idx + dir + ids.length) % ids.length
+        get().setActive(ids[next])
       },
 
       goToTab(n) {
-        const ids = get().session.openTabIds
+        const { openTabIds: ids, splitNoteId } = get().session
         if (!ids.length) return
-        get().setActive(ids[Math.min(Math.max(n, 1), ids.length) - 1])
+        const id = ids[Math.min(Math.max(n, 1), ids.length) - 1]
+        // The note beside stays beside (it's already showing).
+        if (id !== splitNoteId) get().setActive(id)
       },
 
       renameNote(id, title) {

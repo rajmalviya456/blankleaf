@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
@@ -8,7 +8,10 @@ import { phoneStore } from './phoneStore'
 
 let media: ReturnType<typeof stubMedia>
 beforeEach(() => phoneStore.setState({ stack: [], previewByTab: {} }))
-afterEach(() => media?.restore())
+afterEach(() => {
+  media?.restore()
+  vi.restoreAllMocks()
+})
 
 function setup(titles: string[]) {
   media = stubMedia({ phone: true })
@@ -115,6 +118,41 @@ describe('Tabs sheet', () => {
     expect(s().notes[ids[0]].title).toBe('Groceries')
   })
 
+  it('rename: closing the sheet with Back or a drag keeps what was typed', async () => {
+    const { s, ids, user } = setup(['alpha'])
+    const rename = async (name: string) => {
+      const sheet = await openSheet()
+      await user.click(within(sheet).getByRole('button', { name: `Actions for ${name}` }))
+      await user.click(
+        within(await screen.findByRole('dialog', { name })).getByRole('button', {
+          name: 'Rename',
+        }),
+      )
+      const field = await screen.findByRole('textbox', { name: 'Rename note' })
+      await user.clear(field)
+      return field
+    }
+    await user.type(await rename('alpha'), 'Groceries')
+    const renames = vi.spyOn(s(), 'renameNote')
+    // Back, or dragging the sheet down: the sheet goes, and the box with it, without a blur.
+    act(() => phoneStore.getState().close())
+    expect(s().notes[ids[0]].title).toBe('Groceries')
+    expect(s().ui.renamingId).toBeNull()
+    expect(renames).toHaveBeenCalledTimes(1)
+
+    // Escape still cancels, and closing the sheet afterwards saves nothing.
+    await user.type(await rename('Groceries'), 'Shopping{Escape}')
+    expect(s().ui.renamingId).toBeNull()
+    act(() => phoneStore.getState().close())
+    expect(s().notes[ids[0]].title).toBe('Groceries')
+
+    // Enter saves once, not again as the box goes.
+    await user.type(await rename('Groceries'), 'Errands{Enter}')
+    act(() => phoneStore.getState().close())
+    expect(s().notes[ids[0]].title).toBe('Errands')
+    expect(renames).toHaveBeenCalledTimes(2)
+  })
+
   it('reorder: a drag handle per row, and Move down in the row actions', async () => {
     const { s, ids, user } = setup(['alpha', 'beta'])
     const sheet = await openSheet()
@@ -126,6 +164,56 @@ describe('Tabs sheet', () => {
       }),
     )
     expect(s().session.openTabIds).toEqual([ids[1], ids[0]])
+  })
+
+  it('Move up and Move down are off where the tab can’t go: pinned tabs stay before the rest', async () => {
+    const { s, ids, user } = setup(['alpha', 'beta', 'gamma'])
+    act(() => s().togglePin(ids[0]))
+    const sheet = await openSheet()
+    await user.click(within(sheet).getByRole('button', { name: 'Actions for beta' }))
+    let actions = await screen.findByRole('dialog', { name: 'beta' })
+    expect(within(actions).getByRole('button', { name: 'Move up' })).toBeDisabled()
+    expect(within(actions).getByRole('button', { name: 'Move down' })).toBeEnabled()
+    await user.keyboard('{Escape}')
+    await user.click(within(await openSheet()).getByRole('button', { name: 'Actions for alpha' }))
+    actions = await screen.findByRole('dialog', { name: 'alpha' })
+    expect(within(actions).getByRole('button', { name: 'Move down' })).toBeDisabled()
+  })
+
+  it('reorder by keyboard: Space picks a row up, not Enter; moves say the title, not the id', async () => {
+    const { s, ids, user } = setup(['alpha', 'beta'])
+    const sheet = await openSheet()
+    // jsdom has no layout: stack the rows 48px apart so the arrow keys can move one.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const i = [...sheet.querySelectorAll('li')].findIndex((row) => row.contains(this))
+      return i < 0 ? new DOMRect() : new DOMRect(0, i * 48, 320, 48)
+    })
+    const handle = within(sheet).getByRole('button', { name: 'Reorder alpha' })
+    const live = within(sheet).getByRole('status')
+    const neverAnId = () => ids.forEach((id) => expect(live.textContent).not.toContain(id))
+    handle.focus()
+    await user.keyboard('{Enter}')
+    expect(handle).not.toHaveAttribute('aria-pressed')
+
+    await user.keyboard(' ')
+    expect(live).toHaveTextContent('Picked up alpha. Position 1 of 2.')
+    await user.keyboard('{ArrowDown}')
+    expect(live).toHaveTextContent('alpha moved to position 2 of 2.')
+    neverAnId()
+    await user.keyboard('{Enter}')
+    expect(s().session.openTabIds).toEqual([ids[1], ids[0]])
+    expect(live).toHaveTextContent('Dropped alpha at position 2 of 2.')
+
+    // Escape puts it back, and only that: the sheet stays open.
+    await user.keyboard(' ')
+    await user.keyboard('{ArrowUp}')
+    await user.keyboard('{Escape}')
+    expect(s().session.openTabIds).toEqual([ids[1], ids[0]])
+    expect(live).toHaveTextContent('alpha is back at position 2 of 2.')
+    neverAnId()
+    expect(phoneStore.getState().stack).toEqual(['tabs'])
   })
 
   it('30 tabs and a very long title: the list scrolls and titles truncate', async () => {

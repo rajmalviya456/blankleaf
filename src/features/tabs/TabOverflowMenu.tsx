@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ChevronDown, Pin } from 'lucide-react'
+import { Check, ChevronDown, Pin } from 'lucide-react'
 import { displayTitle } from '../../domain/title'
 import type { Note } from '../../domain/types'
 import { getStore } from '../../store/store'
@@ -21,19 +21,28 @@ export function TabOverflowMenu({ tabs, activeId }: { tabs: Note[]; activeId: st
           sideOffset={4}
           className="z-50 max-h-[60vh] min-w-56 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
-          {tabs.map((n) => (
-            <DropdownMenu.Item
-              key={n.id}
-              onSelect={() => getStore().getState().setActive(n.id)}
-              className={[
-                'flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 text-[12.5px] outline-none data-[highlighted]:bg-accent-soft',
-                n.id === activeId ? 'text-accent' : 'text-fg',
-              ].join(' ')}
-            >
-              {n.pinned && <Pin size={11} className="text-warn" />}
-              <span className="truncate">{displayTitle(n)}</span>
-            </DropdownMenu.Item>
-          ))}
+          {/* The current tab is the checked one: a tick shows it, not only its colour. */}
+          <DropdownMenu.RadioGroup value={activeId ?? ''}>
+            {tabs.map((n) => (
+              <DropdownMenu.RadioItem
+                key={n.id}
+                value={n.id}
+                onSelect={() => getStore().getState().setActive(n.id)}
+                className={[
+                  'flex cursor-default select-none items-center gap-2 rounded py-1.5 pl-1.5 pr-2 text-[12.5px] outline-none data-[highlighted]:bg-accent-soft',
+                  n.id === activeId ? 'text-accent' : 'text-fg',
+                ].join(' ')}
+              >
+                <span className="grid w-3 shrink-0 place-items-center">
+                  <DropdownMenu.ItemIndicator>
+                    <Check size={12} strokeWidth={2.25} />
+                  </DropdownMenu.ItemIndicator>
+                </span>
+                {n.pinned && <Pin aria-label="Pinned" size={11} className="shrink-0 text-warn" />}
+                <span className="truncate">{displayTitle(n)}</span>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

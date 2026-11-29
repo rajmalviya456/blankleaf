@@ -1,4 +1,5 @@
 import { CLOSED_STACK_MAX } from '../domain/defaults'
+import { startOnBlankLeaf } from './freshStart'
 import { activeNote, liveNotesSorted, orderedTabs, trashedNotes } from './selectors'
 import { createAppStore } from './store'
 
@@ -345,6 +346,32 @@ describe('app store: the side note stays consistent', () => {
     void a
   })
 
+  it('going through the tabs never changes the note beside', () => {
+    const { store, s } = setup()
+    const a = filled(store, 'a')
+    const b = filled(store, 'b')
+    const c = filled(store, 'c')
+    s().setActive(a)
+    s().setSplitNote(c)
+    const seen: (string | null)[] = []
+    for (let i = 0; i < 3; i++) {
+      s().nextTab(1)
+      seen.push(s().session.activeTabId)
+      expect(s().session.splitNoteId).toBe(c)
+    }
+    // The side note's tab is skipped.
+    expect(seen).toEqual([b, a, b])
+    s().nextTab(-1)
+    expect(s().session).toMatchObject({ activeTabId: a, splitNoteId: c })
+    s().goToTab(3)
+    expect(s().session).toMatchObject({ activeTabId: a, splitNoteId: c })
+    s().goToTab(2)
+    expect(s().session).toMatchObject({ activeTabId: b, splitNoteId: c })
+    // Choosing its tab still swaps the two.
+    s().setActive(c)
+    expect(s().session).toMatchObject({ activeTabId: c, splitNoteId: b })
+  })
+
   it('a note trashed in another window leaves the side and the closed list', () => {
     const { store, s } = setup()
     const a = filled(store)
@@ -445,6 +472,30 @@ describe('closed tabs', () => {
     expect(s().session.closedStack).toContain(a)
     s().openNote(a)
     expect(s().session.closedStack).not.toContain(a)
+  })
+
+  it('tabs closed together come back in their order', () => {
+    const { store, s } = setup()
+    const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map((t) => filled(store, t))
+    s().setActive(c)
+    s().closeToRight(c)
+    s().reopenClosedTab()
+    s().reopenClosedTab()
+    expect(s().session.openTabIds).toEqual([a, b, c, d, e])
+    s().closeOthers(c)
+    for (let i = 0; i < 4; i++) s().reopenClosedTab()
+    // Each comes back right of the one before, so the two from the left follow c.
+    expect(s().session.openTabIds).toEqual([c, a, b, d, e])
+  })
+
+  it('so do the tabs a fresh visit closed, the last-used one first', () => {
+    const { store, s } = setup()
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((t) => filled(store, t))
+    s().setActive(a)
+    startOnBlankLeaf(store)
+    const blank = s().session.activeTabId
+    for (let i = 0; i < 4; i++) s().reopenClosedTab()
+    expect(s().session.openTabIds).toEqual([blank, a, b, c, d])
   })
 })
 

@@ -2,6 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAppStore, initStore } from '../../store/store'
+import { toastStore } from '../../ui/toast'
 import { releaseActiveView, setActiveView } from '../editor/activeView'
 import { TabBar } from './TabBar'
 import { UnpinPrompt } from './UnpinPrompt'
@@ -145,6 +146,35 @@ describe('TabBar', () => {
     expect(s().notes[ids[0]].deletedAt).not.toBeNull()
   })
 
+  it('context menu Copy content copies the note and says so', async () => {
+    const { user } = setup()
+    toastStore.getState().clear()
+    // userEvent.setup() installs its own clipboard; replace it afterwards with a spy.
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    fireEvent.contextMenu(tab(/first/))
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy content' }))
+    expect(writeText).toHaveBeenCalledWith('first')
+    await waitFor(() => expect(toastStore.getState().toasts.at(-1)?.msg).toBe('Copied note text'))
+  })
+
+  it('context menu Copy content says so when the browser blocks the clipboard', async () => {
+    const { user } = setup()
+    toastStore.getState().clear()
+    const writeText = vi.fn(async () => {
+      throw new DOMException('Not allowed', 'NotAllowedError')
+    })
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    fireEvent.contextMenu(tab(/first/))
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy content' }))
+    await waitFor(() =>
+      expect(toastStore.getState().toasts.at(-1)).toMatchObject({
+        msg: 'Couldn’t copy — your browser blocked clipboard access.',
+        tone: 'warn',
+      }),
+    )
+  })
+
   it('hides the open-tabs menu unless at least two tabs have something to list', () => {
     const { s } = setup(['only one'])
     const menu = () => screen.queryByRole('button', { name: /all open tabs/i })
@@ -165,7 +195,8 @@ describe('TabBar', () => {
     const { s } = setup(['alpha', 'beta'])
     act(() => void s().newNote())
     await user.click(screen.getByRole('button', { name: /all open tabs/i }))
-    const items = await screen.findAllByRole('menuitem')
+    // Each tab is a choice, the current one checked.
+    const items = await screen.findAllByRole('menuitemradio')
     expect(items.map((i) => i.textContent)).toEqual(['alpha', 'beta'])
   })
 
