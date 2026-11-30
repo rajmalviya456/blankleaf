@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.6](https://github.com/rajmalviya456/blankleaf/compare/v1.25.5...v1.25.6) (2026-11-30)
+
+
+### Bug Fixes
+
+* rounds 19, 22–28 — storage, tablets, touch, code notes, diagrams, preview, Compare, symbols ([#147](https://github.com/rajmalviya456/blankleaf/issues/147)) ([260e6d0](https://github.com/rajmalviya456/blankleaf/commit/260e6d05b1490935b61b9a95073011dd528c26a0))
+
 ## [1.25.5](https://github.com/rajmalviya456/blankleaf/compare/v1.25.4...v1.25.5) (2026-11-30)
 
 
