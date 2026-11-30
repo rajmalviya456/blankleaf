@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.5](https://github.com/rajmalviya456/blankleaf/compare/v1.25.4...v1.25.5) (2026-11-30)
+
+
+### Bug Fixes
+
+* rounds 13–21 — lock, history, import, backups, offline, sync, phone ([#145](https://github.com/rajmalviya456/blankleaf/issues/145)) ([455a440](https://github.com/rajmalviya456/blankleaf/commit/455a44021591e632c65c3434954c856c4c6fd42b))
+
 ## [1.25.4](https://github.com/rajmalviya456/blankleaf/compare/v1.25.3...v1.25.4) (2026-11-30)
 
 
