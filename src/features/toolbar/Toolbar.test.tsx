@@ -273,6 +273,25 @@ describe('code tools', () => {
     expect(screen.queryByRole('button', { name: 'Indent' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Comment line' })).toBeNull()
   })
+
+  it('INI / .env notes comment a line with #', async () => {
+    const { id, s } = setup('API_KEY=abc', false)
+    act(() => s().setLanguage(id, 'ini'))
+    const user = userEvent.setup()
+    await vi.waitFor(async () => {
+      await user.click(screen.getByRole('button', { name: 'Comment line' }))
+      expect(s().notes[id].content).toBe('# API_KEY=abc')
+    })
+  })
+
+  it('JSON and Diff notes, which have no comments, get no Comment line button', () => {
+    const { id, s } = setup('{}', false)
+    for (const language of ['json', 'diff'] as const) {
+      act(() => s().setLanguage(id, language))
+      expect(screen.getByRole('button', { name: 'Indent' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Comment line' }), language).toBeNull()
+    }
+  })
 })
 
 describe('Outline', () => {
@@ -434,7 +453,11 @@ describe('toolbar menus on phones', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Transform' }))
     const menu = await screen.findByRole('menu')
-    expect(menu).toHaveClass('max-sm:overflow-y-auto')
+    // At any size: a phone held sideways has room for few rows too.
+    expect(menu).toHaveClass(
+      'max-h-[var(--radix-dropdown-menu-content-available-height)]',
+      'overflow-y-auto',
+    )
     for (const row of within(menu).getAllByRole('menuitem'))
       expect(row).toHaveClass('max-sm:min-h-11')
   })

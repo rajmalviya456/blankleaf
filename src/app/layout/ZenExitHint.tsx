@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { platform } from '../../lib/platform'
-import { useIsPhone } from '../../lib/media'
+import { useIsPhone, useIsTouch } from '../../lib/media'
 import { getStore } from '../../store/store'
 
 /** Brief "how to get out" hint shown when zen mode starts. */
 export function ZenExitHint() {
   const phone = useIsPhone()
+  const touch = useIsTouch()
   const [visible, setVisible] = useState(true)
   useEffect(() => {
     const t = setTimeout(() => setVisible(false), 1800)
     return () => clearTimeout(t)
   }, [])
-  // Phones have no Esc key: keep a tappable way out on screen.
-  if (phone)
+  // Phones and tablets have no Esc key (and iPhones no full screen to leave): keep a tappable
+  // way out on screen, clear of the notch.
+  if (phone || touch)
     return (
       <button
         type="button"

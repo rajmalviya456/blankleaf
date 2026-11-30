@@ -9,6 +9,8 @@ import {
 } from '../../features/lock/lockCrypto'
 import { LockedNote } from '../../features/lock/LockedNote'
 import { createAppStore, initStore } from '../../store/store'
+import { toastStore } from '../../ui/toast'
+import { stubMedia } from '../../../tests/media'
 import { StatusBar } from './StatusBar'
 
 function setup() {
@@ -47,8 +49,21 @@ describe('StatusBar', () => {
     act(() => s().setSaveStatus('saving'))
     expect(screen.getByText('Saving…')).toBeInTheDocument()
     act(() => s().setSaveStatus('error', 'Quota exceeded'))
-    // The visible one carries the reason (screen readers also hear it from the announcer).
-    expect(screen.getByTitle('Quota exceeded')).toHaveTextContent('Not saved')
+    expect(screen.getByRole('button', { name: 'Not saved' })).toBeInTheDocument()
+  })
+
+  it('“Not saved” is a button that says why, from the keyboard or a tap', async () => {
+    const { s } = setup()
+    toastStore.getState().clear()
+    act(() => s().setSaveStatus('error', 'Storage is full'))
+    const button = screen.getByRole('button', { name: /not saved/i })
+    const user = userEvent.setup()
+    act(() => button.focus())
+    expect(button).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(toastStore.getState().toasts.map((t) => t.msg)).toEqual(['Storage is full'])
+    await user.click(button)
+    expect(toastStore.getState().toasts.at(-1)?.msg).toBe('Storage is full')
   })
 
   it('is empty of note info when no tab is open', () => {
@@ -171,7 +186,11 @@ describe('StatusBar for assistive tech', () => {
     act(() => s().setSaveStatus('saved'))
     expect(status).toHaveTextContent('')
     act(() => s().setSaveStatus('error', 'Disk full'))
-    expect(status).toHaveTextContent('Not saved')
+    // With the reason, which is otherwise shown only when “Not saved” is pressed.
+    expect(status).toHaveTextContent('Not saved: Disk full')
+    // A new reason is heard too.
+    act(() => s().setSaveStatus('error', 'Storage is full'))
+    expect(status).toHaveTextContent('Not saved: Storage is full')
     // Once saving works again, that's worth hearing too.
     act(() => s().setSaveStatus('saved'))
     expect(status).toHaveTextContent('Saved')
@@ -213,6 +232,90 @@ describe('StatusBar on narrower windows', () => {
     await user.click(screen.getByRole('button', { name: 'More note settings' }))
     expect(await screen.findByRole('menuitem', { name: 'Tags…' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Word goal…' })).toBeInTheDocument()
+  })
+})
+
+describe('StatusBar on touch screens', () => {
+  it('its view switch, … menu and “Not saved” are 44px, as fingers need', () => {
+    const media = stubMedia({ touch: true })
+    try {
+      const { id, s } = setup()
+      act(() => s().setNoteMode(id, 'markdown'))
+      act(() => s().setSaveStatus('error', 'Storage is full'))
+      for (const name of ['Edit', 'Split', 'Preview'])
+        expect(screen.getByRole('radio', { name }).className).toMatch(/\bmin-h-11\b/)
+      expect(screen.getByRole('button', { name: 'More note settings' }).className).toMatch(
+        /\bsize-11\b/,
+      )
+      for (const name of ['Not saved', 'Share note'])
+        expect(screen.getByRole('button', { name }).className).toMatch(/\bmin-h-11\b/)
+    } finally {
+      media.restore()
+    }
+  })
+
+  it('they stay small with a mouse', () => {
+    const media = stubMedia({ touch: false })
+    try {
+      const { id, s } = setup()
+      act(() => s().setNoteMode(id, 'markdown'))
+      expect(screen.getByRole('radio', { name: 'Edit' }).className).not.toMatch(/\bmin-h-11\b/)
+      expect(screen.getByRole('button', { name: 'More note settings' }).className).not.toMatch(
+        /\bsize-11\b/,
+      )
+    } finally {
+      media.restore()
+    }
+  })
+})
+
+describe('StatusBar: the Edit/Split/Preview switch', () => {
+  function markdown() {
+    const { id, s } = setup()
+    act(() => s().setNoteMode(id, 'markdown'))
+    const radio = (name: string) => screen.getByRole('radio', { name })
+    const radios = () =>
+      within(screen.getByRole('radiogroup', { name: 'View' })).getAllByRole('radio')
+    return { id, s, radio, radios }
+  }
+
+  it('is one Tab stop: the view chosen', () => {
+    const { id, s, radios } = markdown()
+    expect(radios().map((r) => r.tabIndex)).toEqual([0, -1, -1])
+    act(() => s().setViewState(id, { previewMode: 'preview' }))
+    expect(radios().map((r) => r.tabIndex)).toEqual([-1, -1, 0])
+  })
+
+  it('the arrow keys move along it and choose, round from either end', async () => {
+    const { id, s, radio } = markdown()
+    const user = userEvent.setup()
+    const view = () => s().session.perTab[id]?.previewMode
+    act(() => radio('Edit').focus())
+    await user.keyboard('{ArrowRight}')
+    expect(view()).toBe('split')
+    expect(radio('Split')).toHaveFocus()
+    expect(radio('Split')).toBeChecked()
+    await user.keyboard('{ArrowDown}')
+    expect(view()).toBe('preview')
+    await user.keyboard('{ArrowRight}')
+    expect(view()).toBe('edit')
+    expect(radio('Edit')).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expect(view()).toBe('preview')
+    expect(radio('Preview')).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(view()).toBe('split')
+    expect(radio('Split')).toHaveFocus()
+  })
+
+  it('isn’t shown for a locked note, which shows only as its lock screen', () => {
+    const { id, s } = markdown()
+    expect(screen.getByRole('radiogroup', { name: 'View' })).toBeInTheDocument()
+    act(() =>
+      s().applyLock(id, { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: id }, 'L'),
+    )
+    expect(s().notes[id].mode).toBe('markdown')
+    expect(screen.queryByRole('radiogroup', { name: 'View' })).toBeNull()
   })
 })
 

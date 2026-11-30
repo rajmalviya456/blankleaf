@@ -141,6 +141,33 @@ describe('Editor focus as notes switch', () => {
   })
 })
 
+describe('Editor focus as the view changes', () => {
+  it('choosing Edit, Split or Preview in the status bar keeps focus on the switch', async () => {
+    const store = initStore(createAppStore())
+    const id = store.getState().newNote({ content: '# Hi', mode: 'markdown' })
+    store.getState().setViewState(id, { previewMode: 'preview' })
+    render(<App />)
+    const user = userEvent.setup()
+    const radio = (name: string) => screen.getByRole('radio', { name })
+    const note = () => document.querySelector('.cm-content')
+    // Back from the preview, the note's editor is drawn again: it leaves the focus be.
+    await user.click(radio('Edit'))
+    expect(note()).toBeInTheDocument()
+    expect(radio('Edit')).toHaveFocus()
+    await user.click(radio('Split'))
+    expect(radio('Split')).toHaveFocus()
+    await user.keyboard('{ArrowRight}')
+    expect(store.getState().session.perTab[id]?.previewMode).toBe('preview')
+    expect(radio('Preview')).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expect(note()).toBeInTheDocument()
+    expect(radio('Split')).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expect(radio('Edit')).toHaveFocus()
+    expect(note()).not.toHaveFocus()
+  })
+})
+
 describe('opening a note at a search match', () => {
   it('shows the match, not the place the note was scrolled to before', async () => {
     const store = initStore(createAppStore())

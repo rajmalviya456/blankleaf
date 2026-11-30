@@ -22,6 +22,7 @@ import { lastEdited } from '../domain/edited'
 import { languageMeta } from '../domain/languages'
 import { plainLineBreaks } from '../domain/lineEndings'
 import { displayTitle } from '../domain/title'
+import { isWideNow } from '../lib/media'
 import type {
   EditorFont,
   LanguageId,
@@ -380,8 +381,10 @@ export function createAppStore(
 
       nextTab(dir) {
         const { openTabIds, activeTabId, splitNoteId } = get().session
-        // Choosing the note beside would swap the two, so going through the tabs skips it.
-        const ids = openTabIds.filter((id) => id !== splitNoteId)
+        // Choosing the note beside would swap the two, so going through the tabs skips it while
+        // it shows. Below 900px it can't: its tab is one like any other.
+        const side = isWideNow() ? splitNoteId : null
+        const ids = openTabIds.filter((id) => id !== side)
         if (!ids.length) return
         const idx = activeTabId ? ids.indexOf(activeTabId) : 0
         const next = (idx + dir + ids.length) % ids.length
@@ -392,8 +395,8 @@ export function createAppStore(
         const { openTabIds: ids, splitNoteId } = get().session
         if (!ids.length) return
         const id = ids[Math.min(Math.max(n, 1), ids.length) - 1]
-        // The note beside stays beside (it's already showing).
-        if (id !== splitNoteId) get().setActive(id)
+        // The note beside stays beside (it's already showing), unless there's no room to show it.
+        if (id !== splitNoteId || !isWideNow()) get().setActive(id)
       },
 
       renameNote(id, title) {

@@ -2,7 +2,6 @@ import CodeMirror, { ExternalChange, type ViewUpdate } from '@uiw/react-codemirr
 import type { EditorView } from '@codemirror/view'
 import type { ChangeSpec, Extension } from '@codemirror/state'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { detectLanguage } from '../../domain/detectLanguage'
 import { isLargeDoc, languageMeta } from '../../domain/languages'
 import { detectStore } from './detectStore'
 import { noteLinks } from '../links/linkEditor'
@@ -80,11 +79,37 @@ function useAutoDetect(noteId: string, lang: LanguageId, content: string) {
   const deferred = useDeferredValue(content)
   useEffect(() => {
     if (lang !== 'auto' || deferred.trim().length < 8) return
-    const guess = detectLanguage(deferred)
-    if (guess === 'plaintext') return
-    getStore().getState().setLanguage(noteId, guess)
-    detectStore.getState().show(noteId, guess)
+    let current = true
+    // The detector downloads the first time a note needs it, not at start-up.
+    import('../../domain/detectLanguage').then(
+      ({ detectLanguage }) => {
+        if (!current) return
+        // A Markdown note's list of "milk: 2" items is still Markdown, not YAML.
+        const markdown = getStore().getState().notes[noteId]?.mode === 'markdown'
+        const guess = detectLanguage(deferred, markdown)
+        if (guess !== 'plaintext') detectStore.getState().guessed(noteId, guess)
+      },
+      (e: unknown) => console.error('Blankleaf: couldn’t load format detection', e),
+    )
+    return () => {
+      current = false
+    }
   }, [noteId, lang, deferred])
+}
+
+/**
+ * Whether a note just shown may take the focus, ready to type: from nothing, from a note (the
+ * one it replaces, or the one beside), from what opened it (a tab, New note, a note in a list)
+ * or from a dialog on its way out (the palette that opened it). Not from a dialog or menu still
+ * open over it (the layout changed under it), from the Edit/Split/Preview switch that chose its
+ * view (a radio group keeps the focus), nor from a tab the arrow keys moved to.
+ */
+function mayTakeFocus(): boolean {
+  const now = document.activeElement
+  if (!now || now === document.body || now.closest('.cm-editor')) return true
+  if (focusStaysOnTab() || now.getAttribute('role') === 'radio') return false
+  const layer = now.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')
+  return !layer || layer.getAttribute('data-state') === 'closed'
 }
 
 /**
@@ -217,8 +242,8 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
         view.scrollDOM.removeEventListener('scroll', onScroll)
       }
       // The main note takes the cursor, ready to type; the side note only if it had it (back
-      // from preview). Not when the arrow keys moved along the tabs to it: focus stays on the tab.
-      if (!focusStaysOnTab() && (!side || getStore().getState().ui.sideFocused)) view.focus()
+      // from preview). Focus that something else keeps stays there (see mayTakeFocus).
+      if (mayTakeFocus() && (!side || getStore().getState().ui.sideFocused)) view.focus()
     },
     [noteId, side],
   )

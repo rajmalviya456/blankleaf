@@ -97,6 +97,25 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(editor(page)).toContainText('👍🏿')
     })
 
+    test('Compare, showing two notes', async ({ page }) => {
+      for (const text of [
+        'Groceries\nmilk\neggs\nbutter',
+        'Groceries again\nmilk\nbread\nbutter',
+      ]) {
+        await page.getByRole('button', { name: 'New note' }).first().click()
+        await editor(page).click()
+        await page.keyboard.insertText(text)
+      }
+      await runCommand(page, 'Compare with another note…')
+      await page
+        .getByRole('dialog', { name: 'Compare' })
+        .getByRole('button', { name: 'Groceries', exact: true })
+        .click()
+      await expect(page.getByRole('button', { name: 'Next change' })).toBeVisible()
+      await settle(page)
+      expect(await violations(page)).toEqual([])
+    })
+
     test('command palette with no matches', async ({ page }) => {
       await openPalette(page)
       await page.keyboard.type('zzzqqq')

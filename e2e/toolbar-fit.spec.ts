@@ -2,7 +2,15 @@ import { expect, test, type Page } from '@playwright/test'
 import { openApp } from './helpers'
 
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Editor toolbar' })
-const overflow = (page: Page) => toolbar(page).evaluate((bar) => bar.scrollWidth - bar.clientWidth)
+/** How far the tools run past their row (on laptops they scroll in a row beside More tools). */
+const overflow = (page: Page) =>
+  toolbar(page).evaluate((bar) =>
+    Math.max(
+      ...[bar, ...bar.querySelectorAll('.overflow-x-auto')].map(
+        (row) => row.scrollWidth - row.clientWidth,
+      ),
+    ),
+  )
 
 /** A plain prose note: its toolbar has every group, so it's the widest. */
 async function proseNote(page: Page) {
@@ -51,6 +59,20 @@ for (const width of [1024, 820, 768])
     await openApp(page)
     await proseNote(page)
     await expect.poll(() => overflow(page)).toBeLessThanOrEqual(0)
+  })
+
+for (const width of [820, 768])
+  test(`More tools stays in reach at ${width}px with the Notes panel open`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1024 })
+    await openApp(page)
+    await proseNote(page)
+    await page.getByRole('button', { name: 'Notes', exact: true }).click()
+    const more = toolbar(page).getByRole('button', { name: 'More tools' })
+    await expect(more).toBeInViewport()
+    await more.click()
+    await expect(
+      page.getByRole('menu').getByRole('menuitem', { name: 'Move to Trash' }),
+    ).toBeVisible()
   })
 
 test('the largest interface size still fits at 1280px', async ({ page }) => {

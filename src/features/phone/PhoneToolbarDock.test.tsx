@@ -235,3 +235,53 @@ describe('the keyboard and the cursor', () => {
     }
   })
 })
+
+describe('the on-screen keyboard in the laptop layout (tablets)', () => {
+  const scroll = expect.objectContaining({ effects: expect.anything() })
+  /** An iPad or Android tablet with no keyboard attached, or a phone held sideways. */
+  function tablet(touch = true) {
+    media = stubMedia({ phone: false, touch })
+    const store = initStore(createAppStore())
+    store.getState().newNote()
+    render(<App />)
+  }
+
+  it('keeps the status bar, toasts and the cursor line above the keyboard', () => {
+    mockViewport(800)
+    tablet()
+    const root = screen.getByTestId('app-root')
+    const view = getActiveView()!
+    act(() => view.focus())
+    const dispatch = vi.spyOn(view, 'dispatch')
+    resizeViewport(500)
+    expect(root.style.getPropertyValue('--kb')).toBe('300px')
+    expect(document.documentElement.style.getPropertyValue('--kb')).toBe('300px')
+    expect(root.className).toContain('pb-[var(--kb,0px)]')
+    expect(document.querySelector('[data-toaster]')!.className).toContain('var(--kb,0px)')
+    expect(dispatch).toHaveBeenCalledWith(scroll)
+  })
+
+  it('keeps the page where it is: iOS would push the tabs and toolbar up off the screen', () => {
+    mockViewport(800)
+    tablet()
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    try {
+      act(() => {
+        vv!.height = 500
+        vv!.offsetTop = 120
+        vv!.listeners.forEach((cb) => cb())
+      })
+      expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    } finally {
+      scrollTo.mockRestore()
+    }
+  })
+
+  it('leaves a laptop with a mouse alone', () => {
+    mockViewport(800)
+    tablet(false)
+    resizeViewport(500)
+    expect(screen.getByTestId('app-root').style.getPropertyValue('--kb')).toBe('0px')
+    expect(document.documentElement.style.getPropertyValue('--kb')).toBe('')
+  })
+})
