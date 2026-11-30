@@ -86,8 +86,8 @@ describe('Tabs sheet', () => {
       'Rename',
       'Pin',
       'Duplicate',
-      'Share…',
-      'Copy text',
+      'Share via link…',
+      'Copy all text',
       'Download',
       'Close',
       'Close others',
@@ -318,10 +318,10 @@ describe('Tabs sheet', () => {
   it('footer: New note, and Reopen closed tab only when something was closed', async () => {
     const { s, ids, user } = setup(['alpha', 'beta'])
     let sheet = await openSheet()
-    expect(within(sheet).getByRole('button', { name: 'Reopen closed tab' })).toBeDisabled()
+    expect(within(sheet).getByRole('button', { name: 'Reopen tab' })).toBeDisabled()
     act(() => s().closeTab(ids[1]))
     sheet = await screen.findByRole('dialog', { name: 'Open tabs' })
-    await user.click(within(sheet).getByRole('button', { name: 'Reopen closed tab' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Reopen tab' }))
     expect(s().session.openTabIds).toContain(ids[1])
     sheet = await openSheet()
     await user.click(within(sheet).getByRole('button', { name: 'New note' }))

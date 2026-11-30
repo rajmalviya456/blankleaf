@@ -434,7 +434,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
             placeholder="Find a symbol: arrow, euro, check…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="h-8 rounded border border-border-field bg-bg px-2 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11"
+            className="h-8 rounded border border-border-field bg-bg px-2 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-11"
           />
           {q ? (
             <>

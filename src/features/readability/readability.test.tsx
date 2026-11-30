@@ -317,7 +317,7 @@ describe('Readability panel on phones', () => {
     const user = userEvent.setup()
     act(() => phoneStore.getState().open('menu'))
     const menu = await screen.findByRole('dialog', { name: 'Note menu' })
-    await user.click(within(menu).getByRole('button', { name: 'Readability…' }))
+    await user.click(within(menu).getByRole('button', { name: 'Readability' }))
     const panel = await screen.findByRole('region', { name: 'Readability' })
     expect(phoneStore.getState().stack).toHaveLength(1)
     expect(history.length).toBe(start + 1)

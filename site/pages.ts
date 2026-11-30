@@ -53,7 +53,7 @@ export const PAGES: Page[] = [
         list: [
           'Version history: read an earlier version of a note and restore it',
           'Trash keeps deleted notes for 30 days',
-          'Export a backup file of all your notes and import it again at any time',
+          'Back up all your notes to one file and import it again at any time',
           'Works offline after your first visit, and can be installed like an app',
         ],
       },
@@ -109,11 +109,11 @@ export const PAGES: Page[] = [
       },
       {
         q: 'How could I lose my notes?',
-        a: 'Clearing your browser’s site data deletes them, and they only exist in the browser where you wrote them. Export a backup now and then from Settings, under Data.',
+        a: 'Clearing your browser’s site data deletes them, and they only exist in the browser where you wrote them. Back up now and then from Settings, under Data.',
       },
       {
         q: 'Do my notes sync between devices?',
-        a: 'No, notes stay on the device where you wrote them. To move them, export a backup file and import it on the other device, or share a single note by link.',
+        a: 'No, notes stay on the device where you wrote them. To move them, back up to a file and import it on the other device, or share a single note by link.',
       },
       {
         q: 'Does Blankleaf work offline?',
@@ -219,7 +219,7 @@ export const PAGES: Page[] = [
       },
       {
         heading: 'Good to know',
-        text: 'Because your notes live only in your browser, clearing its site data deletes them, and they do not sync to other devices. Export a backup file now and then to keep a copy.',
+        text: 'Because your notes live only in your browser, clearing its site data deletes them, and they do not sync to other devices. Back up now and then to keep a copy.',
       },
     ],
   },

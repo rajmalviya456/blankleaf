@@ -8,7 +8,7 @@ import { backupPasswordStore } from './backupPasswordStore'
 import { PASSWORD_MIN } from '../../domain/password'
 
 const field =
-  'mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent aria-[invalid=true]:border-danger max-sm:h-11'
+  'mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] aria-[invalid=true]:border-danger max-sm:h-11'
 
 /** How long typing stops before a mistake is pointed out. */
 const PAUSE_MS = 1000
@@ -16,7 +16,7 @@ const PAUSE_MS = 1000
 const hint = (error: boolean) => `mt-1 text-ui-12 ${error ? 'text-danger' : 'text-fg-muted'}`
 
 const SAVE: Record<string, string> = {
-  export: 'Save encrypted backup',
+  export: 'Back up with password',
   folder: 'Turn on encrypted backup',
   set: 'Set password',
   change: 'Change password',
@@ -183,7 +183,7 @@ export function BackupPasswordDialog() {
                   }}
                   className="mr-auto rounded-md px-2 py-1.5 text-ui-12 text-fg-muted underline-offset-2 hover:underline max-sm:min-h-11"
                 >
-                  Save without a password
+                  Back up without a password
                 </button>
               )}
               <Dialog.Close

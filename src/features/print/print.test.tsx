@@ -77,7 +77,7 @@ describe('print / save as PDF', () => {
   it('is a palette command on Ctrl/Cmd+P', () => {
     const { store, id } = setup('text')
     const cmd = COMMANDS.find((c) => c.id === 'note.print')!
-    expect(cmd.title).toBe('Print / save as PDF…')
+    expect(cmd.title).toBe('Print or save as PDF…')
     expect(cmd.shortcuts).toEqual([{ code: 'KeyP', mod: true }])
     act(() => cmd.run({ store }))
     expect(printStore.getState().noteId).toBe(id)
@@ -85,7 +85,7 @@ describe('print / save as PDF', () => {
 
   it('is on the laptop toolbar', async () => {
     const { id } = setup('text')
-    await userEvent.click(await screen.findByRole('button', { name: 'Print or save as PDF' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Print or save as PDF…' }))
     expect(printStore.getState().noteId).toBe(id)
   })
 
@@ -94,7 +94,7 @@ describe('print / save as PDF', () => {
     const { id } = setup('text')
     act(() => phoneStore.getState().open('menu'))
     const menu = await screen.findByRole('dialog', { name: 'Note menu' })
-    await userEvent.click(within(menu).getByRole('button', { name: 'Print / save as PDF' }))
+    await userEvent.click(within(menu).getByRole('button', { name: 'Print or save as PDF…' }))
     await waitFor(() => expect(printStore.getState().noteId).toBe(id))
   })
 })

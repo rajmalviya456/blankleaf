@@ -1,14 +1,17 @@
 /** Note tags: short labels, compared without regard to case. */
+import { clip } from './plainText'
 import type { Note } from './types'
 
 export const TAG_MAX_LENGTH = 30
 export const TAGS_PER_NOTE = 20
 
-/** A tag as stored: no leading #, single spaces, length limited. Empty if nothing is left. */
+/**
+ * A tag as stored: no leading #, single spaces, length limited (never cutting an emoji in two).
+ * Empty if nothing is left, or only invisible marks (a zero-width space), which show no chip.
+ */
 export function normalizeTag(raw: string): string {
-  const cut = raw.trim().replace(/^#+/, '').replace(/\s+/g, ' ').trim().slice(0, TAG_MAX_LENGTH)
-  // Don't leave half an emoji (a lone surrogate) at the end.
-  return (/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut).trim()
+  const tag = clip(raw.trim().replace(/^#+/, '').replace(/\s+/g, ' ').trim(), TAG_MAX_LENGTH).trim()
+  return tag.replace(/\p{Cf}/gu, '').trim() ? tag : ''
 }
 
 export const sameTag = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()

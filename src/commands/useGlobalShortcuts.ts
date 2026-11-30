@@ -43,7 +43,7 @@ function typingInMarkdown(e: KeyboardEvent): boolean {
  */
 const KEPT_FROM_BROWSER: Record<string, string> = {
   'note.print': LOCKED_PRINT_HINT,
-  'note.export': 'This note is locked. Remove the lock to save it as a file.',
+  'note.export': 'This note is locked. Remove the lock to download it.',
 }
 
 /** A key an input method (Japanese, Chinese…) is using to compose text. */

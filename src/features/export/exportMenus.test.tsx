@@ -48,7 +48,7 @@ describe('exporting a note', () => {
   it('offers both formats in the palette', () => {
     const titles = COMMANDS.map((c) => c.title)
     expect(titles).toEqual(
-      expect.arrayContaining(['Export as web page (.html)', 'Export as Word (.docx)']),
+      expect.arrayContaining(['Download as web page (.html)', 'Download as Word (.docx)']),
     )
   })
 
@@ -56,7 +56,7 @@ describe('exporting a note', () => {
     setup()
     const user = userEvent.setup()
     render(<App />)
-    await user.click(await screen.findByRole('button', { name: 'Download note' }))
+    await user.click(await screen.findByRole('button', { name: 'Download' }))
     expect(await screen.findByRole('menuitem', { name: /^Original format/ })).toBeInTheDocument()
     await user.click(screen.getByRole('menuitem', { name: 'Word document (.docx)' }))
     await waitFor(() => expect(save).toHaveBeenCalledOnce())
@@ -68,7 +68,9 @@ describe('exporting a note', () => {
     render(<App />)
     act(() => phoneStore.getState().open('menu'))
     const menu = await screen.findByRole('dialog', { name: 'Note menu' })
-    await userEvent.click(within(menu).getByRole('button', { name: 'Export as web page' }))
+    await userEvent.click(
+      within(menu).getByRole('button', { name: 'Download as web page (.html)' }),
+    )
     await waitFor(() => expect(save).toHaveBeenCalledOnce())
     expect(within(document.body).queryByRole('dialog', { name: 'Note menu' })).toBeNull()
   })

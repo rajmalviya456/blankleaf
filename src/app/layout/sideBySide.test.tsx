@@ -20,7 +20,7 @@ function setup(flags = { wide: true }) {
   const b = s().newNote({ title: 'Beta', content: 'beta text' })
   return { store, s, a, b }
 }
-const pane = () => screen.queryByRole('region', { name: /^Side note/ })
+const pane = () => screen.queryByRole('region', { name: /^Side-by-side note/ })
 
 describe('two notes side by side', () => {
   it('shows the second note next to the active one, and both can be edited', async () => {
@@ -29,7 +29,7 @@ describe('two notes side by side', () => {
     render(<App />)
     expect(s().session.activeTabId).toBe(b)
     const side = pane()!
-    expect(side).toHaveAccessibleName('Side note: Alpha')
+    expect(side).toHaveAccessibleName('Side-by-side note: Alpha')
     expect(within(side).getByText('alpha text')).toBeInTheDocument()
     // The toolbar keeps working on the main note.
     expect(getActiveView()?.state.doc.toString()).toBe('beta text')
@@ -47,7 +47,7 @@ describe('two notes side by side', () => {
     const { s, a } = setup()
     act(() => s().setSplitNote(a))
     render(<App />)
-    await userEvent.click(screen.getByRole('button', { name: 'Close side note' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Close side-by-side note' }))
     expect(s().session.splitNoteId).toBeNull()
     expect(pane()).toBeNull()
   })
@@ -58,7 +58,7 @@ describe('two notes side by side', () => {
     const { s, a } = setup()
     act(() => s().setSplitNote(a))
     render(<App />)
-    const close = screen.getByRole('button', { name: 'Close side note' })
+    const close = screen.getByRole('button', { name: 'Close side-by-side note' })
     act(() => close.focus())
     expect(s().ui.sideFocused).toBe(false)
     await userEvent.keyboard('{Enter}')
@@ -86,7 +86,7 @@ describe('two notes side by side', () => {
   it('opens from the palette with the previous tab', () => {
     const { store, s, a } = setup()
     const open = COMMANDS.find((c) => c.id === 'view.split.open')!
-    expect(open.title).toBe('Open another note side by side')
+    expect(open.title).toBe('Open side by side')
     expect(commandEnabled(open, s())).toBe(true)
     act(() => open.run({ store }))
     expect(s().session.splitNoteId).toBe(a)

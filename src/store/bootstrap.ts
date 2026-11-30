@@ -399,7 +399,7 @@ export async function bootstrap(
       state: memoryState(now),
       meta: null,
       db: null,
-      error: 'Storage unavailable — changes won’t persist',
+      error: 'Changes here can’t be saved in this browser.',
       replayed: [],
     }
   }

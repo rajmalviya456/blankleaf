@@ -15,7 +15,7 @@ export function AboutSection() {
           className={buttonClass}
           onClick={() => getStore().getState().setUi({ settingsOpen: false, aboutOpen: true })}
         >
-          About Blankleaf…
+          About Blankleaf
         </button>
       </Row>
     </Section>

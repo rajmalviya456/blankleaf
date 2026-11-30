@@ -90,6 +90,41 @@ describe('command registry', () => {
   })
 })
 
+describe('command titles', () => {
+  const title = (id: string) => COMMANDS.find((c) => c.id === id)?.title
+
+  it('use curly apostrophes and quotes, never straight ones', () => {
+    expect(COMMANDS.map((c) => c.title).filter((t) => /['"]/.test(t))).toEqual([])
+  })
+
+  it('save one note as a file under one verb, Download, and back up under Back up', () => {
+    expect([title('note.export'), title('data.exportHtml'), title('data.exportDocx')]).toEqual([
+      'Download',
+      'Download as web page (.html)',
+      'Download as Word (.docx)',
+    ])
+    expect(title('data.export')).toBe('Back up all notes')
+    expect(COMMANDS.map((c) => c.title).filter((t) => /\bexport|save .*as file/i.test(t))).toEqual(
+      [],
+    )
+  })
+
+  it('match what the toolbar and menus call them', () => {
+    expect(title('note.print')).toBe('Print or save as PDF…')
+    expect(title('note.share')).toBe('Share via link…')
+    expect(title('view.wrap')).toBe('Wrap long lines')
+    expect(title('view.split.open')).toBe('Open side by side')
+    expect(title('view.split.close')).toBe('Close side-by-side note')
+    expect(title('tab.closeToRight')).toBe('Close tabs to the right')
+  })
+
+  it('end in an ellipsis only when what they open asks for more', () => {
+    // These only show something to read.
+    expect(title('note.readability')).toBe('Readability')
+    expect(title('app.about')).toBe('About Blankleaf')
+  })
+})
+
 describe('Download all notes as files', () => {
   afterEach(() => {
     vi.doUnmock('../features/export/notesZip')

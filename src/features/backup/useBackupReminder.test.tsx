@@ -44,6 +44,8 @@ it('waits until zen mode is over before asking for a backup', () => {
   act(() => store.getState().toggleZen())
   act(() => void vi.advanceTimersByTime(6000))
   expect(reminders()).toHaveLength(1)
+  expect(reminders()[0].msg).toBe('Your notes live only in this browser. Back up now and then.')
+  expect(reminders()[0].action?.label).toBe('Back up now')
 })
 
 it('doesn’t ask while automatic backup saves to a folder', () => {

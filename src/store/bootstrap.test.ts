@@ -179,7 +179,8 @@ describe('bootstrap', () => {
       throw new Error('IndexedDB is not available')
     })
     expect(result.db).toBeNull()
-    expect(result.error).toMatch(/storage unavailable/i)
+    // In plain words: the browser's own message is logged, not shown.
+    expect(result.error).toBe('Changes here can’t be saved in this browser.')
     expect(Object.values(result.state.notes!)).toHaveLength(1)
     expect(result.state.session!.openTabIds).toHaveLength(1)
   })

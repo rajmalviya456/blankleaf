@@ -157,6 +157,14 @@ describe('phone text size', () => {
   it('never goes below 16 on a phone, even from old stored values', () => {
     expect(effectiveEditorFontSize({ ...DEFAULT_SETTINGS, phoneEditorFontSize: 12 }, true)).toBe(16)
   })
+
+  it('never goes below 16 on a touch screen in the laptop layout, where iOS would zoom in', () => {
+    const s = { ...DEFAULT_SETTINGS, editorFontSize: 14 }
+    expect(effectiveEditorFontSize(s, false, undefined, true)).toBe(16)
+    expect(effectiveEditorFontSize(s, false, { fontSize: 12 }, true)).toBe(16)
+    expect(effectiveEditorFontSize(s, false, { fontSize: 20 }, true)).toBe(20)
+    expect(effectiveEditorFontSize(s, false)).toBe(14)
+  })
 })
 
 describe('note text size', () => {

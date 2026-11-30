@@ -26,7 +26,14 @@ export function outline(text: string): Heading[] {
   for (const line of text.split(/\r\n?|\n/)) {
     const f = FENCE.exec(line)
     if (fence) {
-      if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null
+      // Only a bare fence closes the block: "```js" inside it is code.
+      if (
+        f &&
+        f[1][0] === fence[0] &&
+        f[1].length >= fence.length &&
+        !line.slice(f[0].length).trim()
+      )
+        fence = null
     } else if (f) {
       fence = f[1]
     } else {

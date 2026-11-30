@@ -50,6 +50,10 @@ const TASK = /^\[[ xX]\](?:[ \t]+|$)/
 const HEADING = /^#{1,6}(?:[ \t]+|$)/
 const CLOSING_HASHES = /(?:^|[ \t]+)#+[ \t]*$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
+/** A comment that goes on past its first line. */
+/** A line that opens or closes a code fence. */
+const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})/
+const COMMENT_START = /^ {0,3}<!--(?!.*--!?>)/
 
 /** A line of Markdown as plain words (a line on its own: see shownLines for code blocks). */
 export function plainLine(line: string): string {
@@ -81,6 +85,14 @@ const NOTE_LINK = /\[\[([^[\]\n]+)\]\]/g
 const LINK =
   /!?\[([^\]]*)\]\((?:<[^>]*>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/g
 const AUTOLINK = /<([a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)>/g
+/** HTML elements a note may use: only these are taken for tags (`Vec<String>` stays as typed). */
+const TAGS =
+  'a|abbr|b|bdi|bdo|blockquote|br|caption|center|cite|code|col|colgroup|dd|del|details|dfn|div|dl|dt|em|figcaption|figure|font|h[1-6]|hr|i|img|ins|kbd|li|mark|ol|p|picture|pre|q|rp|rt|ruby|s|samp|small|source|span|strike|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var|wbr'
+/** HTML the preview draws: a tag goes and its text stays (`<b>Hi</b>` is "Hi"); a comment goes. */
+const HTML = new RegExp(
+  `<!--.*?-->|<\\/?(?:${TAGS})(?=[\\s/>])(?:\\s+[a-zA-Z_:][\\w.:-]*(?:\\s*=\\s*(?:[^\\s"'=<>\`]+|'[^']*'|"[^"]*"))?)*\\s*\\/?>`,
+  'gi',
+)
 /** Stand-ins for text set aside (code, escapes), from Unicode's private use area. */
 const KEPT = 0xe000
 const KEPT_MAX = 0xf8ff - KEPT
@@ -99,6 +111,7 @@ function inline(line: string): string {
     .replace(NOTE_LINK, (_, title: string) => title.trim())
     .replace(LINK, '$1')
     .replace(AUTOLINK, (_, url: string) => keep(url))
+    .replace(HTML, '')
   return dropDelimiters(text).replace(/[\uE000-\uF8FF]/g, (c) => kept[c.charCodeAt(0) - KEPT])
 }
 
@@ -183,11 +196,18 @@ function dropDelimiters(text: string): string {
   return out + text.slice(last)
 }
 
-/** Reads a note's lines in order, keeping track of fenced code blocks. */
+/** Reads a note's lines in order, keeping track of fenced code blocks and HTML comments. */
 function lineReader(code: boolean): (raw: string) => { text: string; code: boolean } {
   let fence: string | null = null
+  let comment = false
   return (raw) => {
     if (code) return { text: raw.trim(), code }
+    if (comment) {
+      // The preview shows nothing of a comment, but does show what follows it on its last line.
+      const end = /--!?>/.exec(raw)
+      if (end) comment = false
+      return { text: end ? plainLine(raw.slice(end.index + end[0].length)) : '', code: false }
+    }
     const f = FENCE.exec(raw)
     if (fence) {
       const closes =
@@ -198,6 +218,10 @@ function lineReader(code: boolean): (raw: string) => { text: string; code: boole
     }
     if (f) {
       fence = f[1]
+      return { text: '', code: false }
+    }
+    if (COMMENT_START.test(raw)) {
+      comment = true
       return { text: '', code: false }
     }
     return { text: plainLine(raw), code: false }
@@ -247,9 +271,10 @@ export function plainExcerpt(note: NoteText, at: number, length: number, size: n
   if (isLow(content, from)) from--
   if (isHigh(content, to - 1)) to++
   const read = lineReader(code)
-  // Fences before the window say whether it starts inside a code block.
+  // Fences and comments before the window say whether it starts inside code or a comment.
   if (!code)
-    for (const m of content.slice(0, from).matchAll(/^ {0,3}(?:`{3,}|~{3,}).*$/gm)) read(m[0])
+    for (const line of content.slice(0, from).split('\n'))
+      if (FENCE_LINE.test(line) || line.includes('<!--') || /--!?>/.test(line)) read(line)
   let text = ''
   let pos = 0
   for (let start = from; start <= to;) {

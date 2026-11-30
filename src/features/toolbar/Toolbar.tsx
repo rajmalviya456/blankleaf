@@ -496,19 +496,19 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
       {!compact && fold < 1 && (
         <>
           <Btn icon={Copy} label="Copy all text" onClick={() => void copyAllText(noteId)} />
-          <Menu icon={Download} label="Download note">
+          <Menu icon={Download} label="Download">
             <Item onSelect={() => exportNote(noteId)}>Original format</Item>
             <Item onSelect={() => void exportNoteAs(noteId, 'html')}>Web page (.html)</Item>
             <Item onSelect={() => void exportNoteAs(noteId, 'docx')}>Word document (.docx)</Item>
           </Menu>
           <Btn
             icon={Printer}
-            label="Print or save as PDF"
+            label="Print or save as PDF…"
             onClick={() => printStore.getState().open(noteId)}
           />
           <Btn
             icon={Share2}
-            label="Share via link"
+            label="Share via link…"
             onClick={() => shareStore.getState().open(noteId)}
           />
           <Sep />

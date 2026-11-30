@@ -26,7 +26,7 @@ import { Diagram } from './Diagram'
 import { PreviewBoundary } from './PreviewBoundary'
 import { remarkBlankTasks } from './remarkBlankTasks'
 import { ReadyDiagrams } from './readyDiagrams'
-import { previewChunks, type Chunk } from './previewChunks'
+import { headingsBefore, previewChunks, type Chunk } from './previewChunks'
 import { loadMath, needsMath, type MathPlugins, type RichExtras } from './richContent'
 
 /** Opens `[[Title]]` links as notes; only given in the editor's own preview. */
@@ -174,11 +174,23 @@ const slug = (text: string) =>
 
 /**
  * Headings get ids as on GitHub (`# Set up` is #set-up, a second one #set-up-1), so links to
- * them work. The sanitizer prefixes them, as it does footnotes.
+ * them work. The sanitizer prefixes them, as it does footnotes. In a big note's chunk, `before`
+ * holds the headings of the chunks above it (one per line), so ids stay unique across the note.
  */
-function rehypeHeadingIds() {
+function rehypeHeadingIds({ before = '' }: { before?: string } = {}) {
   return (tree: HastNode) => {
     const used = new Map<string, number>()
+    const idFor = (base: string) => {
+      let id = base
+      while (used.has(id)) {
+        const n = (used.get(base) ?? 0) + 1
+        used.set(base, n)
+        id = `${base}-${n}`
+      }
+      used.set(id, 0)
+      return id
+    }
+    for (const text of before.split('\n')) if (slug(text)) idFor(slug(text))
     const headings: HastNode[] = []
     const walk = (node: HastNode) => {
       // Footnotes have ids already: a heading doesn't take one of theirs.
@@ -189,15 +201,7 @@ function rehypeHeadingIds() {
     walk(tree)
     for (const heading of headings) {
       const base = slug(textOf(heading))
-      if (!base) continue
-      let id = base
-      while (used.has(id)) {
-        const n = (used.get(base) ?? 0) + 1
-        used.set(base, n)
-        id = `${base}-${n}`
-      }
-      used.set(id, 0)
-      heading.properties = { ...heading.properties, id }
+      if (base) heading.properties = { ...heading.properties, id: idFor(base) }
     }
   }
 }
@@ -286,6 +290,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   onOpenNote,
   noteLinksAsText = false,
   bare = false,
+  headingsBefore,
 }: {
   source: string
   className?: string
@@ -301,6 +306,8 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   noteLinksAsText?: boolean
   /** One chunk of a bigger preview: no landmark of its own. */
   bare?: boolean
+  /** In a chunk: the headings above it, one per line, so its heading ids go on from them. */
+  headingsBefore?: string
 }) {
   const { math, failed: mathFailed } = useMath(source, extras?.math)
   const shown = remoteImages ? components : noRemoteImages
@@ -337,7 +344,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
                 // spans, so it can't reintroduce anything unsafe. Heading ids go in before it too.
                 rehypePlugins={[
                   rehypeRaw,
-                  rehypeHeadingIds,
+                  [rehypeHeadingIds, { before: headingsBefore }],
                   rehypeSanitize,
                   ...(math?.rehype ?? []),
                   [rehypeHighlight, { detect: false, languages: FENCE_LANGUAGES }],
@@ -357,10 +364,13 @@ export const MarkdownPreview = memo(function MarkdownPreview({
 /** One chunk, with checklist ticks mapped back to their place in the whole note. */
 const ChunkView = memo(function ChunkView({
   chunk,
+  headings,
   onToggleTask,
   onOpenNote,
 }: {
   chunk: Chunk
+  /** The headings in the chunks above this one. */
+  headings: string
   onToggleTask?(offset: number): void
   onOpenNote?(title: string): void
 }) {
@@ -376,6 +386,7 @@ const ChunkView = memo(function ChunkView({
       onToggleTask={onToggleTask ? toggle : undefined}
       onOpenNote={onOpenNote}
       bare
+      headingsBefore={headings}
     />
   )
 })
@@ -401,10 +412,18 @@ export function ChunkedPreview({
 }) {
   const chunks = useMemo(() => previewChunks(source), [source])
   const shown = useDeferredValue(chunks, inPlace ? undefined : EMPTY)
+  // Strings, so a chunk redraws only when the headings above it change.
+  const before = useMemo(() => headingsBefore(shown), [shown])
   return (
     <article aria-label="Markdown preview" className="md-preview-chunked">
       {shown.map((c, i) => (
-        <ChunkView key={i} chunk={c} onToggleTask={onToggleTask} onOpenNote={onOpenNote} />
+        <ChunkView
+          key={i}
+          chunk={c}
+          headings={before[i]}
+          onToggleTask={onToggleTask}
+          onOpenNote={onOpenNote}
+        />
       ))}
     </article>
   )

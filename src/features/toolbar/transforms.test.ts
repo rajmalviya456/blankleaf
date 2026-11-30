@@ -62,7 +62,7 @@ describe('text transforms', () => {
   })
 
   it('YAML → JSON refuses keys that would clash or can’t be JSON keys', async () => {
-    await expect(run('yaml.toJson', '1: number\n"1": text\n')).rejects.toThrow(/both be "1"/)
+    await expect(run('yaml.toJson', '1: number\n"1": text\n')).rejects.toThrow(/both be “1”/)
     await expect(run('yaml.toJson', '? [a, b]\n: pair\n')).rejects.toThrow(/key/)
   })
 

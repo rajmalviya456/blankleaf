@@ -48,12 +48,18 @@ export function tabActionItems(noteId: string): ActionItem[] {
         ]),
     ...(note.locked
       ? []
-      : [{ label: 'Share…', icon: Share2, onSelect: () => shareStore.getState().open(noteId) }]),
+      : [
+          {
+            label: 'Share via link…',
+            icon: Share2,
+            onSelect: () => shareStore.getState().open(noteId),
+          },
+        ]),
     ...(note.locked
       ? []
       : [
           {
-            label: 'Copy text',
+            label: 'Copy all text',
             icon: Copy,
             onSelect: () =>
               void navigator.clipboard

@@ -68,9 +68,10 @@ describe('DialogSurface', () => {
     expect(screen.getByTestId('sheet-handle')).toBeInTheDocument()
   })
 
-  it('on a phone its bottom padding is its own plus the safe area, never 0', () => {
+  it('on a phone its bottom padding is its own plus the safe area (none over the keyboard), never 0', () => {
     media = stubMedia({ phone: true })
-    const pad = 'pb-[max(0.5rem,calc(var(--sheet-pb,0px)+env(safe-area-inset-bottom)))]'
+    const pad =
+      'pb-[max(0.5rem,calc(var(--sheet-pb,0px)+max(0px,env(safe-area-inset-bottom)-var(--kb,0px))))]'
     const { unmount } = render(<Demo />)
     let sheet = screen.getByRole('dialog', { name: 'Settings' })
     // p-4 stays for the sides and top; the bottom is 1rem on top of the home bar's inset.
@@ -109,9 +110,17 @@ describe('DialogSurface', () => {
     )
     const sheet = screen.getByRole('dialog', { name: 'Tabs' })
     expect(sheet.className).toContain(
-      'pb-[max(0.5rem,calc(var(--sheet-pb,0px)+env(safe-area-inset-bottom)))]',
+      'pb-[max(0.5rem,calc(var(--sheet-pb,0px)+max(0px,env(safe-area-inset-bottom)-var(--kb,0px))))]',
     )
     expect(sheet.style.getPropertyValue('--sheet-pb')).toBe('')
+  })
+
+  it('the handle sits at the top of the sheet: a p-… of the dialog’s pads only its sides', () => {
+    media = stubMedia({ phone: true })
+    render(<Demo />)
+    const sheet = screen.getByRole('dialog', { name: 'Settings' })
+    expect(sheet.className.split(' ')).toContain('pt-0')
+    expect(sheet.firstElementChild).toBe(screen.getByTestId('sheet-handle'))
   })
 
   it('on laptops it sets no sheet padding', () => {

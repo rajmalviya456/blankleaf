@@ -235,8 +235,9 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
     const ids = s().session.openTabIds
     s().moveTab(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))
   }
+  // One line each, even 320px wide.
   const footerBtn =
-    'flex h-12 flex-1 items-center justify-center gap-2 rounded-xl text-ui-15 active:bg-bg-hover disabled:opacity-40'
+    'flex h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl text-ui-15 active:bg-bg-hover disabled:opacity-40'
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
@@ -295,6 +296,7 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
             </TemplateMenu>
             <button
               type="button"
+              title="Reopen closed tab"
               disabled={!canReopen}
               className={footerBtn + ' text-fg'}
               onClick={() => {
@@ -302,7 +304,7 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
                 phoneStore.getState().closeAll()
               }}
             >
-              <RotateCcw size={16} /> Reopen closed tab
+              <RotateCcw size={16} /> Reopen tab
             </button>
           </div>
         </DialogSurface>

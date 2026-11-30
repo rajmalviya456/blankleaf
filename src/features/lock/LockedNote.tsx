@@ -348,7 +348,7 @@ export function LockedNote({ noteId }: { noteId: string }) {
     } catch (err) {
       setError(
         err instanceof WrongPasswordError
-          ? 'That password isn’t right.'
+          ? 'That password isn’t right. Try again.'
           : 'This note couldn’t be opened.',
       )
     } finally {

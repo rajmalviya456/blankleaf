@@ -25,7 +25,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { faile
         <div role="alert" className="max-w-sm space-y-3 text-center">
           <h1 className="text-ui-15 font-medium">Something went wrong</h1>
           <p className="text-ui-13 text-fg-muted">
-            Blankleaf stopped working. Download a backup of your notes first, then reload the page.
+            Blankleaf stopped working. Back up your notes first, then reload the page.
           </p>
           <div className="flex justify-center gap-2">
             {/* No dialogs can open now: saved as it is (encrypted if a backup password is set). */}
@@ -34,7 +34,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { faile
               className={button}
               onClick={() => void exportAll(Date.now(), 'plain')}
             >
-              Download a backup
+              Back up now
             </button>
             <button
               type="button"

@@ -151,7 +151,7 @@ export function TabContextMenu({ note, onClose, children }: Props) {
             disabled={!wide || s().session.activeTabId === note.id}
             onSelect={() => s().setSplitNote(note.id)}
           >
-            Open beside
+            Open side by side
           </ContextMenu.Item>
           <ContextMenu.Separator className="my-1 h-px bg-border" />
           <ContextMenu.Item className={itemClass} disabled={at <= first} onSelect={() => move(-1)}>
@@ -176,7 +176,7 @@ export function TabContextMenu({ note, onClose, children }: Props) {
             disabled={!canCloseToRight(s(), note.id)}
             onSelect={() => s().closeToRight(note.id)}
           >
-            Close to the right
+            Close tabs to the right
           </ContextMenu.Item>
           <ContextMenu.Separator className="my-1 h-px bg-border" />
           <ContextMenu.Item
@@ -186,42 +186,42 @@ export function TabContextMenu({ note, onClose, children }: Props) {
             Move to Trash
           </ContextMenu.Item>
           <ContextMenu.Item className={itemClass} disabled={!!note.locked} onSelect={copy}>
-            Copy content
+            Copy all text
           </ContextMenu.Item>
           <ContextMenu.Item
             className={itemClass}
             disabled={!!note.locked}
             onSelect={() => exportNote(note.id)}
           >
-            Export
+            Download
           </ContextMenu.Item>
           <ContextMenu.Item
             className={itemClass}
             disabled={!!note.locked}
             onSelect={() => void exportNoteAs(note.id, 'html')}
           >
-            Export as web page
+            Download as web page (.html)
           </ContextMenu.Item>
           <ContextMenu.Item
             className={itemClass}
             disabled={!!note.locked}
             onSelect={() => void exportNoteAs(note.id, 'docx')}
           >
-            Export as Word
+            Download as Word (.docx)
           </ContextMenu.Item>
           <ContextMenu.Item
             className={itemClass}
             disabled={!!note.locked}
             onSelect={() => printStore.getState().open(note.id)}
           >
-            Print / save as PDF…
+            Print or save as PDF…
           </ContextMenu.Item>
           <ContextMenu.Item
             className={itemClass}
             disabled={!!note.locked}
             onSelect={() => shareStore.getState().open(note.id)}
           >
-            Share…
+            Share via link…
           </ContextMenu.Item>
           <ContextMenu.Item
             className={itemClass}

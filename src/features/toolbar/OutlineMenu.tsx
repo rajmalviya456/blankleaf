@@ -1,12 +1,12 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ChevronDown, ListTree } from 'lucide-react'
+import { Check, ChevronDown, ListTree } from 'lucide-react'
 import { useEffect, useId, useRef } from 'react'
 import { outline } from '../../domain/outline'
 import { PHONE_QUERY } from '../../lib/media'
 import { getStore, useAppStore } from '../../store/store'
 import { outlineFits, outlineMenus } from '../outline/outlineRoom'
 import { phoneStore } from '../phone/phoneStore'
-import { keepMovedFocus, useTapToOpen } from './toolbarStyles'
+import { itemBase, keepMovedFocus, useTapToOpen } from './toolbarStyles'
 
 /** Show the heading at `from` in the editor, leaving preview-only so the jump is visible. */
 function jumpTo(noteId: string, from: number) {
@@ -87,11 +87,9 @@ export function OutlineMenu({
                 key={h.from}
                 onSelect={() => jumpTo(noteId, h.from)}
                 style={{ paddingLeft: `${8 + (h.level - 1) * 12}px` }}
-                className={`flex min-h-8 cursor-default items-center truncate rounded py-1 pr-2 text-ui-12.5 outline-none data-[highlighted]:bg-bg-hover max-sm:min-h-11 ${
-                  h.level === 1 ? 'font-medium text-fg' : 'text-fg-muted'
-                }`}
+                className={`${itemBase} ${h.level === 1 ? 'font-medium text-fg' : 'text-fg-muted'}`}
               >
-                {h.text}
+                <span className="min-w-0 truncate">{h.text}</span>
               </DropdownMenu.Item>
             ))
           )}
@@ -106,15 +104,17 @@ export function OutlineMenu({
                 onCheckedChange={() =>
                   getStore().getState().updateSettings({ showOutline: !pinned })
                 }
-                className="flex min-h-8 cursor-default items-center gap-2 rounded px-2 py-1 text-ui-12.5 text-fg-muted outline-none data-[highlighted]:bg-bg-hover data-[highlighted]:text-fg data-[disabled]:opacity-40"
+                className={`${itemBase} text-fg-muted data-[highlighted]:text-fg`}
               >
-                <span aria-hidden className="w-3">
-                  {pinned ? '✓' : ''}
+                <span className="w-3.5 shrink-0">
+                  <DropdownMenu.ItemIndicator>
+                    <Check size={13} />
+                  </DropdownMenu.ItemIndicator>
                 </span>
                 Keep open beside the note
               </DropdownMenu.CheckboxItem>
               {!fits && (
-                <p id={why} className="px-2 pb-1 pl-7 text-ui-11.5 text-fg-faint">
+                <p id={why} className="px-2 pb-1 pl-7.5 text-ui-11.5 text-fg-faint">
                   Needs a wider window
                 </p>
               )}

@@ -86,10 +86,10 @@ describe('find panel', () => {
     expect(t.count()).toBe('No results')
     fireEvent.click(t.button('Regular expression'))
     t.type(t.find, '(')
-    expect(t.count()).toBe('Invalid regex')
+    expect(t.count()).toBe('Not a valid regular expression')
     expect(t.find.getAttribute('aria-invalid')).toBe('true')
     // Read with the field, where it's fixed; gone once it's fixed.
-    expect(t.find).toHaveAccessibleDescription('Invalid regex')
+    expect(t.find).toHaveAccessibleDescription('Not a valid regular expression')
     t.type(t.find, '(a)')
     expect(t.find.getAttribute('aria-invalid')).toBe('false')
     expect(t.find).not.toHaveAttribute('aria-describedby')

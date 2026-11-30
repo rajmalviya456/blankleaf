@@ -248,7 +248,9 @@ describe.each([
     expect(container).not.toHaveTextContent('bank')
 
     await user.type(field, 'not it{Enter}')
-    expect(await screen.findByRole('alert')).toHaveTextContent('isn’t right')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That password isn’t right. Try again.',
+    )
 
     await user.clear(field)
     await user.type(field, `${PASSWORD}{Enter}`)

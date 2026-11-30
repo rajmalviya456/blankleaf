@@ -132,9 +132,12 @@ describe('persistence', () => {
     s().updateContent(id, 'precious')
     await p.flush()
     expect(s().ui.saveStatus).toBe('error')
-    expect(s().ui.saveError).toMatch(/^Storage is full \(/)
+    expect(s().ui.saveError).toBe(
+      'This browser’s storage is full. Back up, then delete notes you don’t need.',
+    )
     expect(s().notes[id].content).toBe('precious')
     expect(toastStore.getState().toasts).toHaveLength(1)
+    expect(toastStore.getState().toasts[0].action?.label).toBe('Back up now')
   })
 
   it.each([
@@ -142,10 +145,26 @@ describe('persistence', () => {
     ['Dexie’s error of that name', () => mapped(new DOMException('No room', 'QuotaExceededError'))],
   ])('a full disk reported as %s says so too', async (_how, error) => {
     const { s, p } = setup({ retryBaseMs: 60_000 })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(db.notes, 'put').mockRejectedValue(error())
     s().updateContent(s().newNote(), 'precious')
     await p.flush()
-    expect(s().ui.saveError).toBe('Storage is full (No room)')
+    // The browser's own words are logged, never shown.
+    expect(s().ui.saveError).toBe(
+      'This browser’s storage is full. Back up, then delete notes you don’t need.',
+    )
+    expect(s().ui.saveError).not.toMatch(/No room|Quota/)
+    expect(log).toHaveBeenCalledWith('Blankleaf: save failed', expect.anything())
+  })
+
+  it('any other failed save says so plainly, without the browser’s own message', async () => {
+    const { s, p } = setup({ retryBaseMs: 60_000 })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(db.notes, 'put').mockRejectedValue(new DOMException('Internal error', 'UnknownError'))
+    s().updateContent(s().newNote(), 'precious')
+    await p.flush()
+    expect(s().ui.saveError).toBe('Your latest changes couldn’t be saved.')
+    expect(log).toHaveBeenCalledWith('Blankleaf: save failed', expect.anything())
   })
 
   it('successful write after failure returns status to saved', async () => {

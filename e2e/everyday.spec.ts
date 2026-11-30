@@ -14,7 +14,7 @@ test('prints only the note, in dark mode too, on white', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   await openApp(page)
   await newNote(page, 'line one\n  keeps its indent')
-  await page.getByRole('button', { name: 'Print or save as PDF' }).click()
+  await page.getByRole('button', { name: 'Print or save as PDF…' }).click()
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { printed?: number }).printed))
     .toBe(1)

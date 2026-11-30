@@ -1,10 +1,11 @@
 import { openDb } from '../db/db'
 import { insertNote } from '../db/notesRepo'
 import { DEFAULT_SETTINGS, emptySession, newNoteDraft } from '../domain/defaults'
-import { clearAllData, registerMemoryJournal, registerStorage } from './dataReset'
+import { toastStore } from '../ui/toast'
+import { clearAllData, registerMemoryJournal, registerStorage, storageCleared } from './dataReset'
 import { readAllJournals, readJournal, writeJournal } from './journal'
 import { startMemoryJournal } from './memoryJournal'
-import { createAppStore } from './store'
+import { createAppStore, getStore, initStore } from './store'
 import type { Persistence } from './persistence'
 
 describe('clearAllData', () => {
@@ -72,5 +73,22 @@ describe('clearAllData', () => {
 
     expect(Object.keys(localStorage)).toEqual(['other-app:prefs'])
     expect(Object.keys(sessionStorage)).toEqual(['other-app:tab'])
+  })
+})
+
+describe('storageCleared', () => {
+  it('says so in plain words and offers to back up', () => {
+    initStore(createAppStore())
+    toastStore.getState().clear()
+    const backUp = vi.fn()
+    storageCleared(backUp)
+    expect(getStore().getState().ui.saveError).toBe(
+      'This browser’s storage was cleared, so changes here aren’t saved.',
+    )
+    const shown = toastStore.getState().toasts.at(-1)
+    expect(shown?.msg).toMatch(/Back up to keep them, or reload to start over\.$/)
+    expect(shown?.action?.label).toBe('Back up now')
+    shown?.action?.run()
+    expect(backUp).toHaveBeenCalledOnce()
   })
 })

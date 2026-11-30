@@ -174,7 +174,9 @@ export function TabItem({ note, active, droppable = true, onRequestClose }: Prop
               onRequestClose(note.id)
             }}
             className={[
-              'grid shrink-0 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg',
+              'grid shrink-0 place-items-center rounded text-fg-faint hover:text-fg',
+              // Over a hovered tab's grey, a lighter shade; over the open tab's own, the grey.
+              active ? 'hover:bg-bg-hover' : 'hover:bg-bg-elev',
               // A finger needs 44px; a mouse pointer, much less.
               touch ? 'size-11' : 'size-4.5',
               // No hover on touch screens: keep every close button visible. While hidden, it

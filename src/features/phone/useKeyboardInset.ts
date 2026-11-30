@@ -6,17 +6,18 @@ import { EditorView } from '@codemirror/view'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { getActiveView } from '../editor/activeView'
 
-/** What the keyboard covered when last measured at normal zoom. */
-let held = 0
+/** Pinched in (or out): the visible part of the page is no longer the screen's size. */
+const zoomed = (vv: VisualViewport) => Math.abs(vv.scale - 1) > 0.01
 
 function inset(): number {
   const vv = window.visualViewport
   if (!vv) return 0
-  // Pinch zoom shrinks the visible part of the page too, but that isn't the keyboard: keep
-  // what was measured at normal size until the zoom goes back.
-  if (Math.abs(vv.scale - 1) > 0.01) return held
-  held = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
-  return held
+  if (!zoomed(vv)) return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
+  // Pinch zoom shrinks the visible part of the page too, but that isn't the keyboard: at its
+  // zoom, what's visible is the screen above the keyboard, wherever it's panned to. The page's
+  // own height doesn't change with zoom (where iOS's innerHeight might).
+  const page = Math.max(window.innerHeight, document.documentElement.clientHeight)
+  return Math.max(0, Math.round(page - vv.height * vv.scale))
 }
 
 export function useKeyboardInset(): number {
@@ -62,8 +63,9 @@ export function useKeyboardClearance(on: boolean): number {
   useEffect(() => {
     const vv = window.visualViewport
     if (!on || !vv) return
+    // Not while pinched in: there the reader pans around the page, and it'd snap back.
     const pin = () => {
-      if (window.scrollY > 0 || vv.offsetTop > 0) window.scrollTo(0, 0)
+      if (!zoomed(vv) && (window.scrollY > 0 || vv.offsetTop > 0)) window.scrollTo(0, 0)
     }
     vv.addEventListener('scroll', pin)
     vv.addEventListener('resize', pin)
@@ -72,12 +74,16 @@ export function useKeyboardClearance(on: boolean): number {
       vv.removeEventListener('resize', pin)
     }
   }, [on])
-  // Toasts live outside the layout, so share the keyboard height on the root too.
+  // Toasts live outside the layout, so share the keyboard height on the root too; and whether
+  // it's up, so centred dialogs move up out of its way (index.css).
   useEffect(() => {
     if (!on) return
-    document.documentElement.style.setProperty('--kb', `${kb}px`)
+    const root = document.documentElement
+    root.style.setProperty('--kb', `${kb}px`)
+    root.toggleAttribute('data-kb', kb > 0)
     return () => {
-      document.documentElement.style.removeProperty('--kb')
+      root.style.removeProperty('--kb')
+      root.removeAttribute('data-kb')
     }
   }, [kb, on])
   return kb

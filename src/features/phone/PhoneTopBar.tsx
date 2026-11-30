@@ -47,7 +47,7 @@ function SaveState() {
           className={`${overTitle} h-11 pr-1.5 text-danger underline-offset-2 active:underline`}
           // Tapped again, the same toast says it again.
           onClick={() =>
-            toastUntilSaved('not-saved', error ?? 'Your latest changes could not be saved.', {
+            toastUntilSaved('not-saved', error ?? 'Your latest changes couldn’t be saved.', {
               tone: 'error',
             })
           }

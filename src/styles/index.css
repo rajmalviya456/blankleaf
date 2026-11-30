@@ -207,6 +207,13 @@ input:is([type='checkbox'], [type='radio'], [type='range'], [type='color']):focu
     top: 1rem !important;
   }
 }
+/* The on-screen keyboard up (a tablet, a phone on its side): near the top too, and no taller than
+   what's left above the keyboard, so the field being typed in isn't behind it. Over a dialog's
+   own max-h-…, which only knows the screen. */
+:root[data-kb] [data-surface='dialog'] {
+  top: 1rem !important;
+  max-height: calc(100dvh - var(--kb) - 2rem);
+}
 
 /* The browser's own search-field clear (×) and decorations clash with the theme. */
 input[type='search']::-webkit-search-cancel-button,
@@ -616,14 +623,20 @@ input[type='search']::-webkit-search-decoration {
   }
 }
 
-/* Phones: fields of at least 16px so iOS never zooms on focus (larger with a larger interface
-   size); a slimmer line-number gutter. */
-@media (max-width: 639px) {
+/* Phones and every other touch screen (a tablet, a phone on its side): fields of at least 16px
+   so iOS never zooms on focus (larger with a larger interface size). */
+@media (max-width: 639px), (any-pointer: coarse) {
   input,
   select,
   textarea {
     font-size: max(16px, calc(16px * var(--ui-scale)));
   }
+  .np-find-input {
+    font-size: max(16px, calc(16px * var(--ui-scale)));
+  }
+}
+/* Phones: a slimmer line-number gutter. */
+@media (max-width: 639px) {
   .cm-lineNumbers .cm-gutterElement {
     padding: 0 4px 0 6px;
     min-width: 2ch;
@@ -699,9 +712,6 @@ input[type='search']::-webkit-search-decoration {
     min-width: 0;
     flex: 1 1 calc(100% - 44px);
     height: 40px;
-  }
-  .np-find-input {
-    font-size: max(16px, calc(16px * var(--ui-scale)));
   }
   .np-find-opt {
     min-width: 32px;

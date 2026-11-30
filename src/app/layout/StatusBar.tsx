@@ -29,6 +29,7 @@ import { historyStore } from '../../features/history/historyStore'
 import { SharesIndicator } from '../../features/share/SharesIndicator'
 import { isLargeDoc } from '../../domain/languages'
 import { toastUntilSaved } from '../../ui/toast'
+import { item as menuItem } from '../../features/toolbar/toolbarStyles'
 
 /** A named set of status bar items: screen readers announce the name, and it lays out as one. */
 function Group({ label, children }: { label: string; children: ReactNode }) {
@@ -67,7 +68,7 @@ function SaveStateText() {
   const touch = useIsTouch()
   if (status === 'saving')
     return (
-      <span className="flex items-center gap-1">
+      <span className="flex min-w-[5.5em] items-center gap-1">
         <Loader size={11} className="animate-spin" />
         Saving…
       </span>
@@ -80,7 +81,7 @@ function SaveStateText() {
         type="button"
         title={error ?? undefined}
         onClick={() =>
-          toastUntilSaved('not-saved', error ?? 'Your latest changes could not be saved.', {
+          toastUntilSaved('not-saved', error ?? 'Your latest changes couldn’t be saved.', {
             tone: 'error',
           })
         }
@@ -91,7 +92,7 @@ function SaveStateText() {
       </button>
     )
   return (
-    <span className="flex items-center gap-1">
+    <span className="flex min-w-[5.5em] items-center gap-1">
       <Check size={11} className="text-ok" />
       Saved
     </span>
@@ -200,8 +201,14 @@ function GoalAnnouncer({
   )
 }
 
-const menuItem =
-  'flex min-h-8 cursor-default items-center gap-2 rounded px-2 py-1 text-ui-12.5 text-fg outline-none data-[highlighted]:bg-bg-hover'
+/** The tick beside a setting that's on, as in the toolbar's menus (room kept when it's off). */
+const Tick = () => (
+  <span className="w-3.5 shrink-0">
+    <DropdownMenu.ItemIndicator>
+      <Check size={13} />
+    </DropdownMenu.ItemIndicator>
+  </span>
+)
 
 /** On narrower windows the settings that don't fit in the bar live here (shown below 1280px). */
 function MoreSettings({
@@ -242,9 +249,7 @@ function MoreSettings({
             onCheckedChange={() => s().toggleWrap(note.id)}
             className={menuItem}
           >
-            <span aria-hidden className="w-3">
-              {note.wrap ? '✓' : ''}
-            </span>
+            <Tick />
             Wrap long lines
           </DropdownMenu.CheckboxItem>
           <DropdownMenu.CheckboxItem
@@ -252,9 +257,7 @@ function MoreSettings({
             onCheckedChange={() => s().toggleSpellcheck()}
             className={menuItem}
           >
-            <span aria-hidden className="w-3">
-              {spellcheck ? '✓' : ''}
-            </span>
+            <Tick />
             Spell check
           </DropdownMenu.CheckboxItem>
           {note.mode === 'markdown' && (
@@ -263,9 +266,7 @@ function MoreSettings({
               onCheckedChange={() => s().updateSettings({ liveMarkdown: !liveMarkdown })}
               className={menuItem}
             >
-              <span aria-hidden className="w-3">
-                {liveMarkdown ? '✓' : ''}
-              </span>
+              <Tick />
               Live Markdown
             </DropdownMenu.CheckboxItem>
           )}
@@ -274,7 +275,7 @@ function MoreSettings({
             onSelect={() => tagsStore.getState().open(note.id)}
             className={menuItem}
           >
-            <span className="w-3" />
+            <span className="w-3.5 shrink-0" />
             Tags…
           </DropdownMenu.Item>
           {!note.locked && (
@@ -282,7 +283,7 @@ function MoreSettings({
               onSelect={() => goalStore.getState().open(note.id)}
               className={menuItem}
             >
-              <span className="w-3" />
+              <span className="w-3.5 shrink-0" />
               Word goal…
             </DropdownMenu.Item>
           )}
@@ -291,7 +292,7 @@ function MoreSettings({
               onSelect={() => historyStore.getState().open(note.id)}
               className={menuItem}
             >
-              <span className="w-3" />
+              <span className="w-3.5 shrink-0" />
               Version history…
             </DropdownMenu.Item>
           )}
@@ -355,7 +356,7 @@ function NoteInfo({ note }: { note: Note }) {
         <button
           type="button"
           aria-pressed={note.wrap}
-          title="Toggle word wrap"
+          title="Wrap long lines"
           onClick={() => getStore().getState().toggleWrap(note.id)}
           className={`rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg aria-pressed:text-fg max-xl:hidden ${tap(touch)}`}
         >
@@ -363,7 +364,7 @@ function NoteInfo({ note }: { note: Note }) {
         </button>
         <button
           type="button"
-          title="Edit this note's tags"
+          title="Edit this note’s tags"
           onClick={() => tagsStore.getState().open(note.id)}
           className={`rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg max-lg:hidden ${tap(touch)}`}
         >
@@ -392,8 +393,8 @@ function NoteInfo({ note }: { note: Note }) {
         <MoreSettings note={note} position={counts} />
       </Group>
       {isLargeDoc(content.length) && (
-        <span className="text-warn" title="Syntax highlighting is off to keep typing fast">
-          Large file · highlighting off
+        <span className="text-warn" title="Code colours are off so typing stays fast">
+          Long note · colours off
         </span>
       )}
     </>

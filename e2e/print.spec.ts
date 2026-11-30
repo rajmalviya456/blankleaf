@@ -91,7 +91,7 @@ test('Markdown prints at 11pt, long links wrap and a formula isn’t cut off by 
     .getByRole('button', { name: /^Format:/ })
     .click()
   await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
-  await page.getByRole('button', { name: 'Print or save as PDF' }).click()
+  await page.getByRole('button', { name: 'Print or save as PDF…' }).click()
   await expect.poll(() => printedCount(page)).toBe(1)
   await page.emulateMedia({ media: 'print' })
   const preview = page.locator('#print-root .md-preview')

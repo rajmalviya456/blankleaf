@@ -32,7 +32,8 @@ function FooterRow({ icon, label, onClick }: { icon: ReactNode; label: string; o
       className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-ui-15 text-fg active:bg-bg-hover"
     >
       <span className="text-fg-muted">{icon}</span>
-      {label}
+      {/* One line, in figures of one width: the sharing countdown doesn't wrap or shift. */}
+      <span className="min-w-0 truncate tabular-nums">{label}</span>
     </button>
   )
 }
@@ -74,11 +75,12 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
       <Dialog.Portal>
         {/* On a short screen (a phone on its side, 400% zoom) the list keeps a usable height
             and the whole Library scrolls instead, the app links below it. Closing it hands focus
-            back to what opened it (the top bar's Library button), as other dialogs do. */}
+            back to what opened it (the top bar's Library button), as other dialogs do. It ends
+            above the on-screen keyboard, so search results don't run on behind it. */}
         <DialogSurface
           page
           aria-describedby={undefined}
-          className="np-library fixed inset-0 z-40 flex flex-col overflow-y-auto bg-bg-elev pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] outline-none"
+          className="np-library fixed inset-x-0 top-0 bottom-[var(--kb,0px)] z-40 flex flex-col overflow-y-auto bg-bg-elev pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--kb,0px)))] pt-[env(safe-area-inset-top)] outline-none"
         >
           <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-1">
             <Dialog.Close

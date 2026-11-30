@@ -101,12 +101,12 @@ export function storageCleared(exportNow: () => void): void {
     .getState()
     .setSaveStatus('error', 'This browser’s storage was cleared, so changes here aren’t saved.')
   toast(
-    'This browser’s storage was cleared, so the notes in this window are no longer saved. Export them to keep them, or reload to start over.',
+    'This browser’s storage was cleared, so the notes in this window are no longer saved. Back up to keep them, or reload to start over.',
     {
       tone: 'error',
       durationMs: 0,
       action: {
-        label: 'Export now',
+        label: 'Back up now',
         // Passed in: backups load this module, and loading them from here would go round in a
         // circle that splits the start-up code into small, worse-compressed files.
         run: exportNow,

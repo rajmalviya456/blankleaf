@@ -44,15 +44,15 @@ test('Escape from Settings goes back to the note', async ({ page }) => {
 
 test('a palette command that opens nothing goes back to the note', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+k')
-  await page.keyboard.type('Toggle word wrap')
-  await expect(page.getByRole('option', { name: /^Toggle word wrap/ })).toBeVisible()
+  await page.keyboard.type('Wrap long lines')
+  await expect(page.getByRole('option', { name: /^Wrap long lines/ })).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeHidden()
   await typesIntoNote(page, 'start')
 })
 
 for (const [command, name] of [
-  ['Share note…', /share/i],
+  ['Share via link…', /share/i],
   ['Version history…', /version history/i],
   ['Tags…', /tags/i],
   ['Set word goal…', /word goal/i],

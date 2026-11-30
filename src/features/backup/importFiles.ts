@@ -3,10 +3,13 @@ import { EXTENSION_ALIASES, LANGUAGES, languageMeta } from '../../domain/languag
 import { documentTitle } from '../../domain/title'
 import type { LanguageId, Note, Settings } from '../../domain/types'
 
+/** A file name's extension: letters and digits after its last dot ("Dr. Smith notes" has none). */
+const EXTENSION = /\.([a-z0-9]+)$/i
+
 function languageForFile(name: string): LanguageId {
   if (/^dockerfile$/i.test(name)) return 'dockerfile'
   if (/^(gemfile|rakefile)$/i.test(name)) return 'ruby'
-  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
+  const ext = EXTENSION.exec(name)?.[1]?.toLowerCase()
   if (!ext) return 'auto'
   return LANGUAGES.find((l) => l.ext === ext)?.id ?? EXTENSION_ALIASES[ext] ?? 'auto'
 }
@@ -18,7 +21,7 @@ export function fileToNote(name: string, text: string, now: number, settings: Se
   const kind = language === 'auto' ? null : languageMeta(language).kind
   return {
     ...draft,
-    title: name.replace(/\.[^.]+$/, '') || name,
+    title: name.replace(EXTENSION, '') || name,
     content: text,
     language,
     mode: language === 'markdown' ? 'markdown' : 'plain',
@@ -66,12 +69,23 @@ export function fileNameWith(base: string, end: string): string {
   return cutToBytes(base, NAME_BYTES - utf8.encode(end).length) + end
 }
 
+/** Names Windows keeps for devices, with or without an extension ("con.txt" is one too). */
+const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?=\.|$)/i
+
 /** The note's title, safe to use as a file name, with room left for an extension. */
 export function noteFileBase(note: Note): string {
   const title = documentTitle(note)
     .replace(/[/\\:*?"<>|]/g, '-')
-    .trim()
-  return cutToBytes(title, NAME_BYTES - EXTENSION_BYTES) || 'Untitled'
+    // Control characters (a tab, NUL) become spaces. Direction marks and zero-widths go: they
+    // hide in a name or make it read backwards (U+202E and "gnp.exe" shows as "exe.png").
+    .replace(/\p{Cc}/gu, ' ')
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    // A leading dot hides a file; Windows drops trailing dots and spaces.
+    .replace(/^[.\s]+/, '')
+  const base = cutToBytes(title, NAME_BYTES - EXTENSION_BYTES)
+    .replace(/[.\s]+$/, '')
+    .replace(RESERVED, '$1_')
+  return base || 'Untitled'
 }
 
 /** File name, type and text for exporting a single note. */

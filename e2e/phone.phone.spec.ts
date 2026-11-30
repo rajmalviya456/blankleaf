@@ -75,7 +75,7 @@ test('share dialog opens as a sheet and creates a link', async ({ page, context 
   await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
   await openPhoneApp(page)
   await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
-  await noteMenu(page).getByRole('button', { name: 'Share…' }).tap()
+  await noteMenu(page).getByRole('button', { name: 'Share via link…' }).tap()
   const dialog = page.getByRole('dialog', { name: /share/i })
   await expect(dialog).toHaveAttribute('data-surface', 'sheet')
   await dialog.getByRole('button', { name: 'Create link' }).tap()
@@ -94,7 +94,9 @@ test('phone text size is separate from the laptop size', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: /settings/i })).toBeHidden()
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(page.getByRole('tablist', { name: 'Open notes' })).toBeVisible()
-  await expect(page.locator('.cm-scroller')).toHaveCSS('font-size', '14px')
+  // The laptop size (14px), not the phone's 20: shown at 16px on this touch screen, the
+  // smallest size iOS doesn't zoom in on when the note is tapped.
+  await expect(page.locator('.cm-scroller')).toHaveCSS('font-size', '16px')
 })
 
 test('nothing scrolls sideways at 360px', async ({ page }) => {

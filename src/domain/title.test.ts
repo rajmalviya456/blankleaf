@@ -108,4 +108,39 @@ describe('titles made from text that shows nothing, or shows differently', () =>
     expect(title('a'.repeat(37) + '👨‍👩‍👧 family')).toBe('a'.repeat(37))
     expect(title('a'.repeat(39) + '1️⃣ first')).toBe('a'.repeat(39))
   })
+
+  it('show HTML’s text, as the preview does: tags dropped, comments skipped', () => {
+    expect(title('<!-- todo -->\nReal title')).toBe('Real title')
+    expect(title('<!--\nhidden\n-->\nReal title')).toBe('Real title')
+    expect(title('<h1 align="center">Blankleaf</h1>')).toBe('Blankleaf')
+    expect(title('<div align="center">\n\n<img src="logo.png">\n\n# Blankleaf\n</div>')).toBe(
+      'Blankleaf',
+    )
+    // Text that only has a < or > in it stays as typed.
+    expect(title('a < b')).toBe('a < b')
+    expect(title('I <3 it')).toBe('I <3 it')
+    expect(title('email <x@y>')).toBe('email <x@y>')
+    expect(title('`<b>` is bold')).toBe('<b> is bold')
+  })
+})
+
+describe('titles from a line with angle brackets', () => {
+  const title = (content: string) => displayTitle({ title: null, content })
+  it('keep words in angle brackets that aren’t HTML (types, placeholders)', () => {
+    expect(title('Vec<String> notes')).toBe('Vec<String> notes')
+    expect(title('List<T> and Map<K, V>')).toBe('List<T> and Map<K, V>')
+  })
+  it('still drop real HTML tags', () => {
+    expect(title('<h1 align="center">Blankleaf</h1>')).toBe('Blankleaf')
+    expect(title('Press <kbd>Ctrl</kbd>')).toBe('Press Ctrl')
+  })
+})
+
+describe('a title after a comment', () => {
+  it('starts after the comment, whichever way it ends', () => {
+    for (const end of ['-->', '--!>'])
+      expect(displayTitle({ title: null, content: `<!--\nold\n${end}Trip plan` }), end).toBe(
+        'Trip plan',
+      )
+  })
 })

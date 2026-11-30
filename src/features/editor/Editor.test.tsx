@@ -251,6 +251,21 @@ describe('Editor on a phone', () => {
     }
   })
 
+  it('a touch screen in the laptop layout (a tablet, a phone on its side) is 16px too, so iOS doesn’t zoom', async () => {
+    const { stubMedia } = await import('../../../tests/media')
+    const media = stubMedia({ phone: false, touch: true })
+    try {
+      const store = initStore(createAppStore())
+      store.getState().updateSettings({ editorFontSize: 14 })
+      const id = store.getState().newNote()
+      const { container } = render(<Editor noteId={id} />)
+      const scroller = container.querySelector('.cm-scroller') as HTMLElement
+      expect(getComputedStyle(scroller).fontSize).toBe('16px')
+    } finally {
+      media.restore()
+    }
+  })
+
   it('a Markdown note whose format is still Auto edits as Markdown', async () => {
     const store = initStore(createAppStore())
     const id = store.getState().newNote({ content: '- milk', mode: 'markdown', language: 'auto' })

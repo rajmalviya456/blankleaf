@@ -94,7 +94,7 @@ function Action({
       className={danger ? `${rowBase} text-danger` : row}
     >
       <Icon size={18} className="shrink-0 opacity-80" aria-hidden />
-      <span className="flex-1">{label}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
       {trailing}
     </button>
   )
@@ -197,7 +197,7 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
   const liveMarkdown = useAppStore((st) => st.settings.liveMarkdown)
   /** Runs once the menu has closed, in place of handing focus back to where it was. */
   const afterClose = useRef<(() => void) | null>(null)
-  /** Find & replace chosen in Preview: the note to open Find in when its editor is back. */
+  /** Find and replace chosen in Preview: the note to open Find in when its editor is back. */
   const findOnEdit = useRef<string | null>(null)
   const activeView = useActiveView()
   useEffect(() => {
@@ -234,7 +234,7 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                   onSelect={() => phoneStore.getState().open('format')}
                 />
                 <SwitchRow
-                  label="Wrap lines"
+                  label="Wrap long lines"
                   on={note.wrap}
                   onToggle={() => s().toggleWrap(noteId)}
                 />
@@ -299,7 +299,7 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                 {!note.locked && (
                   <Action
                     icon={Search}
-                    label="Find & replace"
+                    label="Find and replace"
                     onSelect={() => {
                       const view = getActiveView()
                       if (!view) {
@@ -336,7 +336,7 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                   <>
                     <Action
                       icon={Share2}
-                      label="Share…"
+                      label="Share via link…"
                       onSelect={() => shareStore.getState().open(noteId)}
                     />
                     <Action
@@ -356,17 +356,17 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                     <Action icon={Download} label="Download" onSelect={() => exportNote(noteId)} />
                     <Action
                       icon={Globe}
-                      label="Export as web page"
+                      label="Download as web page (.html)"
                       onSelect={() => void exportNoteAs(noteId, 'html')}
                     />
                     <Action
                       icon={FileText}
-                      label="Export as Word"
+                      label="Download as Word (.docx)"
                       onSelect={() => void exportNoteAs(noteId, 'docx')}
                     />
                     <Action
                       icon={Printer}
-                      label="Print / save as PDF"
+                      label="Print or save as PDF…"
                       onSelect={() => printStore.getState().open(noteId)}
                     />
                     <Action
@@ -376,7 +376,7 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                     />
                     <Action
                       icon={BookOpenCheck}
-                      label="Readability…"
+                      label="Readability"
                       onSelect={() => readabilityStore.getState().open(noteId)}
                     />
                     <Action

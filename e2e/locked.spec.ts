@@ -70,7 +70,7 @@ test('a locked note is encrypted at rest and opens only with its password', asyn
   await later.getByRole('list', { name: 'Notes' }).getByText('Locked note').click()
   await later.getByLabel('Password', { exact: true }).fill('wrong password')
   await later.keyboard.press('Enter')
-  await expect(later.getByRole('alert')).toContainText('isn’t right')
+  await expect(later.getByRole('alert')).toContainText('That password isn’t right. Try again.')
   await later.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await later.keyboard.press('Enter')
   await expect(editor(later)).toContainText(SECRET)

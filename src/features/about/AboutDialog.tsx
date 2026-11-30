@@ -111,7 +111,7 @@ export function AboutDialog() {
           <ul className="mt-4 space-y-3">
             <Fact icon={HardDrive} title="Your notes stay on this device">
               Notes are stored only in this browser — no account, no server, nothing uploaded.
-              Clearing site data deletes them, so export a backup now and then (Settings › Data).
+              Clearing site data deletes them, so back up now and then (Settings › Data).
             </Fact>
             <Fact icon={WifiOff} title="Works offline">
               Install it from the address bar and it opens like an app, with or without a

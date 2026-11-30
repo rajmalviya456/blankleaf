@@ -48,7 +48,7 @@ function Form({ noteId }: { noteId: string }) {
           aria-invalid={invalid}
           aria-describedby={invalid ? 'word-goal-error' : undefined}
           onChange={(e) => setValue(e.target.value)}
-          className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11 max-sm:text-ui-16"
+          className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-11 max-sm:text-ui-16"
           autoFocus
         />
         {invalid && (

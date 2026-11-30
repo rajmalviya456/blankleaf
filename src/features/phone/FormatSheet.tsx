@@ -46,7 +46,9 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
       <Dialog.Portal>
         <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
         <DialogSurface aria-describedby={undefined} className="fixed left-1/2 top-[8vh] w-96 px-2">
-          <Dialog.Title className="px-3 pb-2 text-ui-15 font-semibold text-fg">Format</Dialog.Title>
+          <Dialog.Title className="px-3 pb-1 text-ui-12 font-semibold uppercase tracking-wider text-fg-faint">
+            Format
+          </Dialog.Title>
           <label className="mx-1 mb-2 flex h-11 items-center gap-2 rounded-lg border border-border bg-bg px-3 focus-within:border-accent">
             <Search size={16} className="text-fg-faint" />
             <input
