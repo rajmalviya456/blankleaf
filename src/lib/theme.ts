@@ -1,5 +1,5 @@
 import type { Settings } from '../domain/types'
-import { accentShade } from './color'
+import { ACCENT_TINT, accentShade } from './color'
 
 export type ThemePref = 'system' | 'light' | 'dark'
 export type Theme = 'light' | 'dark'
@@ -80,7 +80,7 @@ export function applySettingsToDocument(s: Settings, systemDark: boolean, persis
     if (HEX.test(s.accent)) {
       const accent = accentShade(s.accent.toLowerCase(), t)
       root.style.setProperty(`--accent-${t}`, accent)
-      root.style.setProperty(`--accent-soft-${t}`, `${accent}24`)
+      root.style.setProperty(`--accent-soft-${t}`, `${accent}${ACCENT_TINT}`)
     } else {
       root.style.removeProperty(`--accent-${t}`)
       root.style.removeProperty(`--accent-soft-${t}`)

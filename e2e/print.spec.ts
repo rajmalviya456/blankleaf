@@ -81,7 +81,7 @@ test('a locked note prints nothing of its text, by any Print', async ({ page }) 
   await expect(editor(page)).toBeHidden()
 })
 
-test('Markdown prints at 11pt, long links wrap and a formula isn’t cut off by its box', async ({
+test('Markdown prints at 11pt, long links wrap and a wide formula fits the page', async ({
   page,
 }) => {
   await openApp(page)
@@ -98,10 +98,21 @@ test('Markdown prints at 11pt, long links wrap and a formula isn’t cut off by 
   // 11pt is 14.67px, whatever the text size on screen.
   await expect(preview).toHaveCSS('font-size', /^14\.6\d*px$/)
   await expect(page.locator('#print-root .katex-display')).toHaveCSS('overflow', 'visible')
-  // The link wraps inside the page. (A formula wider than the page still runs to its edge:
-  // browsers don't break MathML across lines.)
+  // The link wraps inside the page, and the formula, which browsers can't break across lines,
+  // is drawn smaller to fit it.
   const link = page.locator('#print-root .md-preview p', { hasText: 'See' })
   expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const fit = await page.locator('#print-root .katex-display').evaluate((box) => {
+    const math = box.querySelector('math')!
+    return {
+      page: box.getBoundingClientRect().right,
+      formula: math.getBoundingClientRect().right,
+      ink: Math.max(...[...math.querySelectorAll('*')].map((e) => e.getBoundingClientRect().right)),
+      shrunk: parseFloat(getComputedStyle(math).fontSize) < 14.6,
+    }
+  })
+  expect(fit.shrunk).toBe(true)
+  expect(fit.ink).toBeLessThanOrEqual(fit.page + 0.5)
 })
 
 test('a share link’s page prints the note’s whole text', async ({ page, context }) => {

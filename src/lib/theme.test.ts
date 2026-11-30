@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS } from '../domain/defaults'
 import { ACCENTS } from '../domain/accents'
-import { accentShade, contrast } from './color'
+import { ACCENT_TINT, accentShade, contrast } from './color'
 import { applySettingsToDocument, applyTheme, resolveTheme, savedTheme, THEME_COLOR } from './theme'
 
 describe('resolveTheme', () => {
@@ -55,9 +55,9 @@ describe('applySettingsToDocument', () => {
   })
 
   it('sets a custom accent and clears it again for the theme default', () => {
-    applySettingsToDocument({ ...DEFAULT_SETTINGS, accent: '#3d5ce6' }, false)
-    expect(root.style.getPropertyValue('--accent-light')).toBe('#3d5ce6')
-    expect(root.style.getPropertyValue('--accent-soft-light')).toBe('#3d5ce624')
+    applySettingsToDocument({ ...DEFAULT_SETTINGS, accent: '#2447e3' }, false)
+    expect(root.style.getPropertyValue('--accent-light')).toBe('#2447e3')
+    expect(root.style.getPropertyValue('--accent-soft-light')).toBe(`#2447e3${ACCENT_TINT}`)
     applySettingsToDocument({ ...DEFAULT_SETTINGS, accent: '' }, false)
     expect(root.style.getPropertyValue('--accent-light')).toBe('')
     expect(root.style.getPropertyValue('--accent-dark')).toBe('')
@@ -71,10 +71,10 @@ describe('applySettingsToDocument', () => {
       const light = root.style.getPropertyValue('--accent-light')
       expect(light).toBe(accentShade(value, 'light'))
       expect(contrast(light, '#ffffff')).toBeGreaterThanOrEqual(4.5)
-      expect(root.style.getPropertyValue('--accent-soft-light')).toBe(`${light}24`)
+      expect(root.style.getPropertyValue('--accent-soft-light')).toBe(`${light}${ACCENT_TINT}`)
       const dark = root.style.getPropertyValue('--accent-dark')
       expect(dark).toBe(accentShade(value, 'dark'))
-      expect(root.style.getPropertyValue('--accent-soft-dark')).toBe(`${dark}24`)
+      expect(root.style.getPropertyValue('--accent-soft-dark')).toBe(`${dark}${ACCENT_TINT}`)
       expect(root.style.getPropertyValue('--accent')).toBe('')
     }
   })

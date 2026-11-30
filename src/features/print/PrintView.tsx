@@ -12,6 +12,7 @@ import { useAppStore } from '../../store/store'
 import { MarkdownPreview } from '../editor/MarkdownPreview'
 import { prepareRichContent, type RichExtras } from '../editor/richContent'
 import { printedTitle } from './browserPrint'
+import { measureFormulas } from './fitFormulas'
 import { printStore } from './printStore'
 
 /** How long printing waits for pictures still loading, at most. */
@@ -51,6 +52,7 @@ function PrintNow({ title, root }: { title: string; root: RefObject<HTMLDivEleme
     // Pictures first, so none prints blank.
     void picturesReady(root.current).then(() => {
       if (!alive) return
+      if (root.current) measureFormulas(root.current)
       frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => window.print())
       })

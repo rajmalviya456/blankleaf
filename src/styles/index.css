@@ -766,6 +766,17 @@ input[type='search']::-webkit-search-decoration {
 #print-root {
   display: none;
 }
+/* Just before printing, each formula is measured at its own width (fitFormulas.ts). */
+#print-root[data-measuring] {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+}
+#print-root[data-measuring] .katex-display {
+  width: max-content;
+}
 @media print {
   :root[data-theme='dark'] {
     --bg: #ffffff;
@@ -864,14 +875,18 @@ input[type='search']::-webkit-search-decoration {
     overflow-wrap: anywhere;
     padding-bottom: 0;
   }
-  /* A wide table or formula isn't cut off by the box that scrolls it on screen. A formula
-     breaks between its parts instead, as a line of text does. */
+  /* A wide table or formula isn't cut off by the box that scrolls it on screen. */
   .md-preview .md-table,
   .md-preview .katex-display {
     overflow: visible;
   }
-  .md-preview .katex-display > .katex {
-    white-space: normal;
+  /* Browsers don't break a formula across lines: one wider than the page is drawn smaller to
+     fit it, from the width in ems measured before printing (fitFormulas.ts). */
+  .md-preview .katex-display {
+    container-type: inline-size;
+  }
+  .md-preview .katex-display math {
+    font-size: min(1em, 100cqi / var(--formula-width));
   }
   /* What the screen says about drawing formulas and diagrams isn't part of the note. */
   .md-math-error,

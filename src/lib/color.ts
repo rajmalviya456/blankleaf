@@ -3,12 +3,29 @@
 /**
  * What an accent has to stand out against in each theme: the surface closest to it in
  * lightness (the hover background; the others are further away) and the text drawn on it
- * (buttons). These are the --bg-hover and --accent-fg tokens in src/styles/index.css.
+ * (buttons), and the selection's tint (a link in selected text). These are the --bg-hover,
+ * --accent-fg and --selection tokens in src/styles/index.css.
  */
 export const SURFACE_EDGES = {
-  light: { surface: '#e9ecf1', onAccent: '#ffffff' },
-  dark: { surface: '#1d212a', onAccent: '#0b0d10' },
+  light: { surface: '#e9ecf1', onAccent: '#ffffff', selection: '#3d5ce624' },
+  dark: { surface: '#1d212a', onAccent: '#0b0d10', selection: '#7c9cff24' },
 } as const
+
+/** How strongly a chosen accent tints the row or line it marks: the alpha of --accent-soft. */
+export const ACCENT_TINT = '20'
+
+/** `top` (#rrggbb or #rrggbbaa) painted over the solid `base`, as one #rrggbb colour. */
+export function over(top: string, base: string): string {
+  if (top.length === 7) return top
+  const alpha = parseInt(top.slice(7, 9), 16) / 255
+  const channel = (i: number) =>
+    Math.round(
+      parseInt(top.slice(i, i + 2), 16) * alpha + parseInt(base.slice(i, i + 2), 16) * (1 - alpha),
+    )
+      .toString(16)
+      .padStart(2, '0')
+  return `#${channel(1)}${channel(3)}${channel(5)}`
+}
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
 
@@ -65,7 +82,15 @@ function fromHsl(h: number, s: number, l: number): string {
  */
 export function accentShade(hex: string, theme: 'light' | 'dark'): string {
   const edge = SURFACE_EDGES[theme]
-  const reads = (c: string) => contrast(c, edge.surface) >= 4.5 && contrast(c, edge.onAccent) >= 4.5
+  // On the surface, under its own text, as a link in selected text, and on its own tint (the
+  // chosen row or button, the line with the cursor).
+  const reads = (c: string) =>
+    [
+      edge.surface,
+      edge.onAccent,
+      over(edge.selection, edge.surface),
+      over(`${c}${ACCENT_TINT}`, edge.surface),
+    ].every((b) => contrast(c, b) >= 4.5)
   if (reads(hex)) return hex
   const [h, s, l] = toHsl(hex)
   for (let step = 1; step <= 100; step++) {
