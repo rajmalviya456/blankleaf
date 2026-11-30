@@ -69,7 +69,8 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && results[0] && !composing(e)) open(results[0])
-              if (e.key === 'Escape' && query) {
+              // Not an Escape that only cancels Japanese or Chinese input.
+              if (e.key === 'Escape' && query && !composing(e)) {
                 e.preventDefault()
                 setQuery('')
               }
@@ -113,7 +114,9 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
               className={rowClass(false)}
             >
               <span className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-fg">{r.title}</span>
+                <span title={r.title} className="min-w-0 flex-1 truncate text-fg">
+                  {r.title}
+                </span>
                 {r.count > 0 && (
                   <span
                     title={`${matches(r.count)} in this note`}

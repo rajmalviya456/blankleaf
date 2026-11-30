@@ -1,3 +1,4 @@
+import { formatShortcut, matchShortcut } from '../lib/shortcuts'
 import { createAppStore, initStore } from '../store/store'
 import { COMMANDS, commandEnabled } from './registry'
 
@@ -15,6 +16,11 @@ describe('command registry', () => {
 
   it('no two commands share a shortcut', () => {
     const all = COMMANDS.flatMap(key)
+    expect(new Set(all).size).toBe(all.length)
+  })
+
+  it.each(['mac', 'other'] as const)('no two commands share a key on %s either', (p) => {
+    const all = COMMANDS.flatMap((c) => c.shortcuts.map((s) => formatShortcut(s, p)))
     expect(new Set(all).size).toBe(all.length)
   })
 
@@ -38,6 +44,13 @@ describe('command registry', () => {
     expect(byId['tab.rename']).toContain('F2')
     expect(byId['app.settings']).toContain('mComma')
     expect(byId['app.settings']).toContain('MComma')
+  })
+
+  it('Next tab can be pressed on German and French keyboards (Alt+]: + and $ there)', () => {
+    const next = COMMANDS.find((c) => c.id === 'tab.next')!.shortcuts[0]
+    const alt = { metaKey: false, ctrlKey: false, altKey: true, shiftKey: false }
+    expect(matchShortcut({ code: 'BracketRight', key: '+', ...alt }, next, 'other')).toBe(true)
+    expect(matchShortcut({ code: 'BracketRight', key: '$', ...alt }, next, 'other')).toBe(true)
   })
 
   it('binds Cmd/Ctrl+T and +W only inside the installed app', () => {

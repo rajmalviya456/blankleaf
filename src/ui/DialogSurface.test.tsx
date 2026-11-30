@@ -392,3 +392,20 @@ describe('focus when a dialog closes', () => {
     expect(focused).toBe(0)
   })
 })
+
+describe('Escape while an input method is composing', () => {
+  it('only cancels the Japanese or Chinese conversion: the dialog stays open', async () => {
+    media = stubMedia({ phone: false })
+    render(<FromStore />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('textbox', { name: 'Note' }))
+    await user.keyboard('{Meta>}k{/Meta}')
+    const field = await screen.findByRole('textbox', { name: 'Command' })
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true })
+    // Safari says so with keyCode 229 instead.
+    fireEvent.keyDown(field, { key: 'Escape', keyCode: 229 })
+    expect(screen.getByRole('dialog', { name: 'Palette' })).toBeInTheDocument()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+})

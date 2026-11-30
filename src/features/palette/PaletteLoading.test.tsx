@@ -28,6 +28,18 @@ describe('PaletteLoading', () => {
     expect(opener).toHaveFocus()
   })
 
+  it('an Escape that only cancels Japanese or Chinese input keeps the palette open', () => {
+    const store = initStore(createAppStore())
+    store.getState().setUi({ paletteOpen: true })
+    render(<Page />)
+    const box = screen.getByRole('combobox', { name: 'Command palette' })
+    fireEvent.keyDown(box, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(box, { key: 'Escape', keyCode: 229 })
+    expect(store.getState().ui.paletteOpen).toBe(true)
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(store.getState().ui.paletteOpen).toBe(false)
+  })
+
   it('an Enter that only confirms Japanese or Chinese input runs nothing', () => {
     initStore(createAppStore()).getState().setUi({ paletteOpen: true })
     render(<Page />)

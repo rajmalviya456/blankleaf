@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { COMMANDS, type CommandSection } from '../../commands/registry'
 import { platform } from '../../lib/platform'
-import { formatShortcut } from '../../lib/shortcuts'
+import { formatShortcut, isStandalone } from '../../lib/shortcuts'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { MARKDOWN_SHORTCUTS, shortcutText } from '../editor/markdownKeys'
@@ -37,6 +37,8 @@ const rowClass = 'flex items-center gap-3 px-3 py-1.5 text-ui-12.5'
 export function ShortcutsSheet() {
   const open = useAppStore((s) => s.ui.shortcutsOpen)
   const p = platform()
+  // Ctrl/⌘+T, W, PgDn… only work in the installed app: a browser tab keeps them for its own.
+  const standalone = isStandalone()
   const setOpen = (o: boolean) => getStore().getState().setUi({ shortcutsOpen: o })
   const withKeys = COMMANDS.filter((c) => c.shortcuts.length && !/^tab\.goto[2-9]$/.test(c.id))
 
@@ -77,7 +79,7 @@ export function ShortcutsSheet() {
                       </dt>
                       <dd className="flex gap-1.5">
                         {c.shortcuts
-                          .filter((s) => !s.standaloneOnly)
+                          .filter((s) => standalone || !s.standaloneOnly)
                           .map((s) => (
                             <kbd
                               key={s.code}

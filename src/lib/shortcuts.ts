@@ -13,6 +13,8 @@ export interface Shortcut {
   mod?: boolean
   mod2?: boolean
   shift?: boolean
+  /** The key on a Mac, where it's another one there (as CodeMirror's `mac`). */
+  mac?: Pick<Shortcut, 'code' | 'mod' | 'mod2' | 'shift'>
   /** Only active in the installed app window, where the browser doesn't own the key. */
   standaloneOnly?: boolean
   /** Left to the editor while typing in a code note (Cmd/Ctrl+/ comments a line there). */
@@ -38,27 +40,56 @@ function expectedChar(code: string): string | null {
   return PUNCT[code] ?? null
 }
 
+/** Signs that shortcuts are defined by: a key that types one of them is that sign's key. */
+const SIGNS = Object.values(PUNCT)
+
 /**
  * Does this key event press the shortcut's key? When the event types a plain printable
  * character, the character decides (so on Dvorak, Cmd+V stays paste and the key that types
  * "b" is Cmd+B). When the character is composed or absent (Option on a Mac, digits, F-keys),
  * the physical key decides.
+ *
+ * `byPlace`: a punctuation key also counts when the layout types another sign there, one no
+ * shortcut uses (German + and French $ where US keyboards have ]). Only for Alt (⌃⌥) shortcuts:
+ * with Ctrl or ⌘ the character decides, as the browser's own keys do (German Ctrl+- zooms out,
+ * on the key US keyboards have / on).
  */
-function sameKey(e: KeyLike, code: string): boolean {
+function sameKey(e: KeyLike, code: string, byPlace = false): boolean {
   const want = expectedChar(code)
   const key = e.key ?? ''
-  if (want && key.length === 1 && /[\x21-\x7e]/.test(key)) return key.toLowerCase() === want
+  if (want && key.length === 1 && /[\x21-\x7e]/.test(key)) {
+    if (key.toLowerCase() === want) return true
+    return (
+      byPlace && code in PUNCT && e.code === code && !/[\da-z]/i.test(key) && !SIGNS.includes(key)
+    )
+  }
   return e.code === code
 }
 
-export function matchShortcut(e: KeyLike, s: Shortcut, p: Platform): boolean {
-  if (!sameKey(e, s.code) || e.shiftKey !== Boolean(s.shift)) return false
+/** The shortcut's key on this platform. */
+const keyOn = (s: Shortcut, p: Platform) => (p === 'mac' && s.mac) || s
+
+export function matchShortcut(e: KeyLike, shortcut: Shortcut, p: Platform): boolean {
+  const s = keyOn(shortcut, p)
+  const byPlace = Boolean(s.mod2) && !s.mod
+  if (!sameKey(e, s.code, byPlace) || e.shiftKey !== Boolean(s.shift)) return false
   const mod = Boolean(s.mod)
   const mod2 = Boolean(s.mod2)
   if (p === 'mac') {
     return e.metaKey === mod && e.ctrlKey === mod2 && e.altKey === mod2
   }
   return !e.metaKey && e.ctrlKey === mod && e.altKey === mod2
+}
+
+/**
+ * Any of the browser's keys for printing the page: Ctrl/⌘+P, also with Shift or Alt (Option).
+ * Ctrl+Shift+P and ⌥⌘P print through the system's own dialog. Away from a Mac, Ctrl+Alt is
+ * AltGr: when it types a character on that key, it's typing, not printing.
+ */
+export function isPrintKey(e: KeyLike, p: Platform): boolean {
+  if (!sameKey(e, 'KeyP')) return false
+  if (p === 'mac') return e.metaKey && !e.ctrlKey
+  return e.ctrlKey && !e.metaKey && (!e.altKey || (e.key ?? 'p').toLowerCase() === 'p')
 }
 
 const KEY_LABELS: Record<string, string> = {
@@ -90,7 +121,8 @@ function keyLabel(code: string): string {
   return KEY_LABELS[code] ?? code
 }
 
-export function formatShortcut(s: Shortcut, p: Platform): string {
+export function formatShortcut(shortcut: Shortcut, p: Platform): string {
+  const s = keyOn(shortcut, p)
   const key = keyLabel(s.code)
   if (p === 'mac') {
     return `${s.mod2 ? '⌃⌥' : ''}${s.mod ? '⌘' : ''}${s.shift ? '⇧' : ''}${key}`
@@ -101,4 +133,12 @@ export function formatShortcut(s: Shortcut, p: Platform): string {
   if (s.shift) parts.push('Shift')
   parts.push(key)
   return parts.join('+')
+}
+
+/** Running as an installed app, where the browser has no tabs of its own to keep keys for. */
+export function isStandalone(): boolean {
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches
+  )
 }

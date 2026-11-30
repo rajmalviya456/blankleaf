@@ -114,28 +114,29 @@ backup now and then.
 
 On macOS **⌃⌥** is Control+Option; on Windows/Linux it is **Alt**.
 
-| Action                          | macOS     | Windows / Linux |
-| ------------------------------- | --------- | --------------- |
-| Command palette                 | ⌘K        | Ctrl+K          |
-| New note                        | ⌃⌥N       | Alt+N           |
-| Close tab                       | ⌃⌥W       | Alt+W           |
-| Reopen closed tab               | ⌃⌥⇧T      | Alt+Shift+T     |
-| Next / previous tab             | ⌃⌥] / ⌃⌥[ | Alt+] / Alt+[   |
-| Go to tab 1–9                   | ⌃⌥1 … ⌃⌥9 | Alt+1 … Alt+9   |
-| Rename note                     | F2        | F2              |
-| Save note as a file             | ⌘S        | Ctrl+S          |
-| Print / save as PDF             | ⌘P        | Ctrl+P          |
-| Markdown edit / split / preview | ⌃⌥P       | Alt+P           |
-| Toggle sidebar                  | ⌘B        | Ctrl+B          |
-| Search all notes                | ⌘⇧F       | Ctrl+Shift+F    |
-| Find & replace in note          | ⌘F        | Ctrl+F          |
-| Zen mode                        | ⌘. or ⌃⌥Z | Ctrl+. or Alt+Z |
-| Comment line (code notes)       | ⌘/        | Ctrl+/          |
-| Keyboard shortcuts              | ⌘/        | Ctrl+/          |
+| Action                          | macOS          | Windows / Linux |
+| ------------------------------- | -------------- | --------------- |
+| Command palette                 | ⌘K             | Ctrl+K          |
+| New note                        | ⌃⌥N            | Alt+N           |
+| Close tab                       | ⌃⌥W            | Alt+W           |
+| Reopen closed tab               | ⌃⌥⇧T           | Alt+Shift+T     |
+| Next / previous tab             | ⌃⌥Tab / ⌃⌥⇧Tab | Alt+] / Alt+[   |
+| Go to tab 1–9                   | ⌃⌥1 … ⌃⌥9      | Alt+1 … Alt+9   |
+| Rename note                     | F2             | F2              |
+| Save note as a file             | ⌘S             | Ctrl+S          |
+| Print / save as PDF             | ⌘P             | Ctrl+P          |
+| Markdown edit / split / preview | ⌃⌥P            | Alt+P           |
+| Toggle sidebar                  | ⌘B             | Ctrl+B          |
+| Search all notes                | ⌘⇧F            | Ctrl+Shift+F    |
+| Find & replace in note          | ⌘F             | Ctrl+F          |
+| Zen mode                        | ⌘. or ⌃⌥Z      | Ctrl+. or Alt+Z |
+| Comment line (code notes)       | ⌘/             | Ctrl+/          |
+| Keyboard shortcuts              | ⌘/             | Ctrl+/          |
 
 Outside a code note, ⌘/ (Ctrl+/) opens the list of shortcuts.
 
-When installed as an app, ⌘T / ⌘W (Ctrl+T / Ctrl+W) also open and close tabs.
+When installed as an app, ⌘T / ⌘W (Ctrl+T / Ctrl+W) also open and close tabs, and ⌘PgDn /
+⌘PgUp (Ctrl+PgDn / Ctrl+PgUp) go to the next and previous one.
 
 ## Sharing a note
 
