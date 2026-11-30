@@ -1,8 +1,10 @@
 /**
  * How easy a note is to read: Flesch–Kincaid grade and reading ease, sentences over 25 words, and
- * the words used most. Code, links and Markdown marks don't count; headings and list items are
- * sentences of their own.
+ * the words used most. Code, links and Markdown marks don't count; headings, list items and table
+ * rows are sentences of their own. Words are counted as the status bar counts them.
  */
+import { eachWord, withoutMarks } from '../lib/textStats'
+
 export interface Readability {
   words: number
   sentences: number
@@ -33,36 +35,105 @@ what when where which while who whom why will with would you your yours it's i'm
 won't isn't that's let's`.split(/\s+/),
 )
 
-const WORD = /\p{L}[\p{L}\p{M}'’]*/gu
-
 /** Code, links and Markdown marks blanked out with spaces, so positions stay the same. */
 function proseOnly(text: string): string {
   const blank = (s: string) => s.replace(/[^\n]/g, ' ')
-  return text
-    .replace(/^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?(?:\n {0,3}\1[^\n]*|(?![\s\S]))/gm, blank)
-    .replace(/`[^`\n]+`/g, blank)
-    .replace(/\b(?:https?:\/\/|www\.)[^\s<>()]+/g, blank)
-    .replace(/\]\([^)\s]*\)/g, blank)
-    .replace(/^(\s*)(#{1,6}\s|[-*+]\s(\[[ xX]\]\s)?|\d+[.)]\s|>\s?)/gm, (m) => blank(m))
+  return (
+    withoutMarks(text)
+      .replace(/^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?(?:\n {0,3}\1[^\n]*|(?![\s\S]))/gm, blank)
+      .replace(/`[^`\n]+`/g, blank)
+      // Not a stop, comma or quote at its end: that's the sentence's.
+      .replace(/\b(?:https?:\/\/|www\.)[^\s<>()]*[^\s<>().,;:!?'"’”*_~]/g, blank)
+      .replace(/^(\s*)(#{1,6}\s|[-*+]\s|>\s?)/gm, (m) => blank(m))
+  )
 }
 
-/** Sentences, as [from, to) ranges: split at . ! ?, blank lines, headings and list items. */
+const HEADING = /^ {0,3}(?:>[ \t]?)*#{1,6}(?:[ \t]|$)/
+const LIST_ITEM = /^[ \t]*(?:>[ \t]?)*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
+const QUOTE = /^[ \t]*>/
+const TABLE_ROW = /^[ \t]*\|/
+const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
+const isTableRule = (line: string) => line.includes('|') && TABLE_RULE.test(line)
+const HAS_WORD = /[\p{L}\p{N}_]/u
+
+/** The line of `text` that starts at `from`. */
+function lineFrom(text: string, from: number): string {
+  const end = text.indexOf('\n', from)
+  return text.slice(from, end < 0 ? text.length : end)
+}
+
+/**
+ * The parts of the text a sentence can't run across, as [from, to) ranges: paragraphs, and
+ * each heading, list item (however it's indented) and table row. A quote's lines are one
+ * paragraph. A line with no words (blank, code, a rule) comes between paragraphs.
+ */
+function blocks(prose: string, text: string): [number, number][] {
+  const found: [number, number][] = []
+  /** Where the paragraph or list item being read started, or -1 between them. */
+  let open = -1
+  let quoted = false
+  let inTable = false
+  const close = (at: number) => {
+    if (open >= 0) found.push([open, at])
+    open = -1
+  }
+  for (let from = 0; ;) {
+    const newline = text.indexOf('\n', from)
+    const to = newline < 0 ? text.length : newline
+    const line = text.slice(from, to)
+    const quote = QUOTE.test(line)
+    // A row: a line starting with |, or with a | in it in a table or just above its rule.
+    inTable =
+      line.includes('|') &&
+      (inTable ||
+        TABLE_ROW.test(line) ||
+        isTableRule(line) ||
+        (newline >= 0 && isTableRule(lineFrom(text, newline + 1))))
+    if (!HAS_WORD.test(prose.slice(from, to))) close(from)
+    else if (inTable || HEADING.test(line)) {
+      close(from)
+      found.push([from, to])
+    } else if (LIST_ITEM.test(line) || (quote && !quoted) || open < 0) {
+      close(from)
+      open = from
+      quoted = quote
+    }
+    if (newline < 0) break
+    from = newline + 1
+  }
+  close(text.length)
+  return found
+}
+
+/** A stop, and any quotes or brackets that close with it. */
+const STOP = /[.!?]+[)\]"'”’»›]*(?=\s|$)|[。！？]+[」』）】〕》〉"'”’)]*/g
+/** Abbreviations whose dot never ends a sentence: titles, e.g., i.e., vs. and initials (J. K.). */
+const NEVER_ENDS = /^(?:Mrs?|Ms|Dr|Prof|St|Jr|Sr|vs|[Ee]\.g|[Ii]\.e|[A-HJ-Z])$/
+/** These end a sentence only before a capital: etc., a.m., p.m., U.S., U.K. */
+const ENDS_BEFORE_CAPITAL = /^(?:etc|(?:\p{L}\.)+\p{L})$/u
+const NEXT_CAPITAL = /\s*[("'“‘«[]*\p{Lu}/uy
+const IN_ABBREVIATION = /[\p{L}\p{M}\p{N}.]/u
+
+/** Whether the stop at `at` in `part` ends a sentence: not when it's an abbreviation's dot. */
+function endsSentence(part: string, at: number, stop: string): boolean {
+  if (stop[0] !== '.' || stop[1] === '.') return true
+  let start = at
+  while (start > 0 && IN_ABBREVIATION.test(part[start - 1])) start--
+  const word = part.slice(start, at)
+  if (NEVER_ENDS.test(word)) return false
+  if (!ENDS_BEFORE_CAPITAL.test(word)) return true
+  NEXT_CAPITAL.lastIndex = at + stop.length
+  return NEXT_CAPITAL.test(part)
+}
+
+/** Sentences, as [from, to) ranges: split at . ! ? (not an abbreviation's) and between blocks. */
 function sentenceRanges(prose: string, text: string): [number, number][] {
   const ranges: [number, number][] = []
-  // Each line that starts a heading or list item, and each paragraph, is its own block.
-  const blockStarts = /\n\s*\n|\n(?= {0,3}(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>))/g
-  let start = 0
-  const blocks: [number, number][] = []
-  for (const m of text.matchAll(blockStarts)) {
-    blocks.push([start, m.index])
-    start = m.index + m[0].length
-  }
-  blocks.push([start, text.length])
-  for (const [from, to] of blocks) {
+  for (const [from, to] of blocks(prose, text)) {
     const part = prose.slice(from, to)
-    const end = /[.!?]+(?=\s|$)|[。！？]+/g
     let s = 0
-    for (const m of part.matchAll(end)) {
+    for (const m of part.matchAll(STOP)) {
+      if (!endsSentence(part, m.index, m[0])) continue
       ranges.push([from + s, from + m.index + m[0].length])
       s = m.index + m[0].length
     }
@@ -97,8 +168,25 @@ function label(ease: number): string {
   return 'Very hard'
 }
 
+/** The text last scored, and its score: the panel and the long-sentence marks score the same text. */
+let last: { text: string; result: Readability } | undefined
+
 export function readability(text: string): Readability {
+  if (last?.text === text) return last.result
+  last = { text, result: score(text) }
+  return last.result
+}
+
+function score(text: string): Readability {
   const prose = proseOnly(text)
+  const ranges = sentenceRanges(prose, text)
+  // Each sentence's words, found in one pass over the note.
+  const wordsIn: string[][] = ranges.map(() => [])
+  let r = 0
+  eachWord(prose, (word, at) => {
+    while (r < ranges.length && at >= ranges[r][1]) r++
+    if (r < ranges.length && at >= ranges[r][0]) wordsIn[r].push(word)
+  })
   let words = 0
   let sentences = 0
   let syl = 0
@@ -106,23 +194,25 @@ export function readability(text: string): Readability {
   let common = 0
   const longSentences: Readability['longSentences'] = []
   const counts = new Map<string, { count: number; first: number }>()
-  for (const [from, to] of sentenceRanges(prose, text)) {
-    const found = [...prose.slice(from, to).matchAll(WORD)].map((m) => m[0])
-    if (!found.length) continue
+  ranges.forEach(([from, to], i) => {
+    const found = wordsIn[i]
+    if (!found.length) return
     sentences++
     words += found.length
     for (const w of found) {
       syl += syllables(w)
       const key = w.toLowerCase().replace(/’/g, "'")
-      if (!/^[a-z']+$/.test(unaccented(key))) nonLatin++
+      // A letter other than a–z (accents aside) isn't Latin; a number has no letters at all.
+      if (/[^a-z\P{L}]/u.test(unaccented(key))) nonLatin++
       if (STOPWORDS.has(key)) common++
-      if (key.length < 3 || STOPWORDS.has(key)) continue
+      // Used a lot: words of letters only, not numbers, U.S. or snake_case.
+      if (key.length < 3 || STOPWORDS.has(key) || !/^[\p{L}\p{M}']+$/u.test(key)) continue
       const entry = counts.get(key)
       if (entry) entry.count++
       else counts.set(key, { count: 1, first: counts.size })
     }
     if (found.length > LONG_SENTENCE) longSentences.push({ from, to, words: found.length })
-  }
+  })
   if (!words)
     return {
       words: 0,

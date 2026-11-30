@@ -19,7 +19,7 @@ import {
   type FormEvent,
 } from 'react'
 import { editorFontStack } from '../../domain/defaults'
-import { textStats } from '../../lib/textStats'
+import { textStats, WORD_COUNT_LIMIT, type SelectionStats } from '../../lib/textStats'
 import { calmDelay } from '../../lib/useCalmValue'
 import { useNoteFont } from '../editor/useNoteFont'
 import { useNoteFontSize } from '../editor/useNoteFontSize'
@@ -33,6 +33,7 @@ import { useEditorExtensions } from '../editor/useEditorExtensions'
 import { seal, unseal, unsealWith, WrongPasswordError, type LockKey } from './lockCrypto'
 import { keptTitle, LOCKED_TITLE, removeLeftovers } from './lockNote'
 import { focusPassword, unlockedStore } from './lockStore'
+import { languageMeta } from '../../domain/languages'
 
 const SAVE_DELAY = 300
 
@@ -48,6 +49,21 @@ function keepCopy(noteId: string, sealed: LockedContent) {
   toast('Edited in another window — your version was saved as a locked copy.', { tone: 'warn' })
 }
 
+/** The selection's counts, every range of it (Cmd+D); above the size limit, characters only. */
+function selectedOf(state: EditorState): SelectionStats | null {
+  const ranges = state.selection.ranges.filter((r) => !r.empty)
+  if (!ranges.length) return null
+  const length = ranges.reduce((n, r) => n + r.to - r.from, 0)
+  if (length > WORD_COUNT_LIMIT) return { words: null, chars: length }
+  return ranges.reduce<{ words: number; chars: number }>(
+    (sum, r) => {
+      const s = textStats(state.sliceDoc(r.from, r.to))
+      return { words: sum.words + s.words, chars: sum.chars + s.chars }
+    },
+    { words: 0, chars: 0 },
+  )
+}
+
 /**
  * The status bar's counts and cursor for the open note (see unlockedStore), as it opens and as
  * it changes: a long note's words are counted once typing pauses, as for any note.
@@ -57,9 +73,8 @@ function useStatusCounts(noteId: string) {
   const counting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const report = useCallback(
     (state: EditorState, recount: boolean) => {
-      const { anchor, head } = state.selection.main
+      const { head } = state.selection.main
       const line = state.doc.lineAt(head)
-      const [from, to] = [Math.min(anchor, head), Math.max(anchor, head)]
       const was = unlockedStore.getState().counts
       const counted = was?.noteId === noteId ? was : null
       unlockedStore.setState({
@@ -67,7 +82,7 @@ function useStatusCounts(noteId: string) {
           noteId,
           line: line.number,
           col: head - line.from + 1,
-          selected: from === to ? null : textStats(state.sliceDoc(from, to)),
+          selected: selectedOf(state),
           words: counted?.words ?? 0,
           chars: counted?.chars ?? 0,
         },
@@ -123,6 +138,10 @@ function UnlockedEditor({
   const settings = useAppStore((s) => s.settings)
   const wrap = useAppStore((s) => s.notes[noteId]?.wrap ?? true)
   const spellcheck = useAppStore((s) => s.settings.spellcheck)
+  // Prose only, as for any note: code, data and logs are spelled that way on purpose.
+  const prose = useAppStore(
+    (s) => languageMeta(s.notes[noteId]?.language ?? 'auto').kind === 'text',
+  )
   const stored = useAppStore((s) => s.notes[noteId]?.locked)
   const fontSize = useNoteFontSize(noteId)
   const font = useNoteFont(noteId)
@@ -130,7 +149,7 @@ function UnlockedEditor({
     wrap,
     settings: { ...settings, editorFontSize: fontSize, editorFont: font },
   })
-  const spell = useSpellCheck(spellcheck)
+  const spell = useSpellCheck(spellcheck && prose)
   const extensions = useMemo(
     () => (spell ? [...editorBase, spell] : editorBase),
     [editorBase, spell],

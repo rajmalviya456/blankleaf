@@ -176,6 +176,25 @@ describe('Note menu', () => {
     expect(menu).toHaveTextContent('Ln 2, Col 3 · 4 words · 18 chars')
   })
 
+  it('footer says 1 word and 1 char, not 1 words', async () => {
+    setup('a')
+    const menu = await openMenu()
+    expect(menu).toHaveTextContent('Ln 1, Col 1 · 1 word · 1 char · 1 min read')
+  })
+
+  it('footer puts thousands separators in every number', async () => {
+    setup(('word '.repeat(9) + 'word\n').repeat(25_000))
+    const menu = await openMenu()
+    expect(menu).toHaveTextContent('250,000 words · 1,250,000 chars · 1,250 min read')
+  })
+
+  it('shows the word goal with thousands separators', async () => {
+    const { s, id } = setup()
+    act(() => s().setWordGoal(id, 1500))
+    const menu = await openMenu()
+    expect(within(menu).getByRole('button', { name: 'Word goal: 1,500' })).toBeInTheDocument()
+  })
+
   it('footer counts the selection too', async () => {
     const { s, id } = setup('one two three\nfour')
     act(() => s().setViewState(id, { anchor: 0, head: 7 }))

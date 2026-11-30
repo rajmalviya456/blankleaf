@@ -1,4 +1,5 @@
 import { createStore } from 'zustand'
+import type { SelectionStats } from '../../lib/textStats'
 import { focusStaysOnTab } from '../editor/activeView'
 
 interface LockUiState {
@@ -21,7 +22,7 @@ export interface UnlockedCounts {
   col: number
   words: number
   chars: number
-  selected: { words: number; chars: number } | null
+  selected: SelectionStats | null
 }
 
 export const unlockedStore = createStore<{ counts: UnlockedCounts | null }>()(() => ({

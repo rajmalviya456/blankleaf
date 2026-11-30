@@ -36,10 +36,12 @@ import { useNoteFont } from '../editor/useNoteFont'
 import { useNoteFontSize } from '../editor/useNoteFontSize'
 import {
   lineColAt,
+  plural,
   readingMinutes,
   selectionLabel,
   selectionStats,
   textStats,
+  WORD_COUNT_LIMIT,
 } from '../../lib/textStats'
 import { displayTitle } from '../../domain/title'
 import { getStore, useAppStore } from '../../store/store'
@@ -48,6 +50,7 @@ import { toast } from '../../ui/toast'
 import { exportNote } from '../backup/actions'
 import { exportNoteAs } from '../export/exportNote'
 import { getActiveView, useActiveView, viewForNote } from '../editor/activeView'
+import { useSelectedRanges } from '../editor/selectedRanges'
 import { formatLabel } from '../editor/format'
 import { compareStore } from '../compare/compareStore'
 import { readabilityStore } from '../readability/readabilityStore'
@@ -60,9 +63,6 @@ import { lockStore, unlockedStore } from '../lock/lockStore'
 import { useLinkedFrom } from '../links/useLinkedFrom'
 import { shareStore } from '../share/shareStore'
 import { phoneStore } from './phoneStore'
-
-/** Above this size, skip word counting (same rule as the laptop status bar). */
-const WORD_COUNT_LIMIT = 2_000_000
 
 /** A menu row; its text colour is added where it's used (normal or danger). */
 const rowBase =
@@ -133,31 +133,35 @@ function Stats({ noteId }: { noteId: string }) {
   const locked = useAppStore((s) => s.notes[noteId]?.locked ?? false)
   const content = useDeferredValue(useAppStore((s) => s.notes[noteId]?.content ?? ''))
   const head = useAppStore((s) => s.session.perTab[noteId]?.head ?? 0)
-  const anchor = useAppStore((s) => s.session.perTab[noteId]?.anchor)
+  const ranges = useSelectedRanges(noteId)
   // A locked note's text is only in its editor, while it's unlocked: the counts come from there,
   // and while it's locked there are none (as in the laptop status bar).
   const unlocked = useStore(unlockedStore, (s) => (s.counts?.noteId === noteId ? s.counts : null))
   const counts = locked
     ? unlocked && { ...unlocked, big: false }
-    : plainCounts(content, anchor, head)
+    : plainCounts(content, ranges, head)
   if (!counts) return null
   const { line, col, words, chars, selected, big } = counts
   return (
     <p className="px-3 pb-1 pt-2 text-ui-12 tabular-nums text-fg-faint">
       Ln {line}, Col {col}
-      {big ? '' : ` · ${words.toLocaleString()} words`} · {chars.toLocaleString()} chars
-      {!big && words > 0 && ` · ${readingMinutes(words)} min read`}
+      {big ? '' : ` · ${plural(words, 'word')}`} · {plural(chars, 'char')}
+      {!big && words > 0 && ` · ${readingMinutes(words).toLocaleString()} min read`}
       {selected && <span className="block text-fg-muted">{selectionLabel(selected)}</span>}
     </p>
   )
 }
 
-function plainCounts(content: string, anchor: number | undefined, head: number) {
+function plainCounts(
+  content: string,
+  ranges: readonly (readonly [number, number])[],
+  head: number,
+) {
   const big = content.length > WORD_COUNT_LIMIT
   return {
     ...lineColAt(content, head),
     ...(big ? { words: 0, chars: content.length } : textStats(content)),
-    selected: selectionStats(content, anchor, head),
+    selected: selectionStats(content, ranges),
     big,
   }
 }
@@ -315,7 +319,11 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                 {!note.locked && (
                   <Action
                     icon={Target}
-                    label={note.wordGoal ? `Word goal: ${note.wordGoal}` : 'Set word goal…'}
+                    label={
+                      note.wordGoal
+                        ? `Word goal: ${note.wordGoal.toLocaleString()}`
+                        : 'Set word goal…'
+                    }
                     onSelect={() => goalStore.getState().open(noteId)}
                   />
                 )}

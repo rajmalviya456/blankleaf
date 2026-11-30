@@ -1,12 +1,29 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
+import { readability } from '../../domain/readability'
+import { contrast } from '../../lib/color'
+import { WORD_COUNT_LIMIT } from '../../lib/textStats'
 import { createAppStore, initStore } from '../../store/store'
 import { phoneStore } from '../phone/phoneStore'
 import { readabilityStore } from './readabilityStore'
+import { loadScorer, scorer } from './scorer'
+
+// The real scoring, watched: a note too long to score mustn't be scored at all.
+vi.mock('../../domain/readability', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../domain/readability')>()
+  return { ...actual, readability: vi.fn(actual.readability) }
+})
+// Its download, watched too, so one can fail.
+vi.mock('./scorer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./scorer')>()
+  return { ...actual, scorer: vi.fn(actual.scorer), loadScorer: vi.fn(actual.loadScorer) }
+})
 
 afterEach(() => act(() => readabilityStore.getState().close()))
 
@@ -74,6 +91,147 @@ describe('Readability panel', () => {
     expect(panel).toHaveTextContent('1 sentence')
     act(() => store.getState().updateContent(id, 'One. Two.'))
     await waitFor(() => expect(panel).toHaveTextContent('2 sentences'))
+  })
+
+  it('says “1 word a sentence”, not “1 words”', async () => {
+    const { store } = setup('One. Two.')
+    act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
+    const panel = await screen.findByRole('region', { name: 'Readability' })
+    expect(panel).toHaveTextContent('2 words · 2 sentences · 1 word a sentence')
+  })
+
+  it('counts the words the status bar counts', async () => {
+    const { store } = setup(
+      '# Title\n\n- first item\n- [x] done\n\n1. one\n2. two\n\n> A quote\n\n| a | b |\n|---|---|\n\n今日は晴れです。',
+    )
+    act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
+    const panel = await screen.findByRole('region', { name: 'Readability' })
+    /** The number before "words" in the first piece of text that starts with one. */
+    const counted = (el: HTMLElement) =>
+      Number(
+        within(el)
+          .getByText(/^[\d,]+ words?\b/)
+          .textContent!.split(' ')[0]
+          .replace(/,/g, ''),
+      )
+    const bar = screen.getByRole('group', { name: 'Position and counts' })
+    // Ten in Latin letters, and the Japanese sentence's words.
+    expect(counted(bar)).toBeGreaterThan(10)
+    expect(counted(panel)).toBe(counted(bar))
+  })
+})
+
+describe('Readability panel when its scoring can’t download', () => {
+  afterEach(() => vi.mocked(scorer).mockReset())
+
+  it('says so, and opened again it tries again', async () => {
+    // Offline, before the scoring was saved for offline use.
+    vi.mocked(scorer).mockReturnValue(undefined)
+    vi.mocked(loadScorer).mockClear().mockRejectedValueOnce(new Error('offline'))
+    const { store } = setup('One. Two.')
+    const open = () => act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
+    open()
+    const panel = await screen.findByRole('region', { name: 'Readability' })
+    expect(within(panel).getByRole('alert')).toHaveTextContent(
+      'Couldn’t load Readability — check your connection.',
+    )
+    expect(within(panel).getByRole('button', { name: 'Close readability' })).toBeInTheDocument()
+    await userEvent.setup().click(within(panel).getByRole('button', { name: 'Close readability' }))
+    open()
+    const again = await screen.findByRole('region', { name: 'Readability' })
+    await waitFor(() => expect(again).toHaveTextContent('2 sentences'))
+    expect(loadScorer).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Readability panel on a note too long to score', () => {
+  // Over the size limit the status bar counts characters only; scoring would hold up typing.
+  const long = ('word '.repeat(9) + 'word\n').repeat(42_001)
+
+  it('says so, and doesn’t score it', async () => {
+    expect(long.length).toBeGreaterThan(WORD_COUNT_LIMIT)
+    const { store } = setup(long)
+    vi.mocked(readability).mockClear()
+    act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
+    const panel = await screen.findByRole('region', { name: 'Readability' })
+    expect(panel).toHaveTextContent('This note is too long to score.')
+    expect(within(panel).queryByRole('switch')).toBeNull()
+    expect(within(panel).getByRole('button', { name: 'Close readability' })).toBeInTheDocument()
+    expect(readability).not.toHaveBeenCalled()
+  })
+
+  it('stops marking long sentences once the note grows past the limit', async () => {
+    const { store, id, user } = setup()
+    act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
+    const panel = await screen.findByRole('region', { name: 'Readability' })
+    await user.click(within(panel).getByRole('switch', { name: 'Highlight long sentences' }))
+    await waitFor(() => expect(document.querySelector('.np-long-sentence')).not.toBeNull())
+    vi.mocked(readability).mockClear()
+    act(() => store.getState().updateContent(id, `${LONG}\n${long}`))
+    await waitFor(() => expect(panel).toHaveTextContent('This note is too long to score.'))
+    expect(document.querySelector('.np-long-sentence')).toBeNull()
+    await new Promise((r) => setTimeout(r, 400))
+    expect(document.querySelector('.np-long-sentence')).toBeNull()
+    expect(readability).not.toHaveBeenCalled()
+  })
+})
+
+// WCAG 1.4.11: the mark on a long sentence stands out 3:1 from the note around it, in either
+// theme, not only as a faint tint; and it keeps a mark in forced colours (Windows high contrast),
+// which drops tints. The tests leave the stylesheet out, so it's read as text.
+describe('the long-sentence mark', () => {
+  const css = readFileSync(join(process.cwd(), 'src/styles/index.css'), 'utf8')
+  const block = (selector: string, from = 0) => {
+    const start = css.indexOf(`${selector} {`, from)
+    return start < 0 ? '' : css.slice(start, css.indexOf('}', start))
+  }
+  /** #rrggbb or #rrggbbaa tokens of a theme block, a var(--chosen, #hex) one as its #hex. */
+  const tokens = (selector: string) => {
+    const start = css.indexOf(`${selector} {`)
+    const body = css.slice(start, css.indexOf('\n}', start))
+    return Object.fromEntries(
+      [...body.matchAll(/--([\w-]+):\s*(?:var\(--[\w-]+,\s*)?(#[0-9a-f]{6,8})\)?\s*;/gi)].map(
+        (m) => [m[1], m[2]],
+      ),
+    )
+  }
+  /** `top` (#rrggbb, or #rrggbbaa) at `alpha` (times its own) over the solid `base`. */
+  const over = (top: string, base: string, alpha = 1) => {
+    const a = alpha * (top.length > 7 ? parseInt(top.slice(7, 9), 16) / 255 : 1)
+    const channel = (i: number) =>
+      Math.round(
+        parseInt(top.slice(i, i + 2), 16) * a + parseInt(base.slice(i, i + 2), 16) * (1 - a),
+      )
+        .toString(16)
+        .padStart(2, '0')
+    return `#${channel(1)}${channel(3)}${channel(5)}`
+  }
+
+  it.each([
+    ['light', ':root'],
+    ['dark', ":root[data-theme='dark']"],
+  ])('stands out (3:1) wherever it’s drawn, in the %s theme', (_, selector) => {
+    const t = { ...tokens(':root'), ...tokens(selector) }
+    const rule = block('.np-long-sentence')
+    // A line under the sentence, in a colour token.
+    const line = /border-bottom:\s*\d+(?:\.\d+)?px solid var\(--([\w-]+)\)/.exec(rule)?.[1]
+    expect(line, rule).toBeDefined()
+    const tint = /color-mix\(in srgb, var\(--([\w-]+)\) (\d+)%, transparent\)/.exec(rule)
+    const tinted = (base: string) => (tint ? over(t[tint[1]], base, Number(tint[2]) / 100) : base)
+    // The note, the line with the cursor, and selected text: each with the sentence's tint.
+    const behind = [t.bg, over(t['accent-soft'], t.bg), over(t.selection, t.bg)]
+    const low = behind
+      .flatMap((b) => [b, tinted(b)])
+      .map((b) => ({ b, ratio: contrast(t[line!], b) }))
+      .filter((r) => r.ratio < 3)
+    expect(low).toEqual([])
+  })
+
+  it('keeps a mark in a system colour in forced colours', () => {
+    const forced = css.indexOf('@media (forced-colors: active) {')
+    expect(block('.np-long-sentence', forced)).toMatch(
+      /\b(?:border-bottom|text-decoration|outline)[\w-]*:[^;]*\b(?:Mark|Highlight|CanvasText)\b/,
+    )
   })
 })
 

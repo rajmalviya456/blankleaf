@@ -1,3 +1,4 @@
+import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -11,6 +12,7 @@ import { LockedNote } from '../../features/lock/LockedNote'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { stubMedia } from '../../../tests/media'
+import { App } from '../App'
 import { StatusBar } from './StatusBar'
 
 function setup() {
@@ -120,6 +122,61 @@ describe('StatusBar', () => {
   })
 })
 
+describe('StatusBar counts', () => {
+  const counts = () => screen.getByRole('group', { name: 'Position and counts' })
+
+  it('says 1 word and 1 char, not 1 words', () => {
+    initStore(createAppStore()).getState().newNote({ content: 'a' })
+    render(<StatusBar />)
+    expect(counts()).toHaveTextContent('1 word · 1 char · 1 min read')
+  })
+
+  it('puts thousands separators in every number', () => {
+    initStore(createAppStore())
+      .getState()
+      .newNote({ content: 'word '.repeat(250_000) })
+    render(<StatusBar />)
+    expect(counts()).toHaveTextContent('250,000 words · 1,250,000 chars · 1,250 min read')
+  })
+
+  it('doesn’t count Markdown’s marks as words', () => {
+    initStore(createAppStore())
+      .getState()
+      .newNote({ content: '# Title\n\n- first item\n- [x] done\n1. one' })
+    render(<StatusBar />)
+    expect(counts()).toHaveTextContent('5 words')
+  })
+
+  it('above the size limit, a selection shows its characters only, as the total does', () => {
+    const { id, s } = setup()
+    const big = 'word '.repeat(420_000)
+    act(() => s().updateContent(id, big))
+    act(() => s().setViewState(id, { anchor: 0, head: big.length }))
+    expect(counts()).toHaveTextContent('2,100,000 chars selected')
+    expect(counts()).not.toHaveTextContent(/words, .* selected/)
+  })
+
+  it('counts every range of a selection, as when Cmd+D adds the next match', () => {
+    const store = initStore(createAppStore())
+    store.getState().newNote({ content: 'alpha beta gamma' })
+    render(<App />)
+    const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-editor')!)!
+    const { range } = EditorSelection
+    act(() => view.dispatch({ selection: EditorSelection.create([range(0, 5), range(11, 16)], 1) }))
+    expect(counts()).toHaveTextContent('2 words, 10 chars selected')
+    // Back to one range, the count follows it.
+    act(() => view.dispatch({ selection: { anchor: 6, head: 10 } }))
+    expect(counts()).toHaveTextContent('1 word, 4 chars selected')
+    // Only the main range is kept with the note's session: it's what comes back.
+    act(() => view.dispatch({ selection: EditorSelection.create([range(0, 5), range(11, 16)], 1) }))
+    expect(store.getState().session.perTab[store.getState().session.activeTabId!]).toMatchObject({
+      anchor: 11,
+      head: 16,
+    })
+    expect(JSON.stringify(store.getState().session)).not.toContain('ranges')
+  })
+})
+
 describe('StatusBar for a locked note', () => {
   beforeAll(() => __setLockIterations(1000))
   afterAll(() => __setLockIterations(LOCK_ITERATIONS))
@@ -151,6 +208,18 @@ describe('StatusBar for a locked note', () => {
     expect(counts()).toHaveTextContent('4 words · 18 chars')
     act(() => view.dispatch({ selection: { anchor: 0, head: 7 } }))
     expect(counts()).toHaveTextContent('2 words, 7 chars selected')
+    // Every range of a selection with several (Cmd+D), as for any note.
+    act(() =>
+      view.dispatch({
+        selection: EditorSelection.create([
+          EditorSelection.range(0, 3),
+          EditorSelection.range(14, 18),
+        ]),
+      }),
+    )
+    expect(counts()).toHaveTextContent('2 words, 7 chars selected')
+    act(() => view.dispatch({ selection: { anchor: 4, head: 7 } }))
+    expect(counts()).toHaveTextContent('1 word, 3 chars selected')
 
     await user.click(screen.getByRole('button', { name: 'Lock now' }))
     expect(counts()).toBeNull()

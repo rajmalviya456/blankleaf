@@ -30,6 +30,7 @@ import {
   unregisterNoteView,
 } from './activeView'
 import { rememberState, restoreHistory } from './historyCache'
+import { rememberRanges } from './selectedRanges'
 
 /** Loads the CodeMirror language for a format (lazy). Null while loading or when large. */
 function useLanguageExtension(lang: LanguageId, large: boolean): Extension | null {
@@ -152,7 +153,8 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
   const longOn = useStore(readabilityStore, (r) => r.highlight && r.noteId === noteId)
   const rulerAt = languageMeta(lang).kind === 'code' ? settings.codeRuler : 0
   const ruler = useMemo(() => (rulerAt ? columnRuler(rulerAt) : null), [rulerAt])
-  const spell = useSpellCheck(spellcheck && !large)
+  // Prose only (plain text, Markdown): code, data and logs are spelled that way on purpose.
+  const spell = useSpellCheck(spellcheck && !large && languageMeta(lang).kind === 'text')
   const extensions = useMemo(() => {
     const ext = [...base, links]
     if (spell) ext.push(spell)
@@ -272,6 +274,8 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
       const { anchor, head } = u.state.selection.main
       const prev = s().session.perTab[noteId]
       if (prev?.anchor !== anchor || prev?.head !== head) s().setViewState(noteId, { anchor, head })
+      // The session keeps the main range; the status bar counts them all (Cmd+D adds more).
+      rememberRanges(noteId, u.state.selection)
     },
     [noteId],
   )
