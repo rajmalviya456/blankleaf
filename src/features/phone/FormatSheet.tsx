@@ -12,18 +12,26 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
   const noteId = useAppStore((s) => s.session.activeTabId)
   const lang = useAppStore((s) => (noteId ? s.notes[noteId]?.language : undefined))
   const [query, setQuery] = useState('')
+  // Each opening starts with no filter, however the last one closed (a pick, Back, a drag).
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setQuery('')
+  }
   const q = query.trim().toLowerCase()
   const match = (label: string, ext: string) =>
     !q || label.toLowerCase().includes(q) || ext.toLowerCase().includes(q)
+  const none = !match('Auto-detect', '') && !LANGUAGES.some((l) => match(l.label, l.ext))
   const pick = (value: string) => {
     if (noteId) chooseFormat(noteId, value)
-    setQuery('')
     phoneStore.getState().closeAll()
   }
+  // The note's format is pressed, as the laptop picker checks it.
   const option = (value: string, label: string, ext?: string) => (
     <button
       key={value}
       type="button"
+      aria-pressed={lang === value}
       onClick={() => pick(value)}
       className="grid h-12 w-full grid-cols-[22px_1fr_auto] items-center gap-2 rounded-lg px-3 text-left text-ui-15 text-fg active:bg-bg-hover"
     >
@@ -50,6 +58,13 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
               className="min-w-0 flex-1 bg-transparent text-ui-16 text-fg outline-none placeholder:text-fg-faint"
             />
           </label>
+          {/* Always there while the sheet is open, so screen readers hear when nothing matches. */}
+          <p
+            role="status"
+            className={none ? 'px-3 py-6 text-center text-ui-14 text-fg-faint' : undefined}
+          >
+            {none && `No format matches “${query.trim()}”`}
+          </p>
           {match('Auto-detect', '') && option('auto', 'Auto-detect')}
           {LANGUAGE_GROUPS.map((g) => {
             const items = LANGUAGES.filter((l) => l.group === g.id && match(l.label, l.ext))

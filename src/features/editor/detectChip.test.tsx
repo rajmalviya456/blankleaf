@@ -45,6 +45,17 @@ describe('after auto-detect picks a format', () => {
     expect(s().notes[id].language).toBe('python')
   })
 
+  it('on phones: big enough to tap, and up top, clear of the line being typed at the bottom', async () => {
+    const { id, s } = setup()
+    act(() => s().updateContent(id, PYTHON))
+    const chip = await screen.findByRole('status', { name: 'Format detected' })
+    expect(chip).toHaveClass('max-sm:top-2', 'max-sm:bottom-auto')
+    expect(screen.getByRole('button', { name: 'Undo: make this plain text' })).toHaveClass(
+      'max-sm:min-h-11',
+    )
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('max-sm:size-11')
+  })
+
   it('isn’t shown for a format chosen by hand', async () => {
     const { id, s } = setup()
     act(() => {

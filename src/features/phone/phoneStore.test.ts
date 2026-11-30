@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createAppStore, initStore } from '../../store/store'
 import { phoneStore } from './phoneStore'
@@ -50,7 +51,7 @@ describe('phone overlays', () => {
     expect(st().stack).toEqual([])
   })
 
-  it('unmounting (layout switch to laptop) closes all and removes pushed entries', async () => {
+  it('unmounting (layout switch to laptop) closes the phone’s sheets and removes pushed entries', async () => {
     const hook = renderHook(() => useBackToClose())
     history.pushState({ app: 'base' }, '')
     act(() => st().open('library'))
@@ -58,6 +59,18 @@ describe('phone overlays', () => {
     act(() => hook.unmount())
     expect(st().stack).toEqual([])
     await waitFor(() => expect(history.state).toEqual({ app: 'base' }))
+  })
+
+  it('StrictMode’s second mount takes over the first one’s entries, so Back still closes', async () => {
+    history.pushState({ app: 'base' }, '')
+    const start = history.length
+    // Open before the layout mounts (a panel left open in the laptop layout).
+    act(() => st().open({ kind: 'layer', id: 'panel' }))
+    renderHook(() => useBackToClose(), { wrapper: StrictMode })
+    expect(history.length).toBe(start + 1)
+    await back()
+    expect(st().stack).toEqual([])
+    expect(history.state).toEqual({ app: 'base' })
   })
 
   it('setPreview stores per tab and never touches the app session', () => {

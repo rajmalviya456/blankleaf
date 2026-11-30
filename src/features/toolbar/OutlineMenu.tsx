@@ -1,11 +1,10 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ChevronDown, ListTree } from 'lucide-react'
-import { useState } from 'react'
 import { outline } from '../../domain/outline'
 import { PHONE_QUERY } from '../../lib/media'
 import { getStore, useAppStore } from '../../store/store'
 import { phoneStore } from '../phone/phoneStore'
-import { keepMovedFocus } from './toolbarStyles'
+import { keepMovedFocus, useTapToOpen } from './toolbarStyles'
 
 /** Show the heading at `from` in the editor, leaving preview-only so the jump is visible. */
 function jumpTo(noteId: string, from: number) {
@@ -27,14 +26,15 @@ export function OutlineMenu({
   className: string
   disabled?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const { open, onOpenChange, trigger } = useTapToOpen()
   const pinned = useAppStore((st) => st.settings.showOutline)
   const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
   // Read when the menu opens: no need to re-parse the note on every keystroke.
   const headings = open ? outline(getStore().getState().notes[noteId]?.content ?? '') : []
   return (
-    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger
+        {...trigger}
         aria-label="Outline"
         title="Outline"
         disabled={disabled}
@@ -62,7 +62,7 @@ export function OutlineMenu({
                 key={h.from}
                 onSelect={() => jumpTo(noteId, h.from)}
                 style={{ paddingLeft: `${8 + (h.level - 1) * 12}px` }}
-                className={`flex min-h-8 cursor-default items-center truncate rounded py-1 pr-2 text-ui-12.5 outline-none data-[highlighted]:bg-bg-hover ${
+                className={`flex min-h-8 cursor-default items-center truncate rounded py-1 pr-2 text-ui-12.5 outline-none data-[highlighted]:bg-bg-hover max-sm:min-h-11 ${
                   h.level === 1 ? 'font-medium text-fg' : 'text-fg-muted'
                 }`}
               >

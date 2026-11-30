@@ -1,7 +1,9 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ArrowUpDown, Check } from 'lucide-react'
+import { useState } from 'react'
 import type { NotesSort } from '../../domain/types'
 import { getStore, useAppStore } from '../../store/store'
+import { useBackStackEntry } from '../phone/useBackStackEntry'
 
 const OPTIONS: { value: NotesSort; label: string }[] = [
   { value: 'edited', label: 'Last edited' },
@@ -12,8 +14,11 @@ const OPTIONS: { value: NotesSort; label: string }[] = [
 /** Chooses the order of the notes list. Pinned notes always stay on top. */
 export function SortMenu() {
   const sort = useAppStore((s) => s.settings.notesSort)
+  // On a phone, Back closes the menu, not the Library under it, as Escape does.
+  const [open, setOpen] = useState(false)
+  useBackStackEntry(open, () => setOpen(false))
   return (
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenu.Trigger
         aria-label="Sort notes"
         title="Sort notes"

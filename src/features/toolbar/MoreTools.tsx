@@ -35,7 +35,15 @@ import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { isVoiceSupported, toggleVoice, voiceStore } from '../voice/voice'
 import { insertText } from './editCommands'
 import { FontChoices } from './FontChoices'
-import { btn, copyAllText, item, itemBase, keepMovedFocus, menuContent } from './toolbarStyles'
+import {
+  btn,
+  copyAllText,
+  item,
+  itemBase,
+  keepMovedFocus,
+  menuContent,
+  useTapToOpen,
+} from './toolbarStyles'
 
 const Sep = () => <DropdownMenu.Separator className="my-1 h-px bg-border" />
 
@@ -96,6 +104,8 @@ export function MoreTools({
   const size = useNoteFontSize(noteId)
   const listening = useStore(voiceStore, (v) => v.listening)
   const s = () => getStore().getState()
+  // A finger opens it on a tap, so a swipe along the tool row just scrolls (see useTapToOpen).
+  const { open, onOpenChange, trigger } = useTapToOpen()
   // A size step keeps the menu open, ready for another.
   const step = (by: number) => (e: Event) => {
     e.preventDefault()
@@ -103,8 +113,8 @@ export function MoreTools({
   }
 
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger aria-label="More tools" title="More tools" className={btn}>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={onOpenChange}>
+      <DropdownMenu.Trigger {...trigger} aria-label="More tools" title="More tools" className={btn}>
         <MoreHorizontal size={15} strokeWidth={1.75} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

@@ -29,7 +29,8 @@ function deletedWhen(at: number, now: number): string {
   return `Deleted ${relativeTime(at, now)}`
 }
 
-export function TrashPanel() {
+/** `onOpened` runs after Open on a restored note's toast opens it (the phone Library closes). */
+export function TrashPanel({ onOpened }: { onOpened?: () => void } = {}) {
   const notes = useAppStore(useShallow(trashedNotes))
   const [pending, setPending] = useState<Pending>(null)
   const s = () => getStore().getState()
@@ -60,7 +61,13 @@ export function TrashPanel() {
     s().restoreNote(id)
     target?.focus()
     toast(`Restored “${title}”`, {
-      action: { label: 'Open', run: () => getStore().getState().openNote(id) },
+      action: {
+        label: 'Open',
+        run: () => {
+          getStore().getState().openNote(id)
+          onOpened?.()
+        },
+      },
     })
   }
 
@@ -74,7 +81,7 @@ export function TrashPanel() {
             <button
               type="button"
               onClick={() => setPending({ kind: 'all' })}
-              className="rounded px-1.5 py-0.5 text-ui-11.5 text-fg-muted hover:bg-bg-hover hover:text-danger"
+              className="rounded px-1.5 py-0.5 text-ui-11.5 text-fg-muted hover:bg-bg-hover hover:text-danger max-sm:min-h-11 max-sm:px-3"
             >
               Empty Trash
             </button>

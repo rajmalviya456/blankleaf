@@ -7,11 +7,26 @@ import { createAppStore, initStore } from '../../store/store'
 import { phoneStore } from './phoneStore'
 
 let media: ReturnType<typeof stubMedia>
-beforeEach(() => phoneStore.setState({ stack: [], previewByTab: {} }))
+beforeEach(async () => {
+  // The last test's unmount steps back over its history entries two of jsdom's tasks later:
+  // let that land, then start on an entry of no sheet's, as a fresh page load does.
+  await new Promise((r) => setImmediate(r))
+  await new Promise((r) => setImmediate(r))
+  history.replaceState(null, '')
+  phoneStore.setState({ stack: [], previewByTab: {} })
+})
 afterEach(() => {
   media?.restore()
   vi.restoreAllMocks()
 })
+/** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
+const back = async () =>
+  act(async () => {
+    const popped = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+    history.back()
+    await popped
+    await new Promise((r) => setTimeout(r, 0))
+  })
 
 function setup(titles: string[]) {
   media = stubMedia({ phone: true })
@@ -237,5 +252,47 @@ describe('Tabs sheet', () => {
     sheet = await openSheet()
     await user.click(within(sheet).getByRole('button', { name: 'New note' }))
     expect(s().session.openTabIds).toHaveLength(3)
+  })
+
+  it('Back with New from template open closes the menu, not the sheet', async () => {
+    const { user } = setup(['alpha'])
+    const sheet = await openSheet()
+    await user.click(within(sheet).getByRole('button', { name: 'New from template' }))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    await back()
+    expect(phoneStore.getState().stack).toEqual(['tabs'])
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('Escape in the rename box cancels the rename and keeps the sheet; a second Escape closes it', async () => {
+    const { s, ids, user } = setup(['alpha'])
+    const sheet = await openSheet()
+    await user.click(within(sheet).getByRole('button', { name: 'Actions for alpha' }))
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'alpha' })).getByRole('button', {
+        name: 'Rename',
+      }),
+    )
+    const field = await screen.findByRole('textbox', { name: 'Rename note' })
+    await user.type(field, 'X{Escape}')
+    expect(s().ui.renamingId).toBeNull()
+    expect(s().notes[ids[0]].title).toBeNull()
+    expect(phoneStore.getState().stack).toEqual(['tabs'])
+    // Focus goes back to the row, not to the sheet as a whole.
+    expect(within(sheet).getByRole('button', { name: 'alpha' })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(phoneStore.getState().stack).toEqual([])
+  })
+
+  it('✕ on a tab moves focus to the next row’s Close, else the one before, else the sheet’s first control', async () => {
+    const { user } = setup(['alpha', 'beta', 'gamma'])
+    const sheet = await openSheet()
+    const close = (name: string) => within(sheet).getByRole('button', { name: `Close ${name}` })
+    await user.click(close('alpha'))
+    expect(close('beta')).toHaveFocus()
+    await user.click(close('gamma'))
+    expect(close('beta')).toHaveFocus()
+    await user.click(close('beta'))
+    expect(within(sheet).getByRole('button', { name: 'New note' })).toHaveFocus()
   })
 })

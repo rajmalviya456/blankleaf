@@ -1,6 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { getStore } from '../../store/store'
+import { useBackStackEntry } from '../phone/useBackStackEntry'
 import { newFromTemplate, TEMPLATES } from './templates'
 
 /** A menu of note templates; `onPicked` runs after the new note opens. */
@@ -13,8 +14,11 @@ export function TemplateMenu({
   children: ReactNode
   onPicked?(): void
 }) {
+  // On a phone, Back closes the menu, not the tabs sheet under it, as Escape does.
+  const [open, setOpen] = useState(false)
+  useBackStackEntry(open, () => setOpen(false))
   return (
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenu.Trigger
         aria-label="New from template"
         title="New from template"

@@ -195,7 +195,10 @@ describe('Note menu', () => {
     const menu = await openMenu()
     await user.click(within(menu).getByRole('button', { name: 'Zen mode' }))
     expect(s().session.zen).toBe(true)
-    await user.click(await screen.findByRole('button', { name: 'Exit zen' }))
+    const exit = await screen.findByRole('button', { name: 'Exit zen' })
+    // Clear of the notch with the phone on its side, as well as of the status bar.
+    expect(exit.className).toContain('safe-area-inset-right')
+    await user.click(exit)
     expect(s().session.zen).toBe(false)
   })
 })

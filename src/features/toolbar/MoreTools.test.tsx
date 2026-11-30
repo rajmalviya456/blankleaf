@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAppStore, initStore } from '../../store/store'
@@ -34,6 +34,18 @@ const names = (menu: HTMLElement) =>
     .map((el) => el.textContent?.trim())
 
 describe('More tools', () => {
+  it('on a touch screen a swipe that starts on it just scrolls, and a tap opens it', () => {
+    setup(1)
+    const button = screen.getByRole('button', { name: 'More tools' })
+    // The browser takes the touch for scrolling the tool row: pointercancel, no click.
+    fireEvent.pointerDown(button, { pointerType: 'touch' })
+    fireEvent.pointerCancel(button, { pointerType: 'touch' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.pointerDown(button, { pointerType: 'touch', clientX: 20, clientY: 20 })
+    fireEvent.pointerUp(button, { pointerType: 'touch', clientX: 21, clientY: 20 })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+  })
+
   it('holds the note actions once they are folded away', async () => {
     const { user } = setup(1)
     const menu = await open(user)

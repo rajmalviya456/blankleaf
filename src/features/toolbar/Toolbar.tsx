@@ -80,7 +80,15 @@ import { runTransform, TRANSFORM_IDS, TRANSFORMS, type TransformId } from './tra
 import { canFormat, runFormatCode } from './formatCode'
 import { MoreTools } from './MoreTools'
 import { FontChoices } from './FontChoices'
-import { btn, copyAllText, item, keepMovedFocus, menuBtn, menuContent } from './toolbarStyles'
+import {
+  btn,
+  copyAllText,
+  item,
+  keepMovedFocus,
+  menuBtn,
+  menuContent,
+  useTapToOpen,
+} from './toolbarStyles'
 import { useFold } from './useFold'
 
 /** Where a new group starts in the Transform menu (a separator goes before it). */
@@ -146,9 +154,11 @@ function Menu({
   disabled?: boolean
   children: ReactNode
 }) {
+  const { open, onOpenChange, trigger } = useTapToOpen()
   return (
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger
+        {...trigger}
         aria-label={label}
         title={label}
         disabled={disabled}

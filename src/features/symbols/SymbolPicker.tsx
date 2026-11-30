@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import type { EditorView } from '@codemirror/view'
 import { getStore, useAppStore } from '../../store/store'
+import { useBackStackEntry } from '../phone/useBackStackEntry'
 import {
   EMOJI_CATEGORIES,
   SKIN_TONES,
@@ -80,6 +81,8 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
       setInserted('')
     }
   }
+  // On a phone, Back closes the picker as Escape does, not the app.
+  useBackStackEntry(open, () => changeOpen(false))
 
   return (
     <Popover.Root open={open} onOpenChange={changeOpen}>

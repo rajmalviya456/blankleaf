@@ -2,10 +2,13 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { foldCode, foldedRanges, forceParsing } from '@codemirror/language'
 import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { fireEvent, renderHook, waitFor } from '@testing-library/react'
+import { act, fireEvent, renderHook, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { stubMedia } from '../../../tests/media'
 import { DEFAULT_SETTINGS } from '../../domain/defaults'
+import { phoneStore } from '../phone/phoneStore'
+import { useBackToClose } from '../phone/useBackToClose'
 import { markdownFold } from './markdownFold'
 import { calmEditorTheme } from './theme'
 import { useEditorExtensions } from './useEditorExtensions'
@@ -124,6 +127,57 @@ describe('find panel', () => {
     expect(t.view.state.doc.toString()).toBe('a1 a2 a3')
     expect(t.view.state.selection.main.eq(at)).toBe(true)
     expect(t.count()).toBe('1 of 3')
+    t.cleanup()
+  })
+})
+
+describe('find panel on phones', () => {
+  let media: ReturnType<typeof stubMedia>
+  beforeEach(async () => {
+    // The last test's unmount steps back over its history entries two of jsdom's tasks later:
+    // let that land, then start on an entry of no sheet's, as a fresh page load does.
+    await new Promise((r) => setImmediate(r))
+    await new Promise((r) => setImmediate(r))
+    history.replaceState(null, '')
+    phoneStore.setState({ stack: [] })
+  })
+  afterEach(() => media?.restore())
+  /** The phone layout's Back handling, on the app's own page with another before it. */
+  const phone = () => {
+    media = stubMedia({ phone: true })
+    renderHook(() => useBackToClose())
+    history.pushState({ page: 'notes' }, '')
+    return history.length
+  }
+  /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
+  const back = async () =>
+    act(async () => {
+      const popped = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+      history.back()
+      await popped
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+  it('Back closes Find, not the app', async () => {
+    const start = phone()
+    const t = setup()
+    expect(phoneStore.getState().stack).toHaveLength(1)
+    expect(history.length).toBe(start + 1)
+    await back()
+    expect(t.view.dom.querySelector('.np-find')).toBeNull()
+    expect(phoneStore.getState().stack).toEqual([])
+    expect(history.state).toEqual({ page: 'notes' })
+    t.cleanup()
+  })
+
+  it('Escape takes Find off the Back stack again', async () => {
+    phone()
+    const t = setup()
+    expect(phoneStore.getState().stack).toHaveLength(1)
+    fireEvent.keyDown(t.find, { key: 'Escape' })
+    expect(t.view.dom.querySelector('.np-find')).toBeNull()
+    expect(phoneStore.getState().stack).toEqual([])
+    await waitFor(() => expect(history.state).toEqual({ page: 'notes' }))
     t.cleanup()
   })
 })

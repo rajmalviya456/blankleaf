@@ -68,6 +68,60 @@ describe('DialogSurface', () => {
     expect(screen.getByTestId('sheet-handle')).toBeInTheDocument()
   })
 
+  it('on a phone its bottom padding is its own plus the safe area, never 0', () => {
+    media = stubMedia({ phone: true })
+    const pad = 'pb-[max(0.5rem,calc(var(--sheet-pb,0px)+env(safe-area-inset-bottom)))]'
+    const { unmount } = render(<Demo />)
+    let sheet = screen.getByRole('dialog', { name: 'Settings' })
+    // p-4 stays for the sides and top; the bottom is 1rem on top of the home bar's inset.
+    expect(sheet.className).toContain(pad)
+    expect(sheet.className).toContain('p-4')
+    expect(sheet.className).not.toContain('pb-[env(safe-area-inset-bottom)]')
+    expect(sheet.style.getPropertyValue('--sheet-pb')).toBe('calc(var(--spacing) * 4)')
+    unmount()
+
+    // A pb-… of its own is folded in, not left to fight the sheet's.
+    render(
+      <Dialog.Root open>
+        <Dialog.Portal>
+          <DialogSurface aria-describedby={undefined} className="fixed w-80 px-2 pb-3">
+            <Dialog.Title>Actions</Dialog.Title>
+          </DialogSurface>
+        </Dialog.Portal>
+      </Dialog.Root>,
+    )
+    sheet = screen.getByRole('dialog', { name: 'Actions' })
+    expect(sheet.className).toContain(pad)
+    expect(sheet.className.split(' ')).not.toContain('pb-3')
+    expect(sheet.style.getPropertyValue('--sheet-pb')).toBe('calc(var(--spacing) * 3)')
+  })
+
+  it('a sheet with no bottom padding of its own still gets 0.5rem, or the inset if larger', () => {
+    media = stubMedia({ phone: true })
+    render(
+      <Dialog.Root open>
+        <Dialog.Portal>
+          <DialogSurface aria-describedby={undefined} className="fixed w-96 px-2">
+            <Dialog.Title>Tabs</Dialog.Title>
+          </DialogSurface>
+        </Dialog.Portal>
+      </Dialog.Root>,
+    )
+    const sheet = screen.getByRole('dialog', { name: 'Tabs' })
+    expect(sheet.className).toContain(
+      'pb-[max(0.5rem,calc(var(--sheet-pb,0px)+env(safe-area-inset-bottom)))]',
+    )
+    expect(sheet.style.getPropertyValue('--sheet-pb')).toBe('')
+  })
+
+  it('on laptops it sets no sheet padding', () => {
+    media = stubMedia({ phone: false })
+    render(<Demo />)
+    const dialog = screen.getByRole('dialog', { name: 'Settings' })
+    expect(dialog.className).not.toContain('--sheet-pb')
+    expect(dialog.style.getPropertyValue('--sheet-pb')).toBe('')
+  })
+
   it('dragging the handle down 100px closes it; 30px springs back', () => {
     media = stubMedia({ phone: true })
     render(<Demo />)

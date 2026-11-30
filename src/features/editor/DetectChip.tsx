@@ -23,10 +23,12 @@ export function DetectChip({ noteId }: { noteId: string }) {
   if (!current) return null
   const close = () => detectStore.getState().clear()
   return (
+    // Phones show it up top: there the line being typed (after a paste, say) is at the bottom,
+    // just above the toolbar.
     <div
       role="status"
       aria-label="Format detected"
-      className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-full border border-border bg-bg-elev py-0.5 pl-3 pr-0.5 text-ui-12.5 text-fg-muted shadow-sm"
+      className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-full border border-border bg-bg-elev py-0.5 pl-3 pr-0.5 text-ui-12.5 text-fg-muted shadow-sm max-sm:bottom-auto max-sm:top-2"
     >
       <span>
         Detected{' '}
@@ -39,7 +41,7 @@ export function DetectChip({ noteId }: { noteId: string }) {
           getStore().getState().setLanguage(noteId, 'plaintext')
           close()
         }}
-        className="min-h-7 rounded-full px-2 text-accent hover:bg-bg-hover"
+        className="min-h-7 rounded-full px-2 text-accent hover:bg-bg-hover max-sm:min-h-11 max-sm:px-3"
       >
         Undo
       </button>
@@ -47,7 +49,7 @@ export function DetectChip({ noteId }: { noteId: string }) {
         type="button"
         aria-label="Close"
         onClick={close}
-        className="grid size-7 place-items-center rounded-full hover:bg-bg-hover hover:text-fg"
+        className="grid size-7 place-items-center rounded-full hover:bg-bg-hover hover:text-fg max-sm:size-11"
       >
         <X size={13} />
       </button>

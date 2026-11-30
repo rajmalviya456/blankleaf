@@ -1,8 +1,11 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EditorView } from '@codemirror/view'
+import { stubMedia } from '../../../tests/media'
+import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
 import { Editor } from '../editor/Editor'
+import { phoneStore } from '../phone/phoneStore'
 import { Toolbar } from './Toolbar'
 import { toastStore } from '../../ui/toast'
 import { COMMANDS } from '../../commands/registry'
@@ -333,5 +336,155 @@ describe('Outline', () => {
     const { id, s } = setup(DOC, false)
     act(() => s().setLanguage(id, 'plaintext'))
     expect(screen.queryByRole('button', { name: 'Outline' })).toBeNull()
+  })
+})
+
+describe('toolbar menus on touch screens', () => {
+  // The phone's tool row scrolls sideways, and a swipe often starts on one of these.
+  const MENUS = [
+    ['Heading', false],
+    ['List', false],
+    ['Change case', false],
+    ['Line tools', false],
+    ['Transform', false],
+    ['Outline', true],
+  ] as const
+  const content = (markdown: boolean) => (markdown ? '# Title' : 'x')
+
+  it.each(MENUS)(
+    'a swipe that starts on %s just scrolls: no menu, and the cursor stays in the note',
+    (name, markdown) => {
+      const { view } = setup(content(markdown), markdown)
+      act(() => view.focus())
+      const button = screen.getByRole('button', { name })
+      // The browser takes the touch for scrolling: pointercancel, and no click.
+      fireEvent.pointerDown(button, { pointerType: 'touch' })
+      fireEvent.pointerCancel(button, { pointerType: 'touch' })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(view.contentDOM).toHaveFocus()
+    },
+  )
+
+  it.each(MENUS)('a tap on %s opens its menu, and another tap closes it', (name, markdown) => {
+    setup(content(markdown), markdown)
+    const button = screen.getByRole('button', { name })
+    // Android follows a tap with a click; it mustn't close the menu again.
+    const tap = () => {
+      fireEvent.pointerDown(button, { pointerType: 'touch', clientX: 20, clientY: 20 })
+      fireEvent.pointerUp(button, { pointerType: 'touch', clientX: 22, clientY: 21 })
+      fireEvent.click(button)
+    }
+    tap()
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    tap()
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('a tap opens a menu with no click after it, as on iOS', () => {
+    setup('x', false)
+    const button = screen.getByRole('button', { name: 'Change case' })
+    fireEvent.pointerDown(button, { pointerType: 'touch' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.pointerUp(button, { pointerType: 'touch' })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+  })
+
+  it('a finger that slides off before it lifts opens nothing', () => {
+    setup('x', false)
+    const button = screen.getByRole('button', { name: 'Change case' })
+    fireEvent.pointerDown(button, { pointerType: 'touch', clientX: 20, clientY: 20 })
+    fireEvent.pointerUp(button, { pointerType: 'touch', clientX: 80, clientY: 20 })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('a pen works like a finger: it opens on the tap, not at touch-down', () => {
+    setup('x', false)
+    const button = screen.getByRole('button', { name: 'Change case' })
+    fireEvent.pointerDown(button, { pointerType: 'pen' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.pointerUp(button, { pointerType: 'pen' })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+  })
+
+  it('a mouse still opens a menu as the button goes down', () => {
+    setup('x', false)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Change case' }), {
+      pointerType: 'mouse',
+    })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+  })
+
+  it('Enter, Space and the down arrow still open a menu', async () => {
+    setup('x', false)
+    const user = userEvent.setup()
+    const button = screen.getByRole('button', { name: 'Change case' })
+    for (const key of ['{Enter}', ' ', '{ArrowDown}']) {
+      act(() => button.focus())
+      await user.keyboard(key)
+      expect(await screen.findByRole('menu')).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('menu')).toBeNull()
+    }
+  })
+})
+
+describe('toolbar menus on phones', () => {
+  it('their rows are 44px tall, and a long menu scrolls instead of running off the screen', async () => {
+    setup('x', false)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Transform' }))
+    const menu = await screen.findByRole('menu')
+    expect(menu).toHaveClass('max-sm:overflow-y-auto')
+    for (const row of within(menu).getAllByRole('menuitem'))
+      expect(row).toHaveClass('max-sm:min-h-11')
+  })
+
+  it('so are the Outline’s headings', async () => {
+    setup('# Title\n\n## Part one', true)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Outline' }))
+    const rows = await screen.findAllByRole('menuitem')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) expect(row).toHaveClass('max-sm:min-h-11')
+  })
+})
+
+describe('toolbar menus and Back on phones', () => {
+  let media: ReturnType<typeof stubMedia>
+  beforeEach(async () => {
+    // The last test's unmount steps back over its history entries two of jsdom's tasks later:
+    // let that land, then start on an entry of no sheet's, as a fresh page load does.
+    await new Promise((r) => setImmediate(r))
+    await new Promise((r) => setImmediate(r))
+    history.replaceState(null, '')
+    phoneStore.setState({ stack: [] })
+  })
+  afterEach(() => media?.restore())
+  /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
+  const back = async () =>
+    act(async () => {
+      const popped = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+      history.back()
+      await popped
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+  it('Back closes an open menu (Heading), not the app', async () => {
+    media = stubMedia({ phone: true, touch: true })
+    initStore(createAppStore()).getState().newNote({ content: 'x' })
+    // The app's own page, with another before it that Back must not reach.
+    history.pushState({ page: 'notes' }, '')
+    render(<App />)
+    const start = history.length
+    const button = screen.getByRole('button', { name: 'Heading' })
+    fireEvent.pointerDown(button, { pointerType: 'touch' })
+    fireEvent.pointerUp(button, { pointerType: 'touch' })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    expect(phoneStore.getState().stack).toHaveLength(1)
+    expect(history.length).toBe(start + 1)
+    await back()
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(phoneStore.getState().stack).toEqual([])
+    expect(history.state).toEqual({ page: 'notes' })
   })
 })

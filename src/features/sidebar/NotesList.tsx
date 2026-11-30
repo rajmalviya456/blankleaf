@@ -114,7 +114,10 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
               type="button"
               aria-label="New note"
               title="New note"
-              onClick={() => s().newNote()}
+              onClick={() => {
+                s().newNote()
+                onOpened?.()
+              }}
               className="grid size-6 place-items-center rounded text-fg-muted hover:bg-bg-hover hover:text-fg max-sm:size-11"
             >
               <Plus size={14} />
@@ -135,7 +138,7 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
               aria-pressed={tag === filter}
               aria-label={`${tag}, ${count} ${count === 1 ? 'note' : 'notes'}`}
               onClick={() => s().setUi({ tagFilter: tag === filter ? null : tag })}
-              className="max-w-40 shrink-0 truncate rounded-full border border-border px-2 py-0.5 text-ui-11.5 text-fg-muted hover:bg-bg-hover hover:text-fg aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-fg max-sm:min-h-9 max-sm:px-3 max-sm:text-ui-13"
+              className="max-w-40 shrink-0 truncate rounded-full border border-border px-2 py-0.5 text-ui-11.5 text-fg-muted hover:bg-bg-hover hover:text-fg aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-fg max-sm:min-h-11 max-sm:min-w-11 max-sm:px-3 max-sm:text-ui-13"
             >
               {tag}
             </button>

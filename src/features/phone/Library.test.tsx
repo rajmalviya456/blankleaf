@@ -1,8 +1,9 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
+import type { ShareRow } from '../../db/db'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import type { ShareHost } from '../share/host'
@@ -10,8 +11,26 @@ import { setShareHost } from '../share/shareStore'
 import { phoneStore } from './phoneStore'
 
 let media: ReturnType<typeof stubMedia>
-beforeEach(() => phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' }))
-afterEach(() => media?.restore())
+beforeEach(async () => {
+  // The last test's unmount steps back over its history entries two of jsdom's tasks later:
+  // let that land, then start on an entry of no sheet's, as a fresh page load does.
+  await new Promise((r) => setImmediate(r))
+  await new Promise((r) => setImmediate(r))
+  history.replaceState(null, '')
+  phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' })
+})
+afterEach(() => {
+  media?.restore()
+  setShareHost(null)
+})
+/** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
+const back = async () =>
+  act(async () => {
+    const popped = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+    history.back()
+    await popped
+    await new Promise((r) => setTimeout(r, 0))
+  })
 
 function setup(titles: string[]) {
   media = stubMedia({ phone: true, touch: true })
@@ -122,5 +141,155 @@ describe('Library', () => {
     await user.click(within(lib).getByRole('button', { name: /^Sharing 1 note/ }))
     expect(await screen.findByRole('dialog', { name: 'Active shares' })).toBeInTheDocument()
     act(() => setShareHost(null))
+  })
+})
+
+describe('opening a note from the Library', () => {
+  it('New note opens it and closes the Library onto it, as tapping a row does', async () => {
+    const { s, ids, user } = setup(['alpha'])
+    const lib = await openLibrary()
+    await user.click(within(lib).getByRole('button', { name: 'New note' }))
+    expect(s().session.activeTabId).not.toBe(ids[0])
+    expect(s().session.openTabIds).toHaveLength(2)
+    expect(phoneStore.getState().stack).toEqual([])
+  })
+
+  it('Trash → Restore → Open on its toast closes the Library onto the note', async () => {
+    const { s, ids, user } = setup(['alpha', 'beta'])
+    act(() => s().trashNote(ids[0]))
+    const lib = await openLibrary()
+    await user.click(within(lib).getByRole('tab', { name: 'Trash' }))
+    await user.click(within(lib).getByRole('button', { name: 'Restore alpha' }))
+    const open = toastStore.getState().toasts.at(-1)?.action
+    expect(open?.label).toBe('Open')
+    act(() => open!.run())
+    expect(s().session.activeTabId).toBe(ids[0])
+    expect(phoneStore.getState().stack).toEqual([])
+  })
+})
+
+describe('Back with a menu open in the Library', () => {
+  it('closes Sort notes, not the Library, as Escape does', async () => {
+    const { user } = setup(['alpha'])
+    const lib = await openLibrary()
+    await user.click(within(lib).getByRole('button', { name: 'Sort notes' }))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    await back()
+    expect(phoneStore.getState().stack).toEqual(['library'])
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Library' })).toBeInTheDocument()
+  })
+
+  it('closes a row’s ⋯ menu, not the Library', async () => {
+    const { user } = setup(['alpha'])
+    const lib = await openLibrary()
+    await user.click(within(lib).getByRole('button', { name: 'Actions for alpha' }))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    await back()
+    expect(phoneStore.getState().stack).toEqual(['library'])
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+describe('Escape in the Library search', () => {
+  it('with text, clears the search and keeps the Library; with none, closes it', async () => {
+    const { s, user } = setup(['alpha', 'needle'])
+    const lib = await openLibrary()
+    await user.click(within(lib).getByRole('tab', { name: 'Search' }))
+    const box = await within(lib).findByRole('searchbox')
+    await user.type(box, 'needle')
+    await user.keyboard('{Escape}')
+    expect(s().ui.searchQuery).toBe('')
+    expect(phoneStore.getState().stack).toEqual(['library'])
+    expect(box).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(phoneStore.getState().stack).toEqual([])
+  })
+})
+
+const shareRow = (patch: Partial<ShareRow>) =>
+  ({
+    id: 'x',
+    noteId: 'n',
+    title: 'alpha',
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 120_000,
+    opens: 0,
+    lastOpenedAt: null,
+    password: null,
+    ...patch,
+  }) as ShareRow
+
+function fakeShares(initial: ShareRow[]) {
+  let rows = initial
+  const listeners = new Set<() => void>()
+  setShareHost({
+    subscribe: (cb: () => void) => {
+      listeners.add(cb)
+      return () => listeners.delete(cb)
+    },
+    active: () => rows,
+    reconnecting: () => [],
+    messageFor: () => '',
+    stop: async (id: string) => {
+      rows = rows.filter((r) => r.id !== id)
+      listeners.forEach((cb) => cb())
+    },
+  } as unknown as ShareHost)
+}
+
+describe('focus around the Library', () => {
+  it('closing it with Close, Escape or Back hands focus back to the top bar’s Library button', async () => {
+    const { user } = setup(['alpha'])
+    const button = screen.getByRole('button', { name: 'Library' })
+    const reopen = async () => {
+      await user.click(button)
+      return screen.findByRole('dialog', { name: 'Library' })
+    }
+    await user.click(within(await reopen()).getByRole('button', { name: 'Close Library' }))
+    await waitFor(() => expect(button).toHaveFocus())
+    await reopen()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(button).toHaveFocus())
+    await reopen()
+    await back()
+    await waitFor(() => expect(button).toHaveFocus())
+  })
+
+  it('stopping the last share in Active shares over it keeps focus inside the Library', async () => {
+    const { user } = setup(['alpha'])
+    fakeShares([shareRow({})])
+    const lib = await openLibrary()
+    await user.click(within(lib).getByRole('button', { name: /^Sharing 1 note/ }))
+    const sheet = await screen.findByRole('dialog', { name: 'Active shares' })
+    await user.click(within(sheet).getByRole('button', { name: 'Stop sharing' }))
+    await waitFor(() => expect(sheet).not.toBeInTheDocument())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(phoneStore.getState().stack).toEqual(['library'])
+    expect(screen.getByRole('dialog', { name: 'Library' })).toContainElement(
+      document.activeElement as HTMLElement,
+    )
+  })
+})
+
+describe('touch targets in the Library', () => {
+  it('section tabs, tag chips, Clear search and Empty Trash are 44px on phones', async () => {
+    const { s, ids, user } = setup(['alpha', 'beta'])
+    act(() => s().setNoteTags(ids[0], ['a']))
+    act(() => s().trashNote(ids[1]))
+    const lib = await openLibrary()
+    for (const tab of within(lib).getAllByRole('tab')) expect(tab.className).toMatch(/\bh-11\b/)
+    const chip = within(lib).getByRole('button', { name: 'a, 1 note' })
+    expect(chip.className).toContain('max-sm:min-h-11')
+    expect(chip.className).toContain('max-sm:min-w-11')
+
+    await user.click(within(lib).getByRole('tab', { name: 'Search' }))
+    await user.type(await within(lib).findByRole('searchbox'), 'alpha')
+    const clear = within(lib).getByRole('button', { name: 'Clear search' })
+    expect(clear.className).toContain('max-sm:size-11')
+
+    await user.click(within(lib).getByRole('tab', { name: 'Trash' }))
+    const empty = within(lib).getByRole('button', { name: 'Empty Trash' })
+    expect(empty.className).toContain('max-sm:min-h-11')
   })
 })
