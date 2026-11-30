@@ -64,6 +64,24 @@ describe('Rail + SidePanel', () => {
     expect(s().ui.reveal).toMatchObject({ noteId: a, from: 15, to: 21 })
   })
 
+  it('a title too long for its row shows in full on hover: notes, search results, Trash', async () => {
+    const { s, mk, user } = setup()
+    const long = 'Minutes of the planning meeting about the spring garden party'
+    const a = mk('the agenda')
+    s().renameNote(a, long)
+    act(() => s().setSidebar({ open: true, panel: 'notes' }))
+    const notes = screen.getByRole('list', { name: 'Notes' })
+    expect(within(notes).getByText(long)).toHaveAttribute('title', long)
+    act(() => s().setSidebar({ panel: 'search' }))
+    await user.type(screen.getByRole('searchbox'), 'agenda')
+    const hit = await screen.findByRole('button', { name: /^Minutes of the planning/ })
+    expect(within(hit).getByText(long)).toHaveAttribute('title', long)
+    act(() => s().trashNote(a))
+    act(() => s().setSidebar({ panel: 'trash' }))
+    const trash = screen.getByRole('list', { name: 'Trashed notes' })
+    expect(within(trash).getByText(long)).toHaveAttribute('title', long)
+  })
+
   it('restore moves note back to list', async () => {
     const { s, mk, user } = setup()
     const a = mk('to be trashed')
@@ -261,6 +279,20 @@ describe('Rail + SidePanel', () => {
     fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
     expect(s().session.activeTabId).toBe(a)
     expect(b).toBeDefined()
+  })
+
+  it('Escape that only cancels IME text keeps the search', async () => {
+    const { mk, user, s } = setup()
+    mk('second needle')
+    act(() => s().setSidebar({ open: true, panel: 'search' }))
+    const box = screen.getByRole('searchbox')
+    await user.type(box, 'needle')
+    fireEvent.keyDown(box, { key: 'Escape', isComposing: true })
+    // Safari says so with keyCode 229 instead.
+    fireEvent.keyDown(box, { key: 'Escape', keyCode: 229 })
+    expect(box).toHaveValue('needle')
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box).toHaveValue('')
   })
 
   it('after Delete on a row, focus moves to the next row, not the page', async () => {

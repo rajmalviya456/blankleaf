@@ -17,12 +17,29 @@ export interface ShownLine {
   code: boolean
 }
 
-/** Anything but spaces and ASCII punctuation: "---", "| --- |" or "```" show no words. */
-const WORD = /[^\s\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/
+/**
+ * Anything but spaces, ASCII punctuation and invisible marks (zero-width spaces, direction
+ * marks, soft hyphens): "---", "| --- |", "```" or a pasted direction mark show no words.
+ */
+const WORD = /[^\s\p{Cf}\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/u
 export const hasWords = (text: string): boolean => WORD.test(text)
 
-/** Up to `max` characters, never ending on half an emoji (a lone surrogate). */
+const graphemes =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null
+
+/** Up to `max` characters, never ending on part of a character (a flag, 👨‍👩‍👧, 1️⃣, é). */
 export function clip(text: string, max: number): string {
+  if (text.length <= max) return text
+  if (graphemes) {
+    let end = 0
+    for (const { index, segment } of graphemes.segment(text)) {
+      if (index + segment.length > max) break
+      end = index + segment.length
+    }
+    return text.slice(0, end)
+  }
   const cut = text.slice(0, max)
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut
 }
@@ -37,6 +54,14 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/
 /** A line of Markdown as plain words (a line on its own: see shownLines for code blocks). */
 export function plainLine(line: string): string {
   let text = line.trim()
+  // A table row: its cells' words ("| Name | Age |" is "Name Age").
+  if (text.startsWith('|'))
+    text = text
+      .replace(/^\||(?<!\\)\|$/g, '')
+      .split(/(?<!\\)\|/)
+      .map((cell) => cell.trim())
+      .filter(Boolean)
+      .join(' ')
   let item = false
   for (let m = BLOCK.exec(text); m; m = BLOCK.exec(text)) {
     item ||= m[0][0] !== '>'

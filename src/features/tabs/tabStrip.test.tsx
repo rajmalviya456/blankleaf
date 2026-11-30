@@ -72,6 +72,9 @@ function layOutTabs() {
     return i < 0 ? new DOMRect() : new DOMRect(i * 100, 0, 100, 28)
   })
 }
+/** How far a tab has moved aside, making way for the one being moved. */
+const shift = (name: RegExp) =>
+  Number(/translate3d\((-?[\d.]+)px/.exec(tab(name).parentElement!.style.transform)?.[1] ?? 0)
 
 describe('moving a tab with the keyboard', () => {
   it('only Space picks a tab up: Enter is left to the tab', async () => {
@@ -109,6 +112,35 @@ describe('moving a tab with the keyboard', () => {
     expect(s().session.openTabIds).toEqual([ids[1], ids[0], ids[2]])
     expect(live).toHaveTextContent('Groceries is back at position 2 of 3.')
     neverAnId()
+  })
+
+  it('stays on its own side of the pinned tabs: no tab there makes way for it, or is said', async () => {
+    const { user, ids, s } = setup(['Todo', 'Alpha', 'Beta'])
+    act(() => {
+      s().togglePin(ids[0])
+      s().setActive(ids[2])
+    })
+    layOutTabs()
+    const live = screen.getByRole('status')
+    tab(/Beta/).focus()
+    await user.keyboard(' ')
+    await user.keyboard('{ArrowLeft}')
+    expect(live).toHaveTextContent('Beta moved to position 2 of 3.')
+    await user.keyboard('{ArrowLeft}')
+    expect(live).toHaveTextContent('Beta moved to position 2 of 3.')
+    expect(shift(/Todo/)).toBe(0)
+    await user.keyboard('{Enter}')
+    expect(s().session.openTabIds).toEqual([ids[0], ids[2], ids[1]])
+    expect(live).toHaveTextContent('Dropped Beta at position 2 of 3.')
+
+    // A pinned tab stays among the pinned ones.
+    tab(/Todo/).focus()
+    await user.keyboard(' ')
+    await user.keyboard('{ArrowRight}')
+    expect(live).toHaveTextContent('Picked up Todo. Position 1 of 3.')
+    expect(shift(/Beta/)).toBe(0)
+    await user.keyboard('{Enter}')
+    expect(s().session.openTabIds).toEqual([ids[0], ids[2], ids[1]])
   })
 })
 
@@ -248,6 +280,55 @@ describe('the tab menu offers only what would do something', () => {
     expect(await screen.findByRole('menuitem', { name: 'Close others' })).toHaveAttribute(
       'data-disabled',
     )
+  })
+})
+
+describe('moving a tab from its menu, without dragging it', () => {
+  const menuItem = async (title: RegExp, name: string) => {
+    fireEvent.contextMenu(tab(title))
+    return screen.findByRole('menuitem', { name })
+  }
+
+  it('Move right and Move left move it one place, and say where it is now', async () => {
+    const { ids, s, user } = setup()
+    await user.click(await menuItem(/Groceries/, 'Move right'))
+    expect(s().session.openTabIds).toEqual([ids[1], ids[0], ids[2]])
+    expect(screen.getByText('Groceries moved to position 2 of 3.')).toHaveAttribute(
+      'aria-live',
+      'polite',
+    )
+    await user.click(await menuItem(/Groceries/, 'Move left'))
+    expect(s().session.openTabIds).toEqual(ids)
+    expect(screen.getByText('Groceries moved to position 1 of 3.')).toBeInTheDocument()
+  })
+
+  it('keeps the moved tab in view, where the strip scrolls, and focus on it', async () => {
+    const { ids, s, user } = setup()
+    act(() => s().setActive(ids[0]))
+    const scrolled: Element[] = []
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this)
+    })
+    tab(/Groceries/).focus()
+    fireEvent.keyDown(tab(/Groceries/), { key: 'F10', shiftKey: true })
+    fireEvent.contextMenu(tab(/Groceries/))
+    await user.click(await screen.findByRole('menuitem', { name: 'Move right' }))
+    expect(scrolled).toContain(tab(/Groceries/).parentElement)
+    expect(tab(/Groceries/)).toHaveFocus()
+  })
+
+  it('are off at the ends of the strip, and where the tab would cross the pinned tabs', async () => {
+    const { ids, s, user } = setup()
+    act(() => s().togglePin(ids[0]))
+    const off = async (title: RegExp, name: string) => {
+      expect(await menuItem(title, name)).toHaveAttribute('data-disabled')
+      await user.keyboard('{Escape}')
+    }
+    await off(/Groceries/, 'Move left')
+    await off(/Groceries/, 'Move right')
+    await off(/Work/, 'Move left')
+    await off(/Ideas/, 'Move right')
+    expect(await menuItem(/Work/, 'Move right')).not.toHaveAttribute('data-disabled')
   })
 })
 
@@ -408,5 +489,21 @@ describe('holding a tab on a touch screen', () => {
     expect(t).toHaveAttribute('aria-pressed', 'true')
     expect(live).toHaveTextContent('Picked up Groceries')
     fireEvent.mouseUp(t, at(40))
+  })
+
+  it('a mouse drag keeps a tab off the pinned tabs too: none makes way for it, or is said', () => {
+    const { ids, s, live } = touchSetup()
+    act(() => s().togglePin(ids[0]))
+    layOutTabs()
+    const t = tab(/Ideas/)
+    fireEvent.pointerDown(t, { pointerType: 'mouse', button: 0, ...at(250) })
+    fireEvent.mouseDown(t, { button: 0, ...at(250) })
+    fireEvent.mouseMove(t, at(240))
+    // Over the pinned tab.
+    fireEvent.mouseMove(t, at(50))
+    expect(live).toHaveTextContent('Ideas moved to position 2 of 3.')
+    expect(shift(/Groceries/)).toBe(0)
+    fireEvent.mouseUp(t, at(50))
+    expect(s().session.openTabIds).toEqual([ids[0], ids[2], ids[1]])
   })
 })

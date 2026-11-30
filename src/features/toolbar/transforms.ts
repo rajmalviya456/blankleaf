@@ -375,8 +375,12 @@ export async function runTransform(view: EditorView, id: TransformId): Promise<v
     await applyTransform(view, id)
   } catch (e) {
     const { toast } = await import('../../ui/toast')
-    toast(e instanceof TransformError ? e.message : `Couldn’t ${TRANSFORMS[id].label}.`, {
-      tone: 'warn',
-    })
+    // Anything else is most likely its library not downloading (YAML's).
+    toast(
+      e instanceof TransformError
+        ? e.message
+        : `Couldn’t run ${TRANSFORMS[id].label}. Check your connection, then try again.`,
+      { tone: 'warn' },
+    )
   }
 }

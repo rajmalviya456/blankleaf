@@ -10,6 +10,7 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type UniqueIdentifier,
 } from '@dnd-kit/core'
 import { restrictToHorizontalAxis } from '@dnd-kit/modifiers'
 import {
@@ -19,7 +20,8 @@ import {
 } from '@dnd-kit/sortable'
 import { ChevronDown, Plus } from 'lucide-react'
 import { TemplateMenu } from '../templates/TemplateMenu'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { orderedTabs } from '../../store/selectors'
 import { getStore, useAppStore } from '../../store/store'
@@ -28,7 +30,7 @@ import { STILL_PX } from './TabContextMenu'
 import { TabItem } from './TabItem'
 import { TabOverflowMenu } from './TabOverflowMenu'
 import { requestCloseTab } from './requestCloseTab'
-import { tabAnnouncements, tabKeyboardCodes } from './tabDragA11y'
+import { canDropOn, tabAnnouncements, tabKeyboardCodes, tabMoveNews } from './tabDragA11y'
 
 /** Pixels a wheel "line" scrolls, for wheels that count in lines rather than pixels. */
 const LINE_PX = 40
@@ -81,7 +83,12 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
 
   const requestClose = requestCloseTab
 
+  // The tab being moved: it can go only to a place on its own side of the pinned tabs.
+  const [moving, setMoving] = useState<UniqueIdentifier | null>(null)
+  // Where Move left or Move right in a tab's menu put it.
+  const moved = useStore(tabMoveNews, (n) => n.said)
   const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setMoving(null)
     if (!over || active.id === over.id) return
     const ids = s().session.openTabIds
     s().moveTab(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))
@@ -97,7 +104,9 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
         collisionDetection={closestCenter}
         modifiers={[restrictToHorizontalAxis]}
         accessibility={{ announcements: tabAnnouncements }}
+        onDragStart={({ active }) => setMoving(active.id)}
         onDragEnd={onDragEnd}
+        onDragCancel={() => setMoving(null)}
       >
         <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
           <div
@@ -150,12 +159,16 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
                 key={n.id}
                 note={n}
                 active={n.id === activeId}
+                droppable={canDropOn(moving, n.id)}
                 onRequestClose={requestClose}
               />
             ))}
           </div>
         </SortableContext>
       </DndContext>
+      <p aria-live="polite" className="sr-only">
+        {moved}
+      </p>
       <button
         type="button"
         aria-label="New note"

@@ -279,9 +279,11 @@ describe('touch targets in the Library', () => {
     act(() => s().trashNote(ids[1]))
     const lib = await openLibrary()
     for (const tab of within(lib).getAllByRole('tab')) expect(tab.className).toMatch(/\bh-11\b/)
-    const chip = within(lib).getByRole('button', { name: 'a, 1 note' })
-    expect(chip.className).toContain('max-sm:min-h-11')
-    expect(chip.className).toContain('max-sm:min-w-11')
+    // Sized for touch (as on a touch laptop or tablet), not by the phone's width.
+    expect(within(lib).getByRole('button', { name: 'a, 1 note' })).toHaveClass(
+      'min-h-11',
+      'min-w-11',
+    )
 
     await user.click(within(lib).getByRole('tab', { name: 'Search' }))
     await user.type(await within(lib).findByRole('searchbox'), 'alpha')

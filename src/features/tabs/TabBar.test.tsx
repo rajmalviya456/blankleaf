@@ -74,6 +74,12 @@ describe('TabBar', () => {
     await user.click(tab(/second/))
     expect(s().notes[ids[0]].title).toBeNull()
     expect(s().notes[ids[0]].updatedAt).toBe(before)
+    // Nor does emptying the box: the name was automatic already, so nothing is saved.
+    await user.dblClick(tab(/Shopping/))
+    await user.clear(screen.getByRole('textbox', { name: /rename/i }))
+    await user.keyboard('{Enter}')
+    expect(s().notes[ids[0]].title).toBeNull()
+    expect(s().notes[ids[0]].updatedAt).toBe(before)
     // So the tab still follows the first line.
     act(() => s().updateContent(ids[0], 'Groceries\nmilk'))
     expect(tab(/Groceries/)).toBeInTheDocument()
@@ -116,6 +122,8 @@ describe('TabBar', () => {
       'Duplicate',
       'Tags…',
       'Open beside',
+      'Move left',
+      'Move right',
       'Close',
       'Close others',
       'Close to the right',
@@ -219,6 +227,86 @@ describe('TabBar', () => {
     await user.clear(input)
     await user.type(input, 'Plan{Enter}')
     expect(tab(/Plan/)).toHaveFocus()
+  })
+
+  it('switching to another app mid-rename keeps the box and what was typed', async () => {
+    const { user, ids, s } = setup()
+    await user.dblClick(tab(/first/))
+    const box = screen.getByRole('textbox', { name: /rename/i })
+    await user.clear(box)
+    await user.type(box, 'Meet')
+    // Cmd+Tab or Alt+Tab: the window loses the focus, and the box with it.
+    const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    onTestFinished(() => away.mockRestore())
+    fireEvent.blur(box)
+    expect(screen.getByRole('textbox', { name: /rename/i })).toHaveValue('Meet')
+    expect(s().notes[ids[0]].title).toBeNull()
+    // Back again: the typing carries on.
+    away.mockReturnValue(true)
+    fireEvent.focus(window)
+    expect(box).toHaveFocus()
+    await user.keyboard('ing{Enter}')
+    expect(s().notes[ids[0]].title).toBe('Meeting')
+  })
+
+  it('back from another app, the box has the focus again, even if the page let go of it', async () => {
+    const { user, ids, s } = setup()
+    await user.dblClick(tab(/first/))
+    const box = screen.getByRole('textbox', { name: /rename/i })
+    await user.clear(box)
+    await user.type(box, 'Meet')
+    const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    onTestFinished(() => away.mockRestore())
+    act(() => box.blur())
+    expect(box).toBeInTheDocument()
+    away.mockReturnValue(true)
+    act(() => void fireEvent.focus(window))
+    expect(box).toHaveFocus()
+    await user.keyboard('ing{Enter}')
+    expect(s().notes[ids[0]].title).toBe('Meeting')
+  })
+
+  it('back from another app by way of somewhere else in the app, the name is kept', async () => {
+    const { user, ids, s } = setup()
+    await user.dblClick(tab(/first/))
+    const box = screen.getByRole('textbox', { name: /rename/i })
+    await user.clear(box)
+    await user.type(box, 'Meet')
+    const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    onTestFinished(() => away.mockRestore())
+    act(() => box.blur())
+    // The click that brings the window back lands on another tab: a click away, as any other.
+    act(() => tab(/second/).focus())
+    away.mockReturnValue(true)
+    act(() => void fireEvent.focus(window))
+    expect(screen.queryByRole('textbox', { name: /rename/i })).toBeNull()
+    expect(s().notes[ids[0]].title).toBe('Meet')
+    expect(tab(/second/)).toHaveFocus()
+  })
+
+  it('starting a rename brings its tab into view first, and the box follows the strip', () => {
+    const { s } = setup(['first', 'second', 'third'])
+    const id = s().session.activeTabId!
+    const wrapper = tab(/third/).parentElement!
+    // The strip was scrolled away from the tab: it's off to the left, outside the strip.
+    let left = -300
+    wrapper.getBoundingClientRect = () => new DOMRect(left, 4, 120, 28)
+    const scrolled: Element[] = []
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this)
+      if (this === wrapper) left = 8
+    })
+    onTestFinished(() => spy.mockRestore())
+    act(() => s().setUi({ renamingId: id }))
+    expect(scrolled).toContain(wrapper)
+    const box = screen.getByRole('textbox', { name: /rename/i })
+    expect(box.style.left).toBe('8px')
+    // Scrolled while the box is open, the box stays over its tab.
+    left = 40
+    act(() => void fireEvent.scroll(screen.getByRole('tablist')))
+    expect(box.style.left).toBe('40px')
   })
 
   it('arrow keys move between tabs, Home and End jump to the ends', async () => {

@@ -56,3 +56,11 @@ export async function runTransform(view: EditorView, id: TransformId): Promise<v
 export async function runFormatCode(view: EditorView, language: LanguageId): Promise<void> {
   await (await load(() => import('./formatCode')))?.runFormatCode(view, language)
 }
+
+/** Change case or a line tool on the selection (or the note): their code loads on first use. */
+export async function runTextEdit(
+  apply: (edits: typeof import('./textEdits')) => unknown,
+): Promise<void> {
+  const edits = await load(() => import('./textEdits'))
+  if (edits) apply(edits)
+}

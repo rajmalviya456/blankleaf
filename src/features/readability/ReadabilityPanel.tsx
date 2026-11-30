@@ -1,13 +1,12 @@
 import { X } from 'lucide-react'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
-import { LONG_SENTENCE, readability } from '../../domain/readability'
+import { plural, WORD_COUNT_LIMIT } from '../../lib/textStats'
 import { useCalmValue } from '../../lib/useCalmValue'
 import { useAppStore } from '../../store/store'
 import { useBackStackEntry } from '../phone/useBackStackEntry'
 import { readabilityStore } from './readabilityStore'
-
-const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
+import { loadScorer, scorer } from './scorer'
 
 /** How easy the open note is to read, updated as you write. */
 export function ReadabilityPanel({ noteId }: { noteId: string }) {
@@ -15,11 +14,32 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
   const highlight = useStore(readabilityStore, (s) => s.highlight)
   const content = useCalmValue(useAppStore((s) => s.notes[noteId]?.content ?? ''))
   const open = openFor === noteId
-  const r = useMemo(() => (open ? readability(content) : null), [open, content])
+  // Scoring a note this long would hold up typing (its words aren't counted either): it isn't.
+  const tooLong = content.length > WORD_COUNT_LIMIT
+  // The scoring downloads the first time it's needed; if it can't, opening again tries again.
+  const [score, setScore] = useState(scorer)
+  const [failed, setFailed] = useState(false)
+  if (!open && failed) setFailed(false)
+  useEffect(() => {
+    if (!open || tooLong || score) return
+    let alive = true
+    void loadScorer().then(
+      (m) => alive && setScore(m),
+      () => alive && setFailed(true),
+    )
+    return () => {
+      alive = false
+    }
+  }, [open, tooLong, score])
+  const r = useMemo(
+    () => (open && score && !tooLong ? score.readability(content) : null),
+    [open, score, tooLong, content],
+  )
   // On a phone, Back closes the panel, not the app.
   useBackStackEntry(open, () => readabilityStore.getState().close())
-  if (!open || !r) return null
-  const perSentence = r.sentences ? Math.round(r.words / r.sentences) : 0
+  // Nothing to show for the moment the scoring takes to download.
+  if (!open || (!r && !tooLong && !failed)) return null
+  const perSentence = r?.sentences ? Math.round(r.words / r.sentences) : 0
   return (
     // On phones it sits under the note instead of over its last lines, so it never covers the
     // line being typed; at most half the height, so the note keeps room to write in.
@@ -29,14 +49,23 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
     >
       <div className="mb-2 flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-ui-13 font-medium text-fg">
-            {!r.words
-              ? 'Nothing to read yet'
-              : r.english
-                ? `Grade ${Math.round(r.grade)} · ${r.label}`
-                : 'Grade: English text only'}
+          <p role={r || tooLong ? undefined : 'alert'} className="text-ui-13 font-medium text-fg">
+            {tooLong
+              ? 'This note is too long to score.'
+              : !r
+                ? 'Couldn’t load Readability — check your connection.'
+                : !r.words
+                  ? 'Nothing to read yet'
+                  : r.english
+                    ? `Grade ${Math.round(r.grade)} · ${r.label}`
+                    : 'Grade: English text only'}
           </p>
-          {r.words > 0 && r.english && <p>Reading ease {r.ease} / 100</p>}
+          {tooLong && (
+            <p>
+              Readability works on notes of up to {WORD_COUNT_LIMIT.toLocaleString()} characters.
+            </p>
+          )}
+          {r && r.words > 0 && r.english && <p>Reading ease {r.ease} / 100</p>}
         </div>
         <button
           type="button"
@@ -47,16 +76,16 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
           <X size={13} />
         </button>
       </div>
-      {r.words > 0 && (
+      {r && r.words > 0 && (
         <>
           <p>
-            {plural(r.words, 'word')} · {plural(r.sentences, 'sentence')} · {perSentence} words a
-            sentence
+            {plural(r.words, 'word')} · {plural(r.sentences, 'sentence')} ·{' '}
+            {plural(perSentence, 'word')} a sentence
           </p>
           <div className="mt-2 flex items-center gap-2">
             <span className="flex-1">
               {plural(r.longSentences.length, 'long sentence')}{' '}
-              <span className="text-fg-faint">(over {LONG_SENTENCE} words)</span>
+              <span className="text-fg-faint">(over {score?.LONG_SENTENCE} words)</span>
             </span>
             <button
               type="button"
@@ -80,7 +109,7 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
               <ul className="flex flex-wrap gap-1">
                 {r.overused.map((o) => (
                   <li key={o.word} className="rounded bg-bg-hover px-1.5 py-0.5 text-fg">
-                    {o.word} ×{o.count}
+                    {o.word} ×{o.count.toLocaleString()}
                   </li>
                 ))}
               </ul>

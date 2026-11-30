@@ -1,7 +1,7 @@
 /**
- * The words in a stretch of text worth spell checking, with their positions. Code, links,
+ * The words in a stretch of text worth spell checking, with their positions. Code, math, links,
  * addresses, acronyms, camelCase names and words joined to digits are left out: they're
- * spelled the way they are on purpose.
+ * spelled the way they are on purpose. So are words in scripts there's no dictionary for.
  */
 export interface Word {
   word: string
@@ -11,13 +11,20 @@ export interface Word {
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 const SKIP = [
-  /`[^`\n]+`/g, // inline code
+  // Inline code, and math: $$x^2$$ (over lines, not past a blank one) or $x^2$, whose $ hug the
+  // formula with no digit after, so prices like $5 and $10 stay words. One pattern: a $ in code
+  // is code.
+  /`[^`\n]+`|\$\$(?:[^\n]|\n(?!\s*\n))+?\$\$|\$(?!\s)(?:[^$\n]*?[^\s$])?\$(?!\d)/g,
   /\b(?:https?:\/\/|www\.)[^\s<>()]+/g, // web addresses
   /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, // email addresses
   /\]\([^)\s]*\)/g, // a Markdown link's target
   /\[\[[^[\]\n]*\]\]/g, // [[note links]]
 ]
-const WORD = /\p{L}[\p{L}\p{M}'’]*/gu
+/**
+ * A word in the letters the dictionaries are written in: all Latin (languages.ts). Russian,
+ * Greek or Chinese words have no dictionary here, so they're left alone.
+ */
+const WORD = /\p{Script=Latin}[\p{Script=Latin}\p{M}'’]*/gu
 
 /** Whether `pos` is inside a fenced code block, counting the fences before it. */
 export function startsInFence(text: string, pos: number): boolean {
@@ -65,6 +72,23 @@ function skipped(text: string, inFence: boolean): [number, number][] {
 const deliberate = (w: string) => (w.length > 1 && w === w.toUpperCase()) || /\p{Ll}\p{Lu}/u.test(w)
 
 /**
+ * Whether the character at `i`, next to a word, makes it part of a name in code: a digit (v2),
+ * or an underscore with more of the name past it (user_name). An underscore with nothing past
+ * it is emphasis: _this_ or __this__.
+ */
+const joined = (text: string, i: number, step: 1 | -1) =>
+  /\d/.test(text[i] ?? '') || (text[i] === '_' && /[\p{L}\d]/u.test(text[i + step] ?? ''))
+
+/**
+ * Prefixes written with a hyphen, which the dictionaries don't list alone: pre-war, de-icing,
+ * un-American. The word after the hyphen is still checked.
+ */
+const PREFIXES = new Set(
+  `bi co cyber de eco geo hiper inter intra mini mis multi neo post pre proto pseudo quasi semi
+  socio sub super tri un uni vice`.split(/\s+/),
+)
+
+/**
  * The words to check in `text`, which starts at `offset` in the note. `inFence`: the text starts
  * inside a code block (when checking only part of a big note).
  */
@@ -83,8 +107,8 @@ export function wordsToCheck(text: string, offset: number, inFence = false): Wor
     const from = m.index
     const to = from + word.length
     if (word.length < 2 || deliberate(word) || inSkip(from, to)) continue
-    // Joined to a digit or underscore: an identifier or code, like v2 or user_name.
-    if (/[\d_]/.test(text[from - 1] ?? '') || /[\d_]/.test(text[to] ?? '')) continue
+    if (joined(text, from - 1, -1) || joined(text, to, 1)) continue
+    if (text[to] === '-' && PREFIXES.has(word.toLowerCase())) continue
     out.push({ word, from: offset + from, to: offset + to })
   }
   return out

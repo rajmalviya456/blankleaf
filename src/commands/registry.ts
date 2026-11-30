@@ -160,9 +160,11 @@ export const COMMANDS: Command[] = [
     id: 'tab.next',
     title: 'Next tab',
     section: 'Tabs',
+    // On a Mac, ⌃⌥[ and ⌃⌥] collapse and open every section of a note (the editor's keys), so
+    // tabs take ⌃⌥Tab there. In a browser tab, Ctrl+PgDn and PgUp are the browser's own.
     shortcuts: [
-      { code: 'BracketRight', mod2: true },
-      { code: 'PageDown', mod: true },
+      { code: 'BracketRight', mod2: true, mac: { code: 'Tab', mod2: true } },
+      { code: 'PageDown', mod: true, standaloneOnly: true },
     ],
     when: (s) => s.session.openTabIds.length > 1,
     run: (ctx) => st(ctx).nextTab(1),
@@ -172,8 +174,8 @@ export const COMMANDS: Command[] = [
     title: 'Previous tab',
     section: 'Tabs',
     shortcuts: [
-      { code: 'BracketLeft', mod2: true },
-      { code: 'PageUp', mod: true },
+      { code: 'BracketLeft', mod2: true, mac: { code: 'Tab', mod2: true, shift: true } },
+      { code: 'PageUp', mod: true, standaloneOnly: true },
     ],
     when: (s) => s.session.openTabIds.length > 1,
     run: (ctx) => st(ctx).nextTab(-1),
@@ -453,6 +455,7 @@ export const COMMANDS: Command[] = [
       // the toolbar's Outline menu instead.
       if (showOutlineInMenu()) return
       st(ctx).updateSettings({ showOutline: !st(ctx).settings.showOutline })
+      focusNoteIfLost(ctx)
     },
   },
   {
@@ -555,7 +558,10 @@ export const COMMANDS: Command[] = [
       { code: 'Period', mod: true },
       { code: 'KeyZ', mod2: true },
     ],
-    run: (ctx) => st(ctx).toggleZen(),
+    run: (ctx) => {
+      st(ctx).toggleZen()
+      focusNoteIfLost(ctx)
+    },
   },
   {
     id: 'view.theme',
@@ -725,6 +731,26 @@ export const COMMANDS: Command[] = [
     },
   })),
 ]
+
+/**
+ * Zen mode hides the tabs, the sidebar and the toolbar, and Alt+O the outline: focus on one of
+ * them would be lost to the page as it goes, so the cursor goes back into the note instead.
+ * Chosen in the palette, the palette hands focus back itself as it closes.
+ */
+function focusNoteIfLost(ctx: CommandContext) {
+  if (document.activeElement?.closest('[role="dialog"]')) return
+  setTimeout(() => {
+    const now = document.activeElement
+    if (now && now !== document.body) return
+    const id = activeId(ctx)
+    const view = id ? viewForNote(id) : null
+    // The editor's own focus() puts its cursor back where it was; a note showing only its
+    // preview takes focus on the preview.
+    if (view) view.focus()
+    else
+      document.querySelector<HTMLElement>('main .np-preview-pane')?.focus({ preventScroll: true })
+  })
+}
 
 /** Phones: show a Library section (the laptop sidebar isn't on screen). */
 function openLibrary(section: 'search' | 'trash') {

@@ -264,19 +264,25 @@ function ReadyView({
             line, not left alone on the line above. */}
         <div data-banner className="flex min-w-0 flex-1 gap-3 max-sm:basis-full max-sm:gap-2">
           <Lock size={13} className="mt-[3px] shrink-0 text-accent" />
-          <div className="min-w-0 flex-1 truncate text-fg max-sm:whitespace-normal">
-            {/* The page's heading, inline in the banner: where focus goes when the note opens. */}
-            <h1 ref={heading} tabIndex={-1} className={`inline ${FOCUS_TARGET}`}>
-              <b className="font-semibold">Shared note</b> · {title}
-            </h1>{' '}
-            ·{' '}
-            {expired ? (
-              <span className="text-warn">
-                This link has expired · you can still save your copy
+          {/* A long title is cut short on its own, so the time left always shows: beside it, or
+              on a line of its own when the two don't fit (the dot before it is cut off there). */}
+          <div className="flex min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden text-fg">
+            {/* The page's heading, in the banner: where focus goes when the note opens. */}
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              className={`min-w-0 truncate max-sm:whitespace-normal ${FOCUS_TARGET}`}
+            >
+              <b className="font-semibold">Shared note</b> · <span title={title}>{title}</span>
+            </h1>
+            <p className={`relative ${expired ? 'text-warn' : 'tabular-nums'}`}>
+              <span aria-hidden="true" className="absolute right-full w-3 text-center text-fg">
+                ·
               </span>
-            ) : (
-              <span className="tabular-nums">expires in {label}</span>
-            )}
+              {expired
+                ? 'This link has expired · you can still save your copy'
+                : `expires in ${label}`}
+            </p>
           </div>
         </div>
         {snapshot.mode === 'markdown' && (
@@ -313,8 +319,13 @@ function ReadyView({
           <X size={14} />
         </button>
       </header>
-      {/* Focusable, so the note can be scrolled from the keyboard (a preview may have no links). */}
-      <main aria-label="Shared note" tabIndex={0} className="min-h-0 flex-1 overflow-auto">
+      {/* Focusable, so the note can be scrolled from the keyboard (a preview may have no links).
+          On paper it grows to fit the note (the bar above is left off, see index.css). */}
+      <main
+        aria-label="Shared note"
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-auto print:overflow-visible"
+      >
         {/* Keyed so "Show source" / "Preview" get a fresh try after a failure. */}
         <ShareErrorBoundary
           key={preview ? 'preview' : 'source'}
@@ -325,22 +336,29 @@ function ReadyView({
               <MarkdownPreview source={snapshot.content} remoteImages={false} />
             </Suspense>
           ) : (
-            <CodeMirror
-              value={snapshot.content}
-              editable={false}
-              // Read-only too, so Tab moves on from the text instead of indenting it.
-              readOnly
-              basicSetup={false}
-              theme={calmEditorTheme}
-              extensions={extensions}
-              height="100%"
-              // The editor's own font, as the app would show the note (its settings aren't here).
-              style={
-                {
-                  '--editor-font': editorFontStack(effectiveEditorFont(DEFAULT_SETTINGS, note)),
-                } as CSSProperties
-              }
-            />
+            <>
+              <CodeMirror
+                value={snapshot.content}
+                editable={false}
+                // Read-only too, so Tab moves on from the text instead of indenting it.
+                readOnly
+                basicSetup={false}
+                theme={calmEditorTheme}
+                extensions={extensions}
+                height="100%"
+                className="print:hidden"
+                // The editor's own font, as the app would show the note (its settings aren't here).
+                style={
+                  {
+                    '--editor-font': editorFontStack(effectiveEditorFont(DEFAULT_SETTINGS, note)),
+                  } as CSSProperties
+                }
+              />
+              {/* On paper, the whole text: the editor draws only the lines in view. */}
+              <pre className="hidden font-mono text-[10pt] leading-normal wrap-anywhere whitespace-pre-wrap text-fg print:block">
+                {snapshot.content}
+              </pre>
+            </>
           )}
         </ShareErrorBoundary>
       </main>

@@ -79,8 +79,11 @@ function Form({ noteId }: { noteId: string }) {
         <TriangleAlert size={15} className="mt-0.5 shrink-0 text-warn" />
         <span>
           <strong>If you forget this password, this note is gone for good.</strong> Nobody can reset
-          it. Earlier versions are deleted and active share links stop. A title you chose stays
-          visible.
+          it. Earlier versions are deleted and active share links stop.{' '}
+          {/* Locking leaves tags as they are: in the notes list, the tag filter and search. */}
+          {note?.tags?.length
+            ? 'A title you chose and the note’s tags stay visible.'
+            : 'A title you chose stays visible.'}
         </span>
       </Dialog.Description>
       <div className="flex flex-col gap-1 text-ui-12.5 text-fg-muted">

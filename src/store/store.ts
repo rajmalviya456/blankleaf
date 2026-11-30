@@ -400,9 +400,16 @@ export function createAppStore(
       },
 
       renameNote(id, title) {
+        const note = get().notes[id]
+        if (!note) return
         const trimmed = title.trim()
+        // Emptied, a locked note is called what it's called after a reload: its first line
+        // stays sealed.
+        const next = trimmed || (note.locked ? LOCKED_TITLE : null)
+        // The name it had, or none when it had none: not an edit, and nothing to save.
+        if (next === (note.title?.trim() || null)) return
         // Typed by the person: a title that stays when the note is locked.
-        patchNote(id, { title: trimmed || null, titleFromText: trimmed ? false : undefined }, true)
+        patchNote(id, { title: next, titleFromText: trimmed ? false : undefined }, true)
       },
 
       togglePin(id) {

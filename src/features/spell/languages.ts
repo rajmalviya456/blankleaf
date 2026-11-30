@@ -6,6 +6,7 @@
 export type SpellLanguage = 'en-US' | 'en-GB' | 'en-AU' | 'en-CA' | 'es'
 export type SpellLanguageSetting = 'auto' | SpellLanguage
 
+/** All written in Latin letters: words in other scripts aren't checked (see WORD in words.ts). */
 export const SPELL_LANGUAGES: readonly { id: SpellLanguage; label: string; pkg: string }[] = [
   { id: 'en-US', label: 'English (US)', pkg: 'dictionary-en' },
   { id: 'en-GB', label: 'English (UK)', pkg: 'dictionary-en-gb' },

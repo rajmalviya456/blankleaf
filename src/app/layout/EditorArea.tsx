@@ -21,7 +21,7 @@ import { PreviewBoundary } from '../../features/editor/PreviewBoundary'
 import { openLink } from '../../features/links/openLink'
 import { Editor } from '../../features/editor/Editor'
 import { Toolbar } from '../../features/toolbar/Toolbar'
-import { ReadabilityPanel } from '../../features/readability/ReadabilityPanel'
+import { ReadabilityLoader } from '../../features/readability/ReadabilityLoader'
 import { OutlinePanel } from '../../features/outline/OutlinePanel'
 import { SampleHint } from '../../features/sample/SampleHint'
 import { VoiceStatus } from '../../features/voice/VoiceStatus'
@@ -432,7 +432,7 @@ function SideNote({ activeId }: { activeId: string }) {
           <OpenNote key={note.id} noteId={note.id} side />
           <VoiceStatus noteId={note.id} />
           <DetectChip noteId={note.id} />
-          <ReadabilityPanel key={`readability-${note.id}`} noteId={note.id} />
+          <ReadabilityLoader key={`readability-${note.id}`} noteId={note.id} />
         </div>
       )}
     </section>
@@ -469,7 +469,7 @@ export function EditorArea({
             <VoiceStatus noteId={activeId} />
             {!zen && <SampleHint noteId={activeId} />}
             {!zen && <DetectChip noteId={activeId} />}
-            {!zen && <ReadabilityPanel key={`readability-${activeId}`} noteId={activeId} />}
+            {!zen && <ReadabilityLoader key={`readability-${activeId}`} noteId={activeId} />}
           </div>
           {!viewOverride && <Outline key={`outline-${activeId}`} noteId={activeId} />}
           {!viewOverride && <SideNote activeId={activeId} />}

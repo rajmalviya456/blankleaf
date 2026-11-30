@@ -502,6 +502,17 @@ describe('a storage problem while locking', () => {
   })
 })
 
+it('the lock warning says a tagged note’s tags stay readable, as its title does', async () => {
+  const { s, id } = setup({ title: 'Bank', tags: ['money'] })
+  render(<LockDialog />)
+  act(() => lockStore.getState().open(id))
+  const dialog = await screen.findByRole('dialog', { name: 'Lock with password' })
+  expect(dialog).toHaveAccessibleDescription(/A title you chose and the note’s tags stay visible\./)
+  act(() => s().setNoteTags(id, []))
+  expect(dialog).toHaveAccessibleDescription(/A title you chose stays visible\./)
+  expect(dialog).not.toHaveAccessibleDescription(/tags/)
+})
+
 it('the lock dialog insists on a matching password and the warning', async () => {
   const { s, id } = setup()
   const user = userEvent.setup()

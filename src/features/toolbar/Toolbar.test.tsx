@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EditorView } from '@codemirror/view'
 import { stubMedia } from '../../../tests/media'
@@ -90,6 +90,19 @@ describe('Toolbar', () => {
     expect(s().notes[id].language).toBe('plaintext')
   })
 
+  it('Normal text on a plain note with no heading leaves it a plain note, with no message', async () => {
+    const user = userEvent.setup()
+    const { id, s } = setup('ship tabs', false)
+    act(() => toastStore.getState().clear())
+    await user.click(screen.getByRole('button', { name: 'Heading' }))
+    await user.click(await screen.findByRole('menuitem', { name: /Normal text/ }))
+    expect(s().notes[id].mode).toBe('plain')
+    expect(s().notes[id].content).toBe('ship tabs')
+    expect(toastStore.getState().toasts).toEqual([])
+    // Its text tools stay.
+    expect(screen.getByRole('button', { name: 'Change case' })).toBeInTheDocument()
+  })
+
   it('Undo on the Markdown switch keeps later typing', async () => {
     const user = userEvent.setup()
     const { view, id, s } = setup('ship tabs', false)
@@ -155,7 +168,7 @@ describe('Toolbar', () => {
     const { id, s } = setup('b\na', false)
     await user.click(screen.getByRole('button', { name: 'Line tools' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Sort lines A→Z' }))
-    expect(s().notes[id].content).toBe('a\nb')
+    await waitFor(() => expect(s().notes[id].content).toBe('a\nb'))
   })
 
   it('enables undo and redo only when there is history', async () => {

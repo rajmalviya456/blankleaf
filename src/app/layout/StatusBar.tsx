@@ -1,7 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { SaveAnnouncer } from '../../ui/SaveAnnouncer'
 import { AlertTriangle, Check, History, Loader, Share2, MoreHorizontal } from 'lucide-react'
-import { useDeferredValue, useMemo, type ReactNode } from 'react'
+import { useDeferredValue, useMemo, useState, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 import { useIsTouch } from '../../lib/media'
 import { useCalmValue } from '../../lib/useCalmValue'
@@ -10,15 +10,18 @@ import { unlockedStore } from '../../features/lock/lockStore'
 import { tagsStore } from '../../features/tags/tagsStore'
 import {
   lineColAt,
+  plural,
   readingMinutes,
   selectionLabel,
   selectionStats,
   textStats,
+  WORD_COUNT_LIMIT,
 } from '../../lib/textStats'
 import { goalStore } from '../../features/goal/goalStore'
 import { editingNote } from '../../store/selectors'
 import { getStore, useAppStore } from '../../store/store'
 import { FormatPicker } from '../../features/editor/FormatPicker'
+import { useSelectedRanges } from '../../features/editor/selectedRanges'
 import { onRadioKey } from '../../features/settings/radioKeys'
 import { LinkedFromMenu } from '../../features/links/LinkedFrom'
 import { shareStore } from '../../features/share/shareStore'
@@ -44,9 +47,6 @@ function Divider({ className = '' }: { className?: string }) {
 /** The bar's buttons on touch screens: 44px, as fingers need (as in the notes list). */
 const TAP = 'min-h-11 min-w-11'
 const tap = (touch: boolean) => (touch ? TAP : '')
-
-/** Above this size, skip word counting so typing stays smooth. */
-const WORD_COUNT_LIMIT = 2_000_000
 
 /**
  * The save state, shown; screen readers hear only problems (SaveAnnouncer), since saving
@@ -140,25 +140,57 @@ function GoalButton({ note, words }: { note: Note; words: number }) {
   const goal = note.wordGoal
   const reached = goal !== undefined && words >= goal
   return (
-    <button
-      type="button"
-      aria-label={
-        goal === undefined
-          ? 'Set a word goal'
-          : `Word goal: ${words} of ${goal} words${reached ? ', reached' : ''}`
-      }
-      title="Word goal for this note"
-      onClick={() => goalStore.getState().open(note.id)}
-      className={[
-        'rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg max-md:hidden',
-        tap(touch),
-        reached ? 'font-medium text-accent' : '',
-      ].join(' ')}
-    >
-      {goal === undefined
-        ? 'Goal'
-        : `${words.toLocaleString()} / ${goal.toLocaleString()}${reached ? ' ✓' : ''}`}
-    </button>
+    <>
+      <button
+        type="button"
+        aria-label={
+          goal === undefined
+            ? 'Set a word goal'
+            : `Word goal: ${words.toLocaleString()} of ${plural(goal, 'word')}${reached ? ', reached' : ''}`
+        }
+        title="Word goal for this note"
+        onClick={() => goalStore.getState().open(note.id)}
+        className={[
+          'rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg max-md:hidden',
+          tap(touch),
+          reached ? 'font-medium text-accent' : '',
+        ].join(' ')}
+      >
+        {goal === undefined
+          ? 'Goal'
+          : `${words.toLocaleString()} / ${goal.toLocaleString()}${reached ? ' ✓' : ''}`}
+      </button>
+      <GoalAnnouncer noteId={note.id} goal={goal} reached={reached} />
+    </>
+  )
+}
+
+/**
+ * Tells screen readers once that the goal is reached, as the word that reaches it is typed: not
+ * at each word after it, nor for a note opened (or a goal set) already past it. It's said again
+ * only once the count has dropped below the goal and reached it again.
+ */
+function GoalAnnouncer({
+  noteId,
+  goal,
+  reached,
+}: {
+  noteId: string
+  goal: number | undefined
+  reached: boolean
+}) {
+  const [seen, setSeen] = useState({ noteId, goal, reached })
+  const [text, setText] = useState('')
+  // React's way to follow a change between renders: adjust state while rendering.
+  if (noteId !== seen.noteId || goal !== seen.goal || reached !== seen.reached) {
+    setSeen({ noteId, goal, reached })
+    const crossed = noteId === seen.noteId && goal === seen.goal && reached
+    setText(crossed ? 'Word goal reached' : '')
+  }
+  return (
+    <span role="status" aria-label="Word goal" className="sr-only">
+      {text}
+    </span>
   )
 }
 
@@ -268,9 +300,9 @@ function NoteInfo({ note }: { note: Note }) {
   const spellcheck = useAppStore((s) => s.settings.spellcheck)
   const liveMarkdown = useAppStore((s) => s.settings.liveMarkdown)
   const head = useAppStore((s) => s.session.perTab[note.id]?.head ?? 0)
-  const anchor = useAppStore((s) => s.session.perTab[note.id]?.anchor)
+  const ranges = useSelectedRanges(note.id)
   const content = useDeferredValue(note.content)
-  const selected = selectionStats(content, anchor, head)
+  const selected = selectionStats(content, ranges)
   const { line, col } = lineColAt(content, head)
   // Counting every word of a big note on each keystroke slows typing: count when typing pauses.
   const calm = useCalmValue(note.content)
@@ -300,9 +332,11 @@ function NoteInfo({ note }: { note: Note }) {
               Ln {counts.line}, Col {counts.col}
             </span>
             <span className={counts.selected ? 'max-md:hidden' : undefined}>
-              {!counts.big && `${counts.words.toLocaleString()} words · `}
-              {counts.chars.toLocaleString()} chars
-              {!counts.big && counts.words > 0 && ` · ${readingMinutes(counts.words)} min read`}
+              {!counts.big && `${plural(counts.words, 'word')} · `}
+              {plural(counts.chars, 'char')}
+              {!counts.big &&
+                counts.words > 0 &&
+                ` · ${readingMinutes(counts.words).toLocaleString()} min read`}
             </span>
             {!note.locked && !big && <GoalButton note={note} words={words} />}
             {counts.selected && <span className="text-fg">{selectionLabel(counts.selected)}</span>}

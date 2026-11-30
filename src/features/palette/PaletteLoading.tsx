@@ -25,8 +25,9 @@ export function PaletteLoading() {
             placeholder="Type a command or note title…"
             onChange={(e) => typeWhileLoading(e.target.value)}
             onKeyDown={(e) => {
-              // Not an Enter that only confirms Japanese or Chinese input.
-              if (e.key === 'Enter' && !composing(e)) submitPendingQuery()
+              // Not an Enter or Escape that only confirms or cancels Japanese or Chinese input.
+              if (composing(e)) return
+              if (e.key === 'Enter') submitPendingQuery()
               if (e.key === 'Escape') {
                 getStore().getState().setUi({ paletteOpen: false })
                 refocus(opener)

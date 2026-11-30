@@ -25,7 +25,13 @@ const BUILT_IN = ['Blankleaf']
 
 export function createChecker(aff: string, dic: string, personal: string[]): Checker {
   const spell = nspell(aff, dic)
-  for (const w of [...BUILT_IN, ...personal]) spell.add(w)
+  // Kept with straight apostrophes, as words are looked up, and with the possessive: Zorbex's.
+  const add = (word: string) => {
+    const w = plain(word)
+    spell.add(w)
+    if (!/'s$/i.test(w)) spell.add(`${w}'s`)
+  }
+  for (const w of [...BUILT_IN, ...personal]) add(w)
   return {
     correct: (word) => spell.correct(plain(word)),
     // Swapped letters are the commonest typo, but the dictionary ranks them low: put them first.
@@ -34,6 +40,6 @@ export function createChecker(aff: string, dic: string, personal: string[]): Che
       const swapped = swaps(w).filter((s) => s !== w && spell.correct(s))
       return [...new Set([...swapped, ...spell.suggest(w)])].slice(0, MAX_SUGGESTIONS)
     },
-    add: (word) => void spell.add(plain(word)),
+    add,
   }
 }

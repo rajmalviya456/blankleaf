@@ -1,5 +1,6 @@
 import { stubMedia } from '../../tests/media'
 import { CLOSED_STACK_MAX, DEFAULT_SETTINGS, newNoteDraft } from '../domain/defaults'
+import { displayTitle } from '../domain/title'
 import type { LockedContent, Note } from '../domain/types'
 import { startOnBlankLeaf } from './freshStart'
 import { activeNote, liveNotesSorted, orderedTabs, trashedNotes } from './selectors'
@@ -162,6 +163,20 @@ describe('app store: notes', () => {
     expect(s().notes[id].title).toBe('Plan')
     s().renameNote(id, '   ')
     expect(s().notes[id].title).toBeNull()
+  })
+
+  it('a rename that leaves the name as it was changes nothing', () => {
+    const { store, s } = setup()
+    const id = filled(store, 'Shopping\nmilk')
+    const automatic = s().notes[id]
+    // Emptied when it was automatic already: not an edit, nothing to save.
+    s().renameNote(id, '')
+    s().renameNote(id, '   ')
+    expect(s().notes[id]).toBe(automatic)
+    s().renameNote(id, 'Plan')
+    const named = s().notes[id]
+    s().renameNote(id, ' Plan ')
+    expect(s().notes[id]).toBe(named)
   })
 
   it('updateContent bumps updatedAt', () => {
@@ -441,6 +456,21 @@ describe('app store: locked notes', () => {
     s().applyLock(id, { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: id }, 'Locked')
     s().updateContent(id, 'secret again')
     expect(s().notes[id].content).toBe('')
+  })
+
+  it('renamed to nothing, it is called “Locked note” at once, as it is after a reload', () => {
+    const { store, s } = setup()
+    const id = filled(store, 'secret')
+    s().applyLock(id, { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: id }, 'Plan')
+    s().renameNote(id, '')
+    expect(displayTitle(s().notes[id])).toBe('Locked note')
+    // That's its automatic name: emptying the box again changes nothing.
+    const before = s().notes[id]
+    s().renameNote(id, '')
+    expect(s().notes[id]).toBe(before)
+    // Unlocked, it's named after its first line again.
+    s().removeLock(id, 'secret')
+    expect(displayTitle(s().notes[id])).toBe('secret')
   })
 })
 

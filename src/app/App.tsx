@@ -39,6 +39,7 @@ import { refocus } from '../ui/refocus'
 import { Toaster } from '../ui/Toaster'
 import { useIsPhone, useIsTouch } from '../lib/media'
 import { PhoneShell } from '../features/phone/PhoneShell'
+import { DropStaleTagFilter } from '../features/sidebar/NotesList'
 import { useKeyboardClearance } from '../features/phone/useKeyboardInset'
 import { EditorArea } from './layout/EditorArea'
 import { Rail } from './layout/Rail'
@@ -322,6 +323,8 @@ export function App() {
       <Dialogs />
       <DropZone />
       <Toaster />
+      {/* Tags change while no notes list shows: a phone's Library closed, zen mode. */}
+      <DropStaleTagFilter />
     </>
   )
 }

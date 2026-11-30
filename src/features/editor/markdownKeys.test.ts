@@ -4,7 +4,7 @@ import { forceParsing } from '@codemirror/language'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MARKDOWN_SHORTCUTS, markdownKeys, shortcutText } from './markdownKeys'
+import { digitShortcut, MARKDOWN_SHORTCUTS, markdownKeys, shortcutText } from './markdownKeys'
 
 let view: EditorView | null = null
 afterEach(() => view?.destroy())
@@ -97,6 +97,48 @@ describe('Markdown shortcuts', () => {
   it('every shortcut has a label for the shortcuts sheet', () => {
     expect(MARKDOWN_SHORTCUTS.length).toBeGreaterThanOrEqual(12)
     for (const s of MARKDOWN_SHORTCUTS) expect(s.label).toBeTruthy()
+  })
+})
+
+describe('the digit keys on other keyboard layouts', () => {
+  /** A key press as the browser sends it to the note's text (jsdom is not a Mac). */
+  function keyDown(v: EditorView, init: KeyboardEventInit & { keyCode: number }) {
+    const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+    // jsdom has no keyCode in the init dictionary.
+    Object.defineProperty(e, 'keyCode', { value: init.keyCode })
+    v.contentDOM.dispatchEvent(e)
+    return e
+  }
+
+  it('Ctrl+Shift+7 makes a numbered list where Shift+7 types "/" (German), not a comment', () => {
+    const v = editor('milk', 2)
+    const e = keyDown(v, { key: '/', code: 'Digit7', keyCode: 55, ctrlKey: true, shiftKey: true })
+    expect(v.state.doc.toString()).toBe('1. milk')
+    expect(e.defaultPrevented).toBe(true)
+  })
+
+  it('go by the key’s place, with ⌘ on a Mac', () => {
+    const at = (init: KeyboardEventInit, mac = false) =>
+      digitShortcut(new KeyboardEvent('keydown', init), mac)?.label
+    expect(at({ key: '/', code: 'Digit7', ctrlKey: true, shiftKey: true })).toBe('Numbered list')
+    expect(at({ key: '(', code: 'Digit8', ctrlKey: true, shiftKey: true })).toBe('Bulleted list')
+    expect(at({ key: '/', code: 'Digit7', metaKey: true, shiftKey: true }, true)).toBe(
+      'Numbered list',
+    )
+    // Option types ™ on the 2 key, but with ⌘ it's the heading.
+    expect(at({ key: '™', code: 'Digit2', metaKey: true, altKey: true }, true)).toBe('Heading 2')
+    expect(at({ key: '2', code: 'Digit2', ctrlKey: true, altKey: true })).toBe('Heading 2')
+  })
+
+  it('leave what Ctrl+Alt types as AltGr to the typing (German ², }, French ~)', () => {
+    const at = (init: KeyboardEventInit) =>
+      digitShortcut(new KeyboardEvent('keydown', init), false)?.label
+    expect(at({ key: '²', code: 'Digit2', ctrlKey: true, altKey: true })).toBeUndefined()
+    expect(at({ key: '}', code: 'Digit0', ctrlKey: true, altKey: true })).toBeUndefined()
+    expect(at({ key: 'Dead', code: 'Digit2', ctrlKey: true, altKey: true })).toBeUndefined()
+    // Nor anything without its modifiers: Ctrl+7, ⌘⇧7 away from a Mac.
+    expect(at({ key: '7', code: 'Digit7', ctrlKey: true })).toBeUndefined()
+    expect(at({ key: '/', code: 'Digit7', metaKey: true, shiftKey: true })).toBeUndefined()
   })
 })
 

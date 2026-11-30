@@ -1,19 +1,16 @@
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { history, undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  changeCase,
-  dedupeLines,
   insertCodeBlock,
   insertLink,
   insertText,
   setHeading,
-  sortLines,
   toggleInline,
   toggleLinePrefix,
-  trimLines,
 } from './editCommands'
+import { changeCase, dedupeLines, sortLines, trimLines } from './textEdits'
 
 const views: EditorView[] = []
 afterEach(() => views.splice(0).forEach((v) => v.destroy()))
@@ -113,6 +110,55 @@ describe('toggleInline', () => {
     expect(text(w)).toBe('1. one\n\n> two\n## three\n- [ ] four ')
     undo(w)
     expect(text(w)).toBe('1. _one_\n\n> _two_\n## _three_\n- [ ] _four_ ')
+  })
+  it('makes a line with some bold words in it all bold, without unbolding them', () => {
+    const v = all('**Note:** see **docs**')
+    toggleInline(v, '**')
+    expect(text(v)).toBe('**Note: see docs**')
+    expect(selected(v)).toBe('Note: see docs')
+    toggleInline(v, '**')
+    expect(text(v)).toBe('Note: see docs')
+    const w = make('[see **docs** now]')
+    toggleInline(w, '**')
+    expect(text(w)).toBe('**see docs now**')
+    expect(selected(w)).toBe('see docs now')
+    const x = make('**[a** b **c]**')
+    toggleInline(x, '**')
+    expect(text(x)).toBe('**a b c**')
+    const y = all('_a_ and _b_')
+    toggleInline(y, '_')
+    expect(text(y)).toBe('_a and b_')
+    const z = all('**a**\nb **c**')
+    toggleInline(z, '**')
+    expect(text(z)).toBe('**a**\n**b c**')
+    toggleInline(z, '**')
+    expect(text(z)).toBe('a\nb c')
+  })
+  it('italicises part of a word with *, keeping its underscores (snake_case, __init__)', () => {
+    const v = withRanges('my_var_name', [3, 6])
+    toggleInline(v, '_')
+    expect(text(v)).toBe('my_*var*_name')
+    expect(selected(v)).toBe('var')
+    toggleInline(v, '_')
+    expect(text(v)).toBe('my_var_name')
+    const w = withRanges('__init__', [2, 6])
+    toggleInline(w, '_')
+    expect(text(w)).toBe('__*init*__')
+    // A double-click selects all of it.
+    const x = all('__init__')
+    toggleInline(x, '_')
+    expect(text(x)).toBe('*__init__*')
+    toggleInline(x, '_')
+    expect(text(x)).toBe('__init__')
+    const y = all('my_var and _x_')
+    toggleInline(y, '_')
+    expect(text(y)).toBe('_my_var and x_')
+    toggleInline(y, '_')
+    expect(text(y)).toBe('my_var and x')
+    // Bold's stars are not a word: italic in bold is still _.
+    const z = make('**[bold]**')
+    toggleInline(z, '_')
+    expect(text(z)).toBe('**_bold_**')
   })
 })
 
@@ -254,6 +300,23 @@ describe('line prefixes', () => {
     expect(text(w)).toBe('- ## item')
   })
 
+  it('knows a list numbered 1) as a list', () => {
+    const v = all('1) a\n2) b')
+    toggleLinePrefix(v, '1. ')
+    expect(text(v)).toBe('a\nb')
+    const w = make('[1) a]')
+    toggleInline(w, '**')
+    expect(text(w)).toBe('1) **a**')
+    const x = make('1) |a')
+    setHeading(x, 2)
+    expect(text(x)).toBe('1) ## a')
+  })
+  it('takes a quote off across a blank line', () => {
+    const v = all('> a\n\n> b')
+    toggleLinePrefix(v, '> ')
+    expect(text(v)).toBe('a\n\nb')
+  })
+
   it('switches a list from one kind to another', () => {
     const v = all('- a\n- b\n- c')
     toggleLinePrefix(v, '1. ')
@@ -325,6 +388,18 @@ describe('text tools', () => {
     trimLines(w)
     expect(text(w)).toBe('  x\n\ty')
   })
+  it('says what the line tools did, for screen readers, nothing changed included', () => {
+    const said = (v: EditorView) => v.dom.querySelector('.cm-announced')?.textContent
+    const v = make('b\na\n|a')
+    sortLines(v)
+    expect(said(v)).toBe('Lines sorted.')
+    dedupeLines(v)
+    expect(said(v)).toBe('Duplicate lines removed.')
+    dedupeLines(v)
+    expect(said(v)).toBe('No duplicate lines.')
+    trimLines(v)
+    expect(said(v)).toBe('No trailing spaces.')
+  })
   it('sorts only the selected lines', () => {
     const v = make('z\n[b\na]\ny')
     sortLines(v)
@@ -359,5 +434,74 @@ describe('text tools', () => {
     const v = make('item10\nitem2|')
     sortLines(v)
     expect(text(v)).toBe('item2\nitem10')
+  })
+  it('keeps the cursor on its line when it trims, sorts or dedupes the whole note', () => {
+    const head = (v: EditorView) => v.state.selection.main.head
+    const line = (v: EditorView) => v.state.doc.lineAt(head(v)).number
+    const changed: string[] = []
+    const v = new EditorView({
+      state: EditorState.create({
+        doc: 'one  \ntwo  \nthree',
+        selection: EditorSelection.cursor(10),
+        extensions: [
+          history(),
+          EditorView.updateListener.of((u) =>
+            u.changes.iterChanges((a, b) => changed.push(u.startState.sliceDoc(a, b))),
+          ),
+        ],
+      }),
+    })
+    views.push(v)
+    trimLines(v)
+    expect(text(v)).toBe('one\ntwo\nthree')
+    // Its column, as far as the line now goes; only the spaces were taken out.
+    expect([line(v), head(v)]).toEqual([2, 7])
+    expect(changed).toEqual(['  ', '  '])
+    undo(v)
+    expect(text(v)).toBe('one  \ntwo  \nthree')
+    const w = withRanges('b\nc\na', [3])
+    sortLines(w)
+    expect(text(w)).toBe('a\nb\nc')
+    expect([line(w), head(w)]).toEqual([2, 3])
+    const x = withRanges('a\na\nb\nccc', [9])
+    dedupeLines(x)
+    expect(text(x)).toBe('a\nb\nccc')
+    expect(line(x)).toBe(3)
+  })
+  it('changes a word once, however many cursors are in it, and leaves each where it was', () => {
+    const v = withRanges('hello world', [1], [3])
+    changeCase(v, 'upper')
+    expect(text(v)).toBe('HELLO world')
+    expect(v.state.selection.ranges.map((r) => r.head)).toEqual([1, 3])
+    const w = withRanges('hello', [0, 2], [4])
+    changeCase(w, 'upper')
+    expect(text(w)).toBe('HELLO')
+    expect(w.state.selection.ranges.map((r) => [r.from, r.to])).toEqual([
+      [0, 2],
+      [4, 4],
+    ])
+  })
+  it('keeps the cursor at the end of a word that gets longer (ß → SS)', () => {
+    const v = withRanges('straße', [6])
+    changeCase(v, 'upper')
+    expect(text(v)).toBe('STRASSE')
+    expect(v.state.selection.main.head).toBe(7)
+  })
+  it('Title Case takes a letter after a combining accent as part of the word', () => {
+    // Accents typed as their own characters (NFD), as some keyboards and pastes do.
+    const v = all('naïve tiếng'.normalize('NFD'))
+    changeCase(v, 'title')
+    expect(text(v)).toBe('Naïve Tiếng'.normalize('NFD'))
+  })
+  it('changes case in the browser’s language: Turkish i is İ in capitals', () => {
+    const lang = vi.spyOn(navigator, 'language', 'get').mockReturnValue('tr-TR')
+    const v = all('istanbul')
+    changeCase(v, 'upper')
+    expect(text(v)).toBe('İSTANBUL')
+    changeCase(v, 'lower')
+    expect(text(v)).toBe('istanbul')
+    changeCase(v, 'title')
+    expect(text(v)).toBe('İstanbul')
+    lang.mockRestore()
   })
 })

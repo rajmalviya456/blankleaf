@@ -4,7 +4,8 @@
  */
 import { syntaxTree } from '@codemirror/language'
 import { countColumn, Prec, type EditorState, type Line } from '@codemirror/state'
-import { keymap, type EditorView } from '@codemirror/view'
+import { EditorView, keymap } from '@codemirror/view'
+import { platform } from '../../lib/platform'
 import { insertLink, setHeading, toggleInline, toggleLinePrefix } from '../toolbar/editCommands'
 
 export interface MarkdownShortcut {
@@ -175,14 +176,41 @@ export function unlessReadOnly<T extends { state: EditorState }>(run: (target: T
   return (target: T): boolean => !target.state.readOnly && run(target)
 }
 
-export const markdownKeys = Prec.high(
-  keymap.of([
-    ...MARKDOWN_SHORTCUTS.map(({ key, run }) => ({
-      key,
-      run: unlessReadOnly(run),
-      preventDefault: true,
-    })),
-    // Off a list item these return false, and Tab indents (or tidies a table) as usual.
-    { key: 'Tab', run: unlessReadOnly(nestListItem), shift: unlessReadOnly(unnestListItem) },
-  ]),
-)
+/**
+ * Which of the shortcuts on the digit keys a key press is, going by the key's place: German and
+ * other layouts type "/" with Shift+7, which CodeMirror would read as Mod-/ (comment the line).
+ * Away from a Mac, Ctrl+Alt is AltGr: where it types a character (German ² and }, French ~),
+ * that's typing, not a heading.
+ */
+export function digitShortcut(e: KeyboardEvent, mac: boolean): MarkdownShortcut | undefined {
+  const digit = /^Digit(\d)$/.exec(e.code)?.[1]
+  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+  if (!digit || !mod || e.shiftKey === e.altKey) return undefined
+  if (e.altKey && !mac && e.key !== digit) return undefined
+  return MARKDOWN_SHORTCUTS.find((s) => s.key === `Mod-${e.shiftKey ? 'Shift' : 'Alt'}-${digit}`)
+}
+
+export const markdownKeys = [
+  Prec.high(
+    keymap.of([
+      ...MARKDOWN_SHORTCUTS.map(({ key, run }) => ({
+        key,
+        run: unlessReadOnly(run),
+        preventDefault: true,
+      })),
+      // Off a list item these return false, and Tab indents (or tidies a table) as usual.
+      { key: 'Tab', run: unlessReadOnly(nestListItem), shift: unlessReadOnly(unnestListItem) },
+    ]),
+  ),
+  // Ahead of the keymaps, which go by the character typed.
+  Prec.high(
+    EditorView.domEventHandlers({
+      keydown(e, view) {
+        const shortcut = digitShortcut(e, platform() === 'mac')
+        if (!shortcut) return false
+        unlessReadOnly(shortcut.run)(view)
+        return true
+      },
+    }),
+  ),
+]

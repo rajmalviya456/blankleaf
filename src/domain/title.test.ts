@@ -88,3 +88,24 @@ describe('displayTitle reads Markdown as the preview shows it', () => {
     expect(title('```py\nx = a*b*c\n```')).toBe('x = a*b*c')
   })
 })
+
+describe('titles made from text that shows nothing, or shows differently', () => {
+  const title = (content: string) => displayTitle({ title: null, content })
+
+  it('skip a first line of invisible characters (zero-width, direction marks)', () => {
+    for (const mark of ['​', '‍', '‎', '‏', '⁠', '­'])
+      expect(title(`${mark}\nShopping`), JSON.stringify(mark)).toBe('Shopping')
+    // A name made only of them is no name either.
+    expect(displayTitle({ title: '​', content: 'Shopping' })).toBe('Shopping')
+  })
+
+  it('read a table’s first row as its words, as the preview shows them', () => {
+    expect(title('| Name | Age |\n| --- | --- |\n| Sam | 9 |')).toBe('Name Age')
+  })
+
+  it('never cut a flag, a family or a keycap in half', () => {
+    expect(title('a'.repeat(38) + '🇯🇵 trip')).toBe('a'.repeat(38))
+    expect(title('a'.repeat(37) + '👨‍👩‍👧 family')).toBe('a'.repeat(37))
+    expect(title('a'.repeat(39) + '1️⃣ first')).toBe('a'.repeat(39))
+  })
+})

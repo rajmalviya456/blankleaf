@@ -19,6 +19,7 @@ import {
   type CSSProperties,
 } from 'react'
 import { getActiveView } from '../features/editor/activeView'
+import { composing } from '../lib/ime'
 import { useIsPhone } from '../lib/media'
 import { keepOpenOnToast } from './keepOpenOnToast'
 import { refocus } from './refocus'
@@ -126,9 +127,14 @@ export const DialogSurface = forwardRef<HTMLDivElement, Props>(function DialogSu
       onInteractOutside?.(e)
     },
     // Escape in a field that uses it itself (a rename box, a search with text in it) is the
-    // field's: the dialog stays open. Radix hears the key first, before the field does.
+    // field's: the dialog stays open. Radix hears the key first, before the field does. One
+    // that cancels what an input method is composing (Japanese, Chinese…) is the input method's.
     onEscapeKeyDown: (e: KeyboardEvent) => {
-      if (e.target instanceof Element && e.target.closest('[data-own-escape]')) e.preventDefault()
+      if (
+        composing({ nativeEvent: e, keyCode: e.keyCode }) ||
+        (e.target instanceof Element && e.target.closest('[data-own-escape]'))
+      )
+        e.preventDefault()
       onEscapeKeyDown?.(e)
     },
     // A dialog that moves focus itself (calls preventDefault) keeps that.

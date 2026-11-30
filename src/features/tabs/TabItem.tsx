@@ -15,15 +15,17 @@ const HOLD_MS = 200
 interface Props {
   note: Note
   active: boolean
+  /** Whether the tab being moved can be dropped here (canDropOn). */
+  droppable?: boolean
   onRequestClose(id: string): void
 }
 
-export function TabItem({ note, active, onRequestClose }: Props) {
+export function TabItem({ note, active, droppable = true, onRequestClose }: Props) {
   const touch = useIsTouch()
   const renaming = useAppStore((s) => s.ui.renamingId === note.id)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: note.id,
-    disabled: renaming,
+    disabled: { draggable: renaming, droppable: !droppable },
   })
   // The tab's element, kept in state so the rename box can float over it.
   const [node, setNode] = useState<HTMLDivElement | null>(null)

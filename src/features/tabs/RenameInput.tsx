@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { composing } from '../../lib/ime'
 
@@ -15,13 +15,35 @@ interface Props {
   anchor?: HTMLElement | null
 }
 
-/** Input used to rename a tab. Enter, blur or the box going away commits; Escape cancels. */
+/**
+ * Input used to rename a tab. Enter, a click away or the box going away commits; Escape cancels.
+ */
 export function RenameInput({ initial, onCommit, onCancel, onKeyboardDone, anchor }: Props) {
   const [value, setValue] = useState(initial)
-  // Measured once: the tab doesn't move while its rename box is open.
-  const [rect] = useState(() => anchor?.getBoundingClientRect() ?? null)
+  // Where the tab is on screen, for the box to sit over it.
+  const [rect, setRect] = useState(() => anchor?.getBoundingClientRect() ?? null)
   const done = useRef(false)
+  /** The box lost the focus with the window: another app or browser tab came to the front. */
+  const away = useRef(false)
   const ref = useRef<HTMLInputElement>(null)
+
+  // The strip may have been scrolled away from the tab: it's brought into view first, then the
+  // box is placed over it, and stays over it as the strip scrolls.
+  useLayoutEffect(() => {
+    if (!anchor) return
+    anchor.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    const place = () => setRect(anchor.getBoundingClientRect())
+    place()
+    const follow = (e: Event) => {
+      if (e.target instanceof Node && e.target.contains(anchor)) place()
+    }
+    document.addEventListener('scroll', follow, true)
+    window.addEventListener('resize', place)
+    return () => {
+      document.removeEventListener('scroll', follow, true)
+      window.removeEventListener('resize', place)
+    }
+  }, [anchor])
 
   useEffect(() => {
     ref.current?.focus()
@@ -47,6 +69,22 @@ export function RenameInput({ initial, onCommit, onCancel, onKeyboardDone, ancho
     }
   }, [])
 
+  // Back from the other app, the focus is the box's again, to finish what was typed. Unless
+  // something else in the app has it by now (the click that brought the window back, say):
+  // that's a click away, which keeps the name.
+  const comeBack = useEffectEvent(() => {
+    if (!away.current) return
+    away.current = false
+    const at = document.activeElement
+    if (!at || at === document.body) ref.current?.focus()
+    else if (at !== ref.current) finish(true)
+  })
+  useEffect(() => {
+    const back = () => comeBack()
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [])
+
   const input = (
     <input
       ref={ref}
@@ -56,7 +94,11 @@ export function RenameInput({ initial, onCommit, onCancel, onKeyboardDone, ancho
       value={value}
       size={Math.max(8, Math.min(value.length + 1, 40))}
       onChange={(e) => setValue(e.target.value)}
-      onBlur={() => finish(true)}
+      onBlur={() => {
+        // Switching to another app (Cmd+Tab, Alt+Tab) isn't a click away: the box waits.
+        if (document.hasFocus()) finish(true)
+        else away.current = true
+      }}
       onKeyDown={(e) => {
         e.stopPropagation()
         if (composing(e)) return

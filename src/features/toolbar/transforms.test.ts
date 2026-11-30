@@ -2,8 +2,9 @@ import { history, undo, undoDepth } from '@codemirror/commands'
 import { EditorState, EditorSelection } from '@codemirror/state'
 import { indentUnit } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
-import { describe, expect, it } from 'vitest'
-import { applyTransform, TRANSFORMS, type TransformId } from './transforms'
+import { describe, expect, it, vi } from 'vitest'
+import { toastStore } from '../../ui/toast'
+import { applyTransform, runTransform, TRANSFORMS, type TransformId } from './transforms'
 
 const run = async (id: TransformId, text: string) => TRANSFORMS[id].run(text)
 
@@ -186,6 +187,22 @@ describe('applyTransform', () => {
     const out = v.state.doc.toString()
     expect(out).toBe('{\n  "a": 1,\n  "b": 2\n}')
     expect(v.state.selection.main.head).toBe(out.indexOf(',') + 1)
+  })
+
+  it('says which tool couldn’t run when its code doesn’t load, and leaves the note', async () => {
+    const load = vi
+      .spyOn(TRANSFORMS['yaml.toJson'], 'run')
+      .mockRejectedValue(new TypeError('Failed to fetch dynamically imported module'))
+    const v = view('a: 1')
+    await runTransform(v, 'yaml.toJson')
+    load.mockRestore()
+    expect(toastStore.getState().toasts.at(-1)?.msg).toBe(
+      'Couldn’t run YAML → JSON. Check your connection, then try again.',
+    )
+    expect(v.state.doc.toString()).toBe('a: 1')
+    // What's wrong with the text itself is still said as it was.
+    await runTransform(view('{a:1}'), 'json.format')
+    expect(toastStore.getState().toasts.at(-1)?.msg).toMatch(/^Not valid JSON: /)
   })
 
   it('a formatted selection stays selected', async () => {

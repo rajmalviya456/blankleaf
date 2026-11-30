@@ -194,7 +194,9 @@ export function CommandPalette() {
                           className={itemClass}
                         >
                           <FileText size={13} className="shrink-0 text-fg-faint" />
-                          <span className="truncate">{displayTitle(n)}</span>
+                          <span title={displayTitle(n)} className="truncate">
+                            {displayTitle(n)}
+                          </span>
                         </Command.Item>
                       ))}
                     </Command.Group>
