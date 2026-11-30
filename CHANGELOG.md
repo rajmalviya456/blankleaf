@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.8](https://github.com/rajmalviya456/blankleaf/compare/v1.25.7...v1.25.8) (2026-11-30)
+
+
+### Bug Fixes
+
+* rounds 37–44 — first run, toasts, Trash, a11y, keyboard, contrast, performance, security ([#151](https://github.com/rajmalviya456/blankleaf/issues/151)) ([99fd9f8](https://github.com/rajmalviya456/blankleaf/commit/99fd9f8108849dc307399e90c8d13e5757b26bcc))
+
 ## [1.25.7](https://github.com/rajmalviya456/blankleaf/compare/v1.25.6...v1.25.7) (2026-11-30)
 
 
