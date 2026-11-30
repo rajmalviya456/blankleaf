@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.10](https://github.com/rajmalviya456/blankleaf/compare/v1.25.9...v1.25.10) (2026-11-30)
+
+
+### Bug Fixes
+
+* wide formulas fit the printed page, accent links read on selections, focus glow on the last fields ([#155](https://github.com/rajmalviya456/blankleaf/issues/155)) ([3645b13](https://github.com/rajmalviya456/blankleaf/commit/3645b136f528bc95e4bb1c43753c1b4a69314a7f))
+
 ## [1.25.9](https://github.com/rajmalviya456/blankleaf/compare/v1.25.8...v1.25.9) (2026-11-30)
 
 
