@@ -20,7 +20,7 @@ function done(view: EditorView) {
 
 const HEADING = /^#{1,6} /
 /** A line's indent and quote markers, then its list marker if it has one. */
-const LIST = /^((?:[ \t]*>[ \t]?)*[ \t]*)([-*+] \[[ xX]\] |[-*+] |\d+\. )?/
+const LIST = /^((?:[ \t]*>[ \t]?)*[ \t]*)([-*+] \[[ xX]\] |[-*+] |\d+[.)] )?/
 const QUOTE = /^([ \t]*)> ?/
 /** A line with nothing on it but spaces and quote markers. */
 const BLANK = /^[ \t>]*$/
@@ -31,7 +31,7 @@ function headingAt(text: string): [at: number, length: number] {
   return [at, HEADING.exec(text.slice(at))?.[0].length ?? 0]
 }
 
-type Span = { from: number; to: number }
+export type Span = { from: number; to: number }
 
 /**
  * The text a selection covers on each of its lines: after the line's list, quote or heading
@@ -57,43 +57,87 @@ function textSpans(state: EditorState, r: SelectionRange): Span[] {
 }
 
 /**
+ * A word, or an `_` in one, just before or after the text (past an italic `*`). `_` doesn't
+ * work as a mark inside a word, so italic there is `*`: my_*var*_name, __*init*__.
+ */
+const WORD_BEFORE = /(?:[\p{L}\p{M}\p{N}_]_|[\p{L}\p{M}\p{N}])\*?$/u
+const WORD_AFTER = /^\*?(?:_[\p{L}\p{M}\p{N}_]|[\p{L}\p{M}\p{N}])/u
+
+/**
  * Wrap or unwrap each selection in `mark` (e.g. `**` for bold). On each line it covers, the
  * marks go around the text, after any list, quote or heading marker; the space and line break
- * at its ends stay outside them.
+ * at its ends stay outside them. Marks inside come out, so it all reads as one.
  */
 export function toggleInline(view: EditorView, mark: string): boolean {
-  const n = mark.length
   const { state } = view
-  const isMark = (from: number, to: number) => state.sliceDoc(Math.max(0, from), to) === mark
   const tr = state.changeByRange((r) => {
     const spans = textSpans(state, r)
     // Only space selected, or nothing: the selection as it is.
     if (!spans.length) spans.push(r)
-    // Where each span's marks are already, as [open, close]: just outside it, or just inside
-    // (lines done together stay selected, marks and all).
-    const marks = spans.map(({ from, to }): [number, number] | undefined =>
-      isMark(from - n, from) && isMark(to, to + n)
-        ? [from - n, to]
-        : to - from >= 2 * n && isMark(from, from + n) && isMark(to - n, to)
-          ? [from, to - n]
-          : undefined,
-    )
-    const off = marks.every(Boolean)
-    const changes = spans.flatMap(({ from, to }, i): ChangeSpec[] => {
-      const at = marks[i]
-      if (off)
-        return [
-          { from: at![0], to: at![0] + n },
-          { from: at![1], to: at![1] + n },
-        ]
-      // A line marked already, among some that are not, stays as it is.
-      return at
-        ? []
-        : [
-            { from, insert: mark },
-            { from: to, insert: mark },
-          ]
+    const plans = spans.map(({ from, to }) => {
+      // Italic in a word, or on one that starts or ends with __ (a double-click on __init__): `*`.
+      const m =
+        mark === '_' &&
+        (WORD_BEFORE.test(state.sliceDoc(from - 3, from)) ||
+          WORD_AFTER.test(state.sliceDoc(to, to + 3)) ||
+          /^__|__$/.test(state.sliceDoc(from, to)))
+          ? '*'
+          : mark
+      const n = m.length
+      // A mark, not just its characters: not between spaces (2 * 3), part of a longer one (`*`
+      // of `**`) or an `_` inside a word. Around a cursor, any.
+      const isMark = (at: number) => {
+        const near = state.sliceDoc(at - 1, at) + state.sliceDoc(at + n, at + n + 1)
+        return (
+          state.sliceDoc(at, at + n) === m &&
+          (from === to ||
+            (/\S/.test(near) &&
+              !near.includes(m) &&
+              !(m === '_' && /^[\p{L}\p{M}\p{N}]{2}$/u.test(near))))
+        )
+      }
+      const marksIn = (a: number, b: number) => {
+        const found: number[] = []
+        const text = state.sliceDoc(a, b)
+        for (let i = text.indexOf(m); i >= 0; i = text.indexOf(m, i + 1))
+          if (isMark(a + i)) {
+            found.push(a + i)
+            i += n - 1
+          }
+        return found
+      }
+      const inner = marksIn(from, to)
+      const out = isMark(from - n) && isMark(to)
+      // Marked already, as one span: its marks are just outside it, or just inside (lines done
+      // together stay selected, marks and all), with none between.
+      const off =
+        out && !inner.length
+          ? [from - n, to]
+          : to - from >= 2 * n &&
+              isMark(from) &&
+              isMark(to - n) &&
+              !marksIn(from + n, to - n).length
+            ? [from, to - n]
+            : undefined
+      // If not, the marks inside come out and one pair goes around it all (or the pair already
+      // around it stays). Where an old mark comes out at the start, the new one goes in first,
+      // so the text stays selected inside the marks.
+      const on: ChangeSpec[] = inner.map((at) => ({ from: at, to: at + n }))
+      if (!out) {
+        on.unshift({ from, insert: m })
+        on.push({ from: to, insert: m })
+      }
+      return { m, off, on }
     })
+    const off = plans.every((p) => p.off)
+    const changes = plans.flatMap(({ m, off: at, on }): ChangeSpec[] =>
+      off
+        ? at!.map((pos) => ({ from: pos, to: pos + m.length }))
+        : // A line marked already, among some that are not, stays as it is.
+          at
+          ? []
+          : on,
+    )
     const set = state.changes(changes)
     if (spans.length > 1)
       // The lines stay selected, marks and all, so doing it again takes them off.
@@ -107,7 +151,7 @@ export function toggleInline(view: EditorView, mark: string): boolean {
       changes: set,
       range:
         r.empty && !off
-          ? EditorSelection.cursor(from + n)
+          ? EditorSelection.cursor(from + plans[0].m.length)
           : EditorSelection.range(set.mapPos(from, 1), set.mapPos(to, -1)),
     }
   })
@@ -119,7 +163,7 @@ export function toggleInline(view: EditorView, mark: string): boolean {
  * Lines touched by the selection ranges, as runs of adjacent lines, each line once. As in
  * CodeMirror, a range that ends at the very start of a line leaves that line out.
  */
-function lineBlocks(
+export function lineBlocks(
   state: EditorState,
   ranges: readonly SelectionRange[] = state.selection.ranges,
 ): Line[][] {
@@ -230,11 +274,12 @@ export function toggleLinePrefix(view: EditorView, prefix: string): boolean {
   const lines = blocks.flat()
   const changes: ChangeSpec[] = []
   if (prefix === '> ') {
-    const remove = lines.every((l) => QUOTE.test(l.text))
+    // Blank lines don't count: a quote with one in it still comes off.
+    const remove = blocks.flatMap(withText).every((l) => QUOTE.test(l.text))
     for (const line of lines) {
       const m = QUOTE.exec(line.text)
-      if (remove) changes.push({ from: line.from + m![1].length, to: line.from + m![0].length })
-      else if (!m) changes.push({ from: line.from, insert: prefix })
+      if (remove && m) changes.push({ from: line.from + m[1].length, to: line.from + m[0].length })
+      else if (!remove && !m) changes.push({ from: line.from, insert: prefix })
     }
   } else {
     const kind = kindOf(prefix)
@@ -300,62 +345,3 @@ export function insertText(view: EditorView, text: string): boolean {
   view.dispatch(view.state.replaceSelection(text), { userEvent: 'input' })
   return done(view)
 }
-
-export type CaseKind = 'upper' | 'lower' | 'title'
-
-const recase = (s: string, kind: CaseKind) =>
-  kind === 'upper'
-    ? s.toUpperCase()
-    : kind === 'lower'
-      ? s.toLowerCase()
-      : s
-          .toLowerCase()
-          .replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
-
-/** Change case of each selection, or of the word at the cursor. */
-export function changeCase(view: EditorView, kind: CaseKind): boolean {
-  const tr = view.state.changeByRange((r) => {
-    const span = r.empty ? (view.state.wordAt(r.head) ?? r) : r
-    const insert = recase(view.state.sliceDoc(span.from, span.to), kind)
-    return {
-      changes: { from: span.from, to: span.to, insert },
-      range: r.empty ? r : EditorSelection.range(span.from, span.from + insert.length),
-    }
-  })
-  view.dispatch(tr, { userEvent: 'input.format' })
-  return done(view)
-}
-
-/** Rewrite each run of selected lines (whole note when nothing is selected) through `fn`. */
-function mapLines(view: EditorView, fn: (lines: string[]) => string[]): boolean {
-  const { state } = view
-  const picked = state.selection.ranges.filter((r) => !r.empty)
-  // The whole note as one range, so a final newline is left out and stays at the end.
-  const whole = [EditorSelection.range(0, state.doc.length)]
-  const changes: ChangeSpec[] = []
-  let shift = 0
-  const ranges = lineBlocks(state, picked.length ? picked : whole).map((lines) => {
-    const { from } = lines[0]
-    const { to } = lines.at(-1)!
-    const insert = fn(lines.map((l) => l.text)).join('\n')
-    if (insert !== state.sliceDoc(from, to)) changes.push({ from, to, insert })
-    const range = EditorSelection.range(from + shift, from + shift + insert.length)
-    shift += insert.length - (to - from)
-    return range
-  })
-  if (!changes.length) return done(view)
-  view.dispatch({
-    changes,
-    selection: picked.length ? EditorSelection.create(ranges) : undefined,
-    userEvent: 'input.format',
-  })
-  return done(view)
-}
-
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-export const sortLines = (view: EditorView) =>
-  mapLines(view, (ls) => [...ls].sort(collator.compare))
-export const dedupeLines = (view: EditorView) => mapLines(view, (ls) => [...new Set(ls)])
-/** Remove trailing spaces and tabs (indentation is kept). */
-export const trimLines = (view: EditorView) =>
-  mapLines(view, (ls) => ls.map((l) => l.replace(/[ \t]+$/, '')))

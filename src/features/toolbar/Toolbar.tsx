@@ -66,20 +66,17 @@ import { toast } from '../../ui/toast'
 import { SizeInput } from '../../ui/SizeInput'
 import { useNoteFontSize } from '../editor/useNoteFontSize'
 import {
-  changeCase,
-  dedupeLines,
   insertCodeBlock,
   insertLink,
   insertText,
   setHeading,
-  sortLines,
   toggleInline,
   toggleLinePrefix,
-  trimLines,
 } from './editCommands'
 import {
   canFormat,
   runFormatCode,
+  runTextEdit,
   runTransform,
   TRANSFORM_IDS,
   TRANSFORM_LABELS,
@@ -252,7 +249,8 @@ function MarkdownGroup({ view, noteId }: { view: EditorView | null; noteId: stri
             <span className="w-6 font-semibold text-fg-muted">H{n}</span> Heading {n}
           </Item>
         ))}
-        <Item onSelect={run((v) => setHeading(v, 0))}>
+        {/* Taking a heading out writes no Markdown, so a plain note stays plain. */}
+        <Item onSelect={() => view && setHeading(view, 0)}>
           <span className="w-6 text-fg-muted">¶</span> Normal text
         </Item>
       </Menu>
@@ -340,14 +338,16 @@ function TextGroup({
         </>
       )}
       <Menu icon={CaseSensitive} label="Change case" disabled={off}>
-        <Item onSelect={run((v) => changeCase(v, 'upper'))}>UPPERCASE</Item>
-        <Item onSelect={run((v) => changeCase(v, 'lower'))}>lowercase</Item>
-        <Item onSelect={run((v) => changeCase(v, 'title'))}>Title Case</Item>
+        <Item onSelect={run((v) => runTextEdit((m) => m.changeCase(v, 'upper')))}>UPPERCASE</Item>
+        <Item onSelect={run((v) => runTextEdit((m) => m.changeCase(v, 'lower')))}>lowercase</Item>
+        <Item onSelect={run((v) => runTextEdit((m) => m.changeCase(v, 'title')))}>Title Case</Item>
       </Menu>
       <Menu icon={ArrowDownAZ} label="Line tools" disabled={off}>
-        <Item onSelect={run(sortLines)}>Sort lines A→Z</Item>
-        <Item onSelect={run(dedupeLines)}>Remove duplicate lines</Item>
-        <Item onSelect={run(trimLines)}>Trim trailing spaces</Item>
+        <Item onSelect={run((v) => runTextEdit((m) => m.sortLines(v)))}>Sort lines A→Z</Item>
+        <Item onSelect={run((v) => runTextEdit((m) => m.dedupeLines(v)))}>
+          Remove duplicate lines
+        </Item>
+        <Item onSelect={run((v) => runTextEdit((m) => m.trimLines(v)))}>Trim trailing spaces</Item>
       </Menu>
       <Menu icon={Braces} label="Transform" disabled={off}>
         {canFormat(language) && (
