@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.9](https://github.com/rajmalviya456/blankleaf/compare/v1.25.8...v1.25.9) (2026-11-30)
+
+
+### Bug Fixes
+
+* rounds 45–50 — visual polish, wording, unusual input, phone keyboard, final sweep ([#153](https://github.com/rajmalviya456/blankleaf/issues/153)) ([2a86c2a](https://github.com/rajmalviya456/blankleaf/commit/2a86c2aef076ee37d0ff4ef20e89ef8712c0feb9))
+
 ## [1.25.8](https://github.com/rajmalviya456/blankleaf/compare/v1.25.7...v1.25.8) (2026-11-30)
 
 
