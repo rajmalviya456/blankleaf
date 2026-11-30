@@ -439,6 +439,24 @@ describe('share host hardening', () => {
     await closed
   })
 
+  it('confirmations hold a connection open only while parts of the note are on their way', async () => {
+    const t = createMemoryTransport()
+    const host = makeHost(t)
+    const created = await host.create(note(), {
+      expiresInMs: 300_000,
+      password: 'kq7m-x3vr-p9tz',
+    })
+    const parts = parseShareHash(new URL(created.link).hash)!
+    const s = await deriveSecrets(parts.key, parts.exp, 'wrong-guess-1')
+    const conn = await t.connect(s.peerId, 500)
+    const closed = new Promise<void>((r) => conn.onClose(r))
+    conn.send({ type: 'hello', v: 1, readToken: toB64url(s.readToken), parts: true })
+    // Denied, so nothing was sent: made-up confirmations don't keep the line.
+    const keepAlive = setInterval(() => conn.send({ type: 'got', i: 0 }), 2)
+    onTestFinished(() => clearInterval(keepAlive))
+    await closed
+  })
+
   it('every window drops a share from its list once it expires', async () => {
     const t = createMemoryTransport()
     const locks = fakeLocks()

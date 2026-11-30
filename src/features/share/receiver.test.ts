@@ -4,6 +4,7 @@ import { __setPbkdf2Iterations, deriveSecrets, PBKDF2_ITERATIONS } from './crypt
 import { createShareHost, type ShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
+import { isHello } from './protocol'
 import { createReceiver, type ReceiveState } from './receiver'
 import { TransportError, type Conn, type ShareTransport } from './transport'
 
@@ -147,6 +148,97 @@ describe('receiver', () => {
     })
     cleanups.push(() => r.dispose())
     await vi.waitFor(() => expect(r.state().s).toBe('waiting'), { timeout: 2000 })
+  })
+})
+
+describe('big notes', () => {
+  /**
+   * `t` over a slow connection: messages arrive in order, each after the time its size takes at
+   * `bytesPerMs`, and whatever is still on its way when either side hangs up is lost.
+   */
+  function slow(t: ShareTransport, bytesPerMs: number): ShareTransport {
+    const pipe = (c: Conn): Conn => {
+      let freeAt = 0
+      let closed = false
+      c.onClose(() => (closed = true))
+      return {
+        send(m) {
+          freeAt = Math.max(freeAt, performance.now()) + JSON.stringify(m).length / bytesPerMs
+          setTimeout(() => !closed && c.send(m), freeAt - performance.now())
+        },
+        onMessage: c.onMessage,
+        onClose: c.onClose,
+        close: c.close,
+      }
+    }
+    return {
+      host: (peerId, onConn) => t.host(peerId, (c) => onConn(pipe(c))),
+      connect: async (peerId, ms) => pipe(await t.connect(peerId, ms)),
+    }
+  }
+
+  /** A note of `chars` varied characters, which hardly compresses (6 MB packs to about 4.5). */
+  function bigNote(chars: number) {
+    const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .'
+    let content = ''
+    for (let at = 0; at < chars; at += 65_536) {
+      const bytes = crypto.getRandomValues(new Uint8Array(Math.min(65_536, chars - at)))
+      content += Array.from(bytes, (b) => letters[b % 64]).join('')
+    }
+    return { ...note, content }
+  }
+
+  it('a 6 MB note gets through a connection too slow to bring it within the time limits', async () => {
+    // About 1.5 s for the whole note, five times the sender's and the recipient's patience.
+    const t = slow(createMemoryTransport(), 4000)
+    const sender = createShareHost({
+      db,
+      transport: t,
+      appUrl: 'https://x.dev/blankleaf/',
+      closeAfterReplyMs: 300,
+    })
+    cleanups.push(() => sender.dispose())
+    const big = bigNote(6 * 1024 * 1024)
+    const created = await sender.create(big, { expiresInMs: 300_000, password: null })
+    const parts = parseShareHash(new URL(created.link).hash)!
+    const r = createReceiver({ parts, transport: t, replyTimeoutMs: 300, retryMs: 50 })
+    cleanups.push(() => r.dispose())
+    await vi.waitFor(() => expect(r.state().s).toBe('ready'), { timeout: 20_000, interval: 100 })
+    const st = r.state()
+    if (st.s !== 'ready') throw new Error()
+    expect(st.snapshot.content).toBe(big.content)
+  }, 60_000)
+
+  it('still arrives whole from a sender from before notes came in parts', async () => {
+    // That sender's hello check ignores what it doesn't know, so it never sees the request.
+    const plain = createMemoryTransport()
+    const t: ShareTransport = {
+      host: (peerId, onConn) =>
+        plain.host(peerId, (c) =>
+          onConn({
+            ...c,
+            onMessage: (cb) =>
+              c.onMessage((m) =>
+                cb(isHello(m) ? { type: 'hello', v: 1, readToken: m.readToken } : m),
+              ),
+          }),
+        ),
+      connect: (peerId, ms) => plain.connect(peerId, ms),
+    }
+    const replies: unknown[] = []
+    const spied: ShareTransport = {
+      ...t,
+      connect: async (peerId, ms) => {
+        const c = await t.connect(peerId, ms)
+        c.onMessage((m) => replies.push(m))
+        return c
+      },
+    }
+    const created = await host(t).create(note, { expiresInMs: 300_000, password: null })
+    const { r, until } = receive(spied, created.link)
+    await until('ready')
+    expect(replies).toEqual([expect.objectContaining({ type: 'share' })])
+    expect(r.state()).toMatchObject({ snapshot: { content: 'the plan' } })
   })
 })
 

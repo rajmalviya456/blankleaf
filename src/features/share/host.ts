@@ -11,7 +11,7 @@ import { deriveSecrets, encryptSnapshot, packSnapshot, sha256Hex, timingSafeEqua
 import { buildShareLink } from './link'
 import { formatShareMessage } from './message'
 import { isPasswordValid } from './password'
-import { isHello, type Reply } from './protocol'
+import { isGot, isHello, type Reply } from './protocol'
 import {
   deleteShare,
   getShare,
@@ -27,6 +27,8 @@ export const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024
 export const COOL_DOWN_START_MS = 30_000
 const MAX_FAILURES = 5
 const MAX_RETRY_MS = 30_000
+/** A note goes to a recipient that can take it in parts this big (see Parts in protocol.ts). */
+const PART_CHARS = 64 * 1024
 
 export type ShareErrorKind = 'too-large' | 'invalid-password' | 'unavailable'
 
@@ -89,6 +91,15 @@ interface Serving {
 
 const noLocks: LockManagerLike = { request: (_n, _o, cb) => cb() }
 
+/** The note's ciphertext as `parts`, then each `part` (see Parts in protocol.ts); how many. */
+function sendInParts(conn: Conn, { iv, ciphertext }: { iv: string; ciphertext: string }): number {
+  const count = Math.max(1, Math.ceil(ciphertext.length / PART_CHARS))
+  conn.send({ type: 'parts', iv, count })
+  for (let i = 0; i < count; i++)
+    conn.send({ type: 'part', i, data: ciphertext.slice(i * PART_CHARS, (i + 1) * PART_CHARS) })
+  return count
+}
+
 /** Cross-window notifications between share hosts (separate from note sync). */
 export interface ShareChannel {
   onmessage: ((e: MessageEvent) => void) | null
@@ -104,7 +115,10 @@ export function createShareHost(o: {
   appUrl: string
   now?: () => number
   locks?: LockManagerLike
-  /** Close a connection this long after answering (the recipient normally closes first). */
+  /**
+   * Close a connection this long after answering, or after the last part of the note the
+   * recipient took (it normally closes first, once it has everything).
+   */
   closeAfterReplyMs?: number
   /** Close a connection that never says hello within this time. */
   helloTimeoutMs?: number
@@ -217,15 +231,30 @@ export function createShareHost(o: {
 
   const onConn = (id: string) => (conn: Conn) => {
     let answered = false
-    const idle = setTimeout(() => conn.close(), helloTimeoutMs)
+    /** Parts of the note sent that the recipient hasn't confirmed yet. */
+    let unconfirmed = 0
+    // Hang up on a recipient that goes quiet: one that never says hello, or stops taking the
+    // note. Each part it takes counts, so a slow connection gets as long as the note needs.
+    let idle = setTimeout(() => conn.close(), helloTimeoutMs)
+    const closeIn = (ms: number) => {
+      clearTimeout(idle)
+      idle = setTimeout(() => conn.close(), ms)
+    }
     conn.onClose(() => clearTimeout(idle))
     conn.onMessage((m) => {
+      if (unconfirmed && isGot(m)) {
+        unconfirmed--
+        return closeIn(closeAfterReplyMs)
+      }
       if (answered || !isHello(m)) return
       answered = true
       clearTimeout(idle)
+      const inParts = m.parts === true
       void answerInOrder(id, m.readToken).then((reply) => {
-        conn.send(reply)
-        setTimeout(() => conn.close(), closeAfterReplyMs)
+        // A recipient from before parts takes the note whole, as before.
+        if (reply.type === 'share' && inParts) unconfirmed = sendInParts(conn, reply)
+        else conn.send(reply)
+        closeIn(closeAfterReplyMs)
       })
     })
   }

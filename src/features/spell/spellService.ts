@@ -12,8 +12,10 @@ import enAff from '../../../node_modules/dictionary-en/index.aff?url'
 import enDic from '../../../node_modules/dictionary-en/index.dic?url'
 import esAff from '../../../node_modules/dictionary-es/index.aff?url'
 import esDic from '../../../node_modules/dictionary-es/index.dic?url'
+import { toast } from '../../ui/toast'
 import type { SpellLanguage } from './languages'
 import type { SpellRequest } from './spellWorker'
+import { personalWords, rememberWords } from './personalDictionary'
 
 /** Each dictionary's files; only the chosen language's are ever downloaded. */
 const FILES: Record<SpellLanguage, { aff: string; dic: string }> = {
@@ -30,27 +32,6 @@ export interface SpellService {
   suggest(word: string): Promise<string[]>
   /** Remember a word as spelled right, here and next time. */
   add(word: string): void
-}
-
-const PERSONAL_KEY = 'blankleaf:dictionary'
-
-function personalWords(): string[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(PERSONAL_KEY) ?? '[]')
-    return Array.isArray(list) ? list.filter((w) => typeof w === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-function rememberWord(word: string) {
-  try {
-    const words = new Set(personalWords())
-    words.add(word)
-    localStorage.setItem(PERSONAL_KEY, JSON.stringify([...words]))
-  } catch {
-    // Storage blocked: the word is known for this visit only.
-  }
 }
 
 type Strip<T> = T extends unknown ? Omit<T, 'id'> : never
@@ -71,30 +52,52 @@ function workerService(lang: SpellLanguage): SpellService {
       pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
       worker.postMessage({ ...req, id })
     })
-  const ready = ask<boolean>({
-    type: 'init',
-    aff: new URL(FILES[lang].aff, location.href).href,
-    dic: new URL(FILES[lang].dic, location.href).href,
-    personal: personalWords(),
-  })
+  // The dictionary downloads the first time it's needed. If that fails (offline), the next check
+  // tries again, and the person hears why once.
+  let ready: Promise<unknown> | null = null
+  let told = false
+  const whenReady = () =>
+    (ready ??= ask<boolean>({
+      type: 'init',
+      aff: new URL(FILES[lang].aff, location.href).href,
+      dic: new URL(FILES[lang].dic, location.href).href,
+      personal: personalWords(),
+    }).catch((e: unknown) => {
+      ready = null
+      if (!told)
+        toast(
+          'Spell check needs a connection the first time — it’ll start when you’re back online.',
+          { tone: 'warn' },
+        )
+      told = true
+      throw e
+    }))
   return {
     check: async (words) => {
-      await ready
+      await whenReady()
       return new Set(await ask<string[]>({ type: 'check', words }))
     },
     suggest: async (word) => {
-      await ready
+      await whenReady()
       return ask<string[]>({ type: 'suggest', word })
     },
     add: (word) => {
-      rememberWord(word)
-      void ready.then(() => ask({ type: 'add', word }))
+      // Kept for the next download too, if the dictionary isn't here yet.
+      rememberWords([word])
+      void whenReady()
+        .then(() => ask({ type: 'add', word }))
+        .catch(() => undefined)
     },
   }
 }
 
 const services = new Map<SpellLanguage, SpellService>()
 let override: ((lang: SpellLanguage) => SpellService) | null = null
+
+/** Words added from elsewhere (a restored backup): the checkers already running learn them too. */
+export function teachWords(words: string[]): void {
+  for (const service of services.values()) for (const w of words) service.add(w)
+}
 
 /** The checker for a language: one background worker per language used. */
 export function getSpellService(lang: SpellLanguage = 'en-US'): SpellService {

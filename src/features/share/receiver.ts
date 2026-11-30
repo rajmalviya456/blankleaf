@@ -14,7 +14,7 @@ import {
   type Snapshot,
 } from './crypto'
 import type { ShareLinkParts } from './link'
-import { isReply, type Reply } from './protocol'
+import { isPart, isParts, isReply, type Reply } from './protocol'
 import { TransportError, type Conn, type ShareTransport } from './transport'
 
 export type ReceiveState =
@@ -80,20 +80,46 @@ export function createReceiver(o: {
 
   const request = (c: Conn): Promise<Reply> =>
     new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new TransportError('offline', 'no reply')),
-        o.replyTimeoutMs ?? 20_000,
-      )
-      c.onMessage((m) => {
-        if (!isReply(m)) return
+      // A sender that connects but never answers counts as offline after a while. A note coming
+      // in parts starts that wait again with each one, however slow the connection.
+      const wait = () =>
+        setTimeout(
+          () => reject(new TransportError('offline', 'no reply')),
+          o.replyTimeoutMs ?? 20_000,
+        )
+      let timer = wait()
+      let over = false
+      const heard = () => {
         clearTimeout(timer)
-        resolve(m)
+        timer = wait()
+      }
+      const done = (reply: Reply) => {
+        over = true
+        clearTimeout(timer)
+        resolve(reply)
+      }
+      let parts: { iv: string; data: (string | undefined)[]; left: number } | null = null
+      c.onMessage((m) => {
+        if (over) return
+        if (isParts(m)) {
+          parts = { iv: m.iv, data: new Array<string | undefined>(m.count), left: m.count }
+          return heard()
+        }
+        if (isPart(m) && parts && m.i < parts.data.length) {
+          if (parts.data[m.i] === undefined) parts.left--
+          parts.data[m.i] = m.data
+          c.send({ type: 'got', i: m.i })
+          if (parts.left) return heard()
+          return done({ type: 'share', iv: parts.iv, ciphertext: parts.data.join('') })
+        }
+        // A sender from before parts sends the note whole, as one reply.
+        if (isReply(m)) done(m)
       })
       c.onClose(() => {
         clearTimeout(timer)
         reject(new TransportError('offline', 'closed before replying'))
       })
-      c.send({ type: 'hello', v: 1, readToken: toB64url(secrets!.readToken) })
+      c.send({ type: 'hello', v: 1, readToken: toB64url(secrets!.readToken), parts: true })
     })
 
   const attempt = async () => {

@@ -83,6 +83,21 @@ describe('spell check', () => {
     await waitFor(() => expect(marked(container)).toEqual([]))
   })
 
+  it('starts by itself when the connection comes back', async () => {
+    // Turned on offline: the dictionary can't download until the device is back online.
+    let online = false
+    const service = fakeService()
+    const check = service.check
+    service.check = (words) => (online ? check(words) : Promise.reject(new Error('offline')))
+    setSpellServiceForTests(service)
+    const { container } = setup('I saw teh cat')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(marked(container)).toEqual([])
+    online = true
+    act(() => void window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(marked(container)).toEqual(['teh']))
+  })
+
   it('checks in the background, not on every keystroke', async () => {
     const service = fakeService()
     const check = vi.spyOn(service, 'check')
