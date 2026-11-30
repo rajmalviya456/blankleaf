@@ -123,12 +123,15 @@
   font-size: calc(--value(number) * 1px * var(--ui-scale));
 }
 
+/* The page never scrolls; the note and lists scroll inside it. Pulling a note down past its top
+   mustn't pull to refresh: a reload drops the keyboard and the note's undo history. */
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
   overflow: hidden;
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -278,11 +281,12 @@ input[type='search']::-webkit-search-decoration {
 .md-preview ol {
   list-style: decimal;
 }
-.md-preview li > input[type='checkbox'] {
+/* Checklists: boxes, not bullets. With blank lines between items, each box sits in a paragraph. */
+.md-preview .task-list-item input[type='checkbox'] {
   margin-right: 0.45em;
   accent-color: var(--accent);
 }
-.md-preview li:has(> input[type='checkbox']) {
+.md-preview .task-list-item {
   list-style: none;
   margin-left: -1.3em;
 }
@@ -304,6 +308,14 @@ input[type='search']::-webkit-search-decoration {
   border-radius: 8px;
   padding: 12px 14px;
   overflow-x: auto;
+}
+/* Code blocks, tables, diagrams and formulas on their own line are stops for the keyboard, to
+   scroll them sideways: outlined around. */
+.md-preview pre:focus-visible,
+.md-preview .md-table:focus-visible,
+.md-diagram:focus-visible,
+.md-preview .katex-display:focus-visible {
+  outline-offset: 2px;
 }
 .md-preview pre code {
   background: none;
@@ -382,15 +394,17 @@ input[type='search']::-webkit-search-decoration {
   max-width: 100%;
 }
 
-/* Phones: less side padding; wide tables scroll inside themselves. */
+/* Phones: less side padding; a wide table scrolls inside its box (which the keyboard can stop at). */
 @media (max-width: 639px) {
   .md-preview {
     padding: 16px 16px 40vh;
   }
-  .md-preview table {
-    display: block;
-    max-width: 100%;
+  .md-preview .md-table {
     overflow-x: auto;
+    margin-bottom: 1em;
+  }
+  .md-preview .md-table > table {
+    margin-bottom: 0;
   }
 }
 
@@ -710,9 +724,17 @@ input[type='search']::-webkit-search-decoration {
   color: var(--warn);
   font-size: 0.9em;
 }
-.md-preview math[display='block'] {
+/* A formula on its own line scrolls sideways in its box (mathPlugins.ts), which the keyboard can
+   stop at: the formula itself can't be the stop, or it would no longer read as math. */
+.md-preview .katex-display {
+  display: block;
   margin: 0.8em 0;
   overflow-x: auto;
+}
+/* A formula KaTeX can't draw, or an unknown command in one: in a colour that reads on either
+   theme (KaTeX's own red is 3.16:1 on the dark one). */
+.katex-error {
+  color: var(--danger);
 }
 
 /* Print / save as PDF: only the note, always on white. */
@@ -865,9 +887,9 @@ input[type='search']::-webkit-search-decoration {
   font-style: normal;
   color: var(--fg-faint);
 }
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .cm-tooltip.cm-tooltip-autocomplete > ul > li {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 
@@ -974,8 +996,8 @@ input[type='search']::-webkit-search-decoration {
   padding-bottom: 40vh;
 }
 
-/* Phones: collapse arrows always show (no hover) and are big enough to tap. */
-@media (pointer: coarse) {
+/* Touch screens: collapse arrows always show (no hover) and are big enough to tap. */
+@media (any-pointer: coarse) {
   .cm-editor .cm-md-fold {
     opacity: 1;
     width: 1.5em;

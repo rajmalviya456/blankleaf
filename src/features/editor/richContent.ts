@@ -15,8 +15,11 @@ export interface RichExtras {
   diagrams?: Map<string, string>
 }
 
-export const needsMath = (source: string) => /\$\$|^\s*(```|~~~)\s*math\b/m.test(source)
-export const needsDiagrams = (source: string) => /^\s*(```|~~~)\s*mermaid\b/m.test(source)
+// A fence can start a line, or follow a quote's `>` or a list item's marker (`> ```mermaid`).
+export const needsMath = (source: string) =>
+  /\$\$|^(?:[ \t]*(?:>|[-*+][ \t]|\d+[.)][ \t]))*[ \t]*(`{3,}|~{3,})[ \t]*math\b/m.test(source)
+export const needsDiagrams = (source: string) =>
+  /^(?:[ \t]*(?:>|[-*+][ \t]|\d+[.)][ \t]))*[ \t]*(`{3,}|~{3,})[ \t]*mermaid\b/m.test(source)
 
 export async function loadMath(): Promise<MathPlugins> {
   const m = await import('./mathPlugins')

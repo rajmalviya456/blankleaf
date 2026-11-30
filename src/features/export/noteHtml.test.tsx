@@ -10,6 +10,18 @@ const note = (patch: Partial<Note>): Note => ({
 })
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
 
+/** The page's style for `selector` (outside any @media), as the browser reads it. */
+function styleOf(doc: Document, selector: string) {
+  const style = document.createElement('style')
+  style.textContent = doc.querySelector('style')!.textContent
+  document.head.append(style)
+  const rules = [...style.sheet!.cssRules]
+  style.remove()
+  return rules.find(
+    (r): r is CSSStyleRule => r instanceof CSSStyleRule && r.selectorText === selector,
+  )?.style
+}
+
 describe('export as a web page', () => {
   it('is a complete, self-contained page titled after the note', async () => {
     const html = await noteToHtml(note({ content: 'hello' }))
@@ -37,6 +49,17 @@ describe('export as a web page', () => {
     expect(doc.querySelector('table')).not.toBeNull()
     expect(doc.querySelector<HTMLInputElement>('input[type=checkbox]')?.disabled).toBe(true)
     expect(doc.querySelector('.hljs-keyword')?.textContent).toBe('const')
+  })
+
+  it('scrolls a wide table inside its box, not past the page’s edge', async () => {
+    const doc = parse(
+      await noteToHtml(note({ mode: 'markdown', content: '| a | b |\n|---|---|\n| 1 | 2 |' })),
+    )
+    expect(doc.querySelector('.md-table > table')).not.toBeNull()
+    expect(styleOf(doc, '.md-table')?.overflowX).toBe('auto')
+    // The table itself stays a table (shown as a block, it can lose its rows and columns).
+    expect(styleOf(doc, 'table')?.display).toBe('')
+    expect(styleOf(doc, 'table')?.overflowX).toBe('')
   })
 
   it('keeps plain text exactly as written', async () => {

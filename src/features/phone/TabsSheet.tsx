@@ -19,7 +19,7 @@ import { CSS } from '@dnd-kit/utilities'
 import * as Dialog from '@radix-ui/react-dialog'
 import { GripVertical, LayoutTemplate, MoreHorizontal, Pin, Plus, RotateCcw, X } from 'lucide-react'
 import { TemplateMenu } from '../templates/TemplateMenu'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { displayTitle } from '../../domain/title'
 import type { Note } from '../../domain/types'
@@ -48,7 +48,10 @@ function focusAfterClose(button: HTMLElement): HTMLElement | null {
   return controls.find((b) => !row?.contains(b)) ?? null
 }
 
-function Row({ note, active }: { note: Note; active: boolean }) {
+/** The long-press under way on the sheet's rows, if any: there's one at a time. */
+type Press = RefObject<ReturnType<typeof setTimeout> | undefined>
+
+function Row({ note, active, pressRef }: { note: Note; active: boolean; pressRef: Press }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
     useSortable({ id: note.id })
   const renaming = useAppStore((s) => s.ui.renamingId === note.id)
@@ -58,7 +61,10 @@ function Row({ note, active }: { note: Note; active: boolean }) {
   const stopRenaming = () => {
     if (s().ui.renamingId === note.id) s().setUi({ renamingId: null })
   }
-  const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const endPress = () => {
+    clearTimeout(pressRef.current)
+    pressRef.current = undefined
+  }
   const longPress = useRef(false)
   const actions = () => phoneStore.getState().open({ kind: 'tabActions', noteId: note.id })
   const row = useRef<HTMLLIElement | null>(null)
@@ -122,19 +128,24 @@ function Row({ note, active }: { note: Note; active: boolean }) {
           }}
           onContextMenu={(e) => {
             e.preventDefault()
-            clearTimeout(press.current)
+            endPress()
             longPress.current = true
             actions()
           }}
           onPointerDown={() => {
             longPress.current = false
-            press.current = setTimeout(() => {
+            // A second finger (a pinch, a two-finger tap) is no long-press: it cancels the
+            // first one's, on this row or another.
+            if (pressRef.current !== undefined) return endPress()
+            pressRef.current = setTimeout(() => {
+              pressRef.current = undefined
               longPress.current = true
               actions()
             }, LONG_PRESS_MS)
           }}
-          onPointerUp={() => clearTimeout(press.current)}
-          onPointerLeave={() => clearTimeout(press.current)}
+          onPointerUp={endPress}
+          onPointerLeave={endPress}
+          onPointerCancel={endPress}
           className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left text-ui-15 select-none"
         >
           {note.pinned && <Pin size={13} className="shrink-0 text-warn" aria-hidden />}
@@ -180,6 +191,7 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
   )
   // While a tab is being moved, Escape puts it back: it doesn't close the sheet as well.
   const moving = useRef(false)
+  const pressRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     moving.current = false
     if (!over || active.id === over.id) return
@@ -213,7 +225,7 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
             <SortableContext items={tabs.map((t) => t.id)} strategy={verticalListSortingStrategy}>
               <ul aria-label="Open tabs" className="max-h-[60dvh] space-y-0.5 overflow-y-auto">
                 {tabs.map((n) => (
-                  <Row key={n.id} note={n} active={n.id === activeId} />
+                  <Row key={n.id} note={n} active={n.id === activeId} pressRef={pressRef} />
                 ))}
               </ul>
             </SortableContext>

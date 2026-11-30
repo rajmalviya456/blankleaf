@@ -16,7 +16,7 @@ import { exportNote } from '../backup/actions'
 import { tagsStore } from '../tags/tagsStore'
 import { shareStore } from '../share/shareStore'
 import { historyStore } from '../history/historyStore'
-import { useBackStackEntry } from '../phone/useBackStackEntry'
+import { useTapToOpen } from '../toolbar/toolbarStyles'
 import { getStore } from '../../store/store'
 
 /** A menu row; its text colour is added where it's used (normal or danger). */
@@ -44,11 +44,13 @@ export function NoteRowMenu({
   onOpenChange(open: boolean): void
 }) {
   const afterTrash = useRef<HTMLElement | null>(null)
-  // On a phone, Back closes the menu, not the Library under it, as Escape does.
-  useBackStackEntry(open, () => onOpenChange(false))
+  // A finger opens it on a tap, so a scroll that starts on ⋯ just scrolls the list. On a phone,
+  // Back closes the menu, not the Library under it, as Escape does.
+  const { trigger } = useTapToOpen({ open, onOpenChange })
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenu.Trigger
+        {...trigger}
         aria-label={`Actions for ${title}`}
         className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-lg text-fg-muted active:bg-bg-hover"
       >
@@ -65,7 +67,8 @@ export function NoteRowMenu({
             e.preventDefault()
             target.focus()
           }}
-          className="z-50 min-w-52 rounded-lg border border-border bg-bg-elev p-1 shadow-xl"
+          // Fits the space it has and scrolls (a top row's, on a phone held sideways).
+          className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-52 overflow-y-auto rounded-lg border border-border bg-bg-elev p-1 shadow-xl"
         >
           <DropdownMenu.Item className={item} onSelect={onOpen}>
             <ExternalLink size={16} aria-hidden /> Open

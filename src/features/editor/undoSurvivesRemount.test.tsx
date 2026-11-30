@@ -1,5 +1,5 @@
 import { undo, undoDepth } from '@codemirror/commands'
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
 import { afterEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
@@ -41,6 +41,24 @@ describe('undo history survives the editor remounting', () => {
     const view = viewIn(second.container)
     expect(view.state.doc.toString()).toBe('from another device')
     expect(undoDepth(view.state)).toBe(0)
+  })
+
+  it('a box ticked in Preview is undone first, then the typing before it', async () => {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    const id = s().newNote({ content: '- [ ] milk', mode: 'markdown', language: 'markdown' })
+    render(<App />)
+    act(() => getActiveView()!.dispatch({ changes: { from: 10, insert: ' and eggs' } }))
+    act(() => s().setViewState(id, { previewMode: 'preview' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'milk and eggs' }))
+    expect(s().notes[id].content).toBe('- [x] milk and eggs')
+    act(() => s().setViewState(id, { previewMode: 'edit' }))
+    const view = getActiveView()!
+    expect(undoDepth(view.state)).toBe(2)
+    act(() => void undo(view))
+    expect(s().notes[id].content).toBe('- [ ] milk and eggs')
+    act(() => void undo(view))
+    expect(s().notes[id].content).toBe('- [ ] milk')
   })
 
   it.each([

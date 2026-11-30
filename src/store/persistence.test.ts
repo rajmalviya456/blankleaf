@@ -1,3 +1,5 @@
+import Dexie from 'dexie'
+import { fillDisk } from '../../tests/fullDisk'
 import { listVersions } from '../db/versionsRepo'
 import { openDb, type BlankleafDB } from '../db/db'
 import { loadAll } from '../db/notesRepo'
@@ -27,6 +29,9 @@ function setup(opts: Parameters<typeof startPersistence>[2] = {}) {
 }
 
 const stored = async (id: string) => (await loadAll(db)).notes.find((n) => n.id === id)
+
+/** A browser error as Dexie passes it on: its own error of that name, the browser's inside. */
+const mapped = (e: DOMException) => new Dexie.QuotaExceededError(e.message, e)
 
 describe('persistence', () => {
   it('saves note edits after the debounce and records the new rev', async () => {
@@ -121,14 +126,26 @@ describe('persistence', () => {
   it('write failure sets saveStatus error and keeps text', async () => {
     toastStore.getState().clear()
     const { s, p } = setup({ retryBaseMs: 60_000 })
-    vi.spyOn(db.notes, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
+    // As Chrome has it: the write goes through, then the transaction aborts at commit.
+    fillDisk()
     const id = s().newNote()
     s().updateContent(id, 'precious')
     await p.flush()
     expect(s().ui.saveStatus).toBe('error')
-    expect(s().ui.saveError).toMatch(/full|quota/i)
+    expect(s().ui.saveError).toMatch(/^Storage is full \(/)
     expect(s().notes[id].content).toBe('precious')
     expect(toastStore.getState().toasts).toHaveLength(1)
+  })
+
+  it.each([
+    ['the write’s own error', () => new DOMException('No room', 'QuotaExceededError')],
+    ['Dexie’s error of that name', () => mapped(new DOMException('No room', 'QuotaExceededError'))],
+  ])('a full disk reported as %s says so too', async (_how, error) => {
+    const { s, p } = setup({ retryBaseMs: 60_000 })
+    vi.spyOn(db.notes, 'put').mockRejectedValue(error())
+    s().updateContent(s().newNote(), 'precious')
+    await p.flush()
+    expect(s().ui.saveError).toBe('Storage is full (No room)')
   })
 
   it('successful write after failure returns status to saved', async () => {

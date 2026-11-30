@@ -264,3 +264,27 @@ describe('opening a note beside another', () => {
     expect(commandEnabled(open, s())).toBe(true)
   })
 })
+
+describe('a note beside, once the window is too narrow to show it (below 900px)', () => {
+  it('isn’t offered to close: there’s nothing on the screen to close', () => {
+    const { s, a } = setup()
+    act(() => s().setSplitNote(a))
+    const close = COMMANDS.find((c) => c.id === 'view.split.close')!
+    expect(commandEnabled(close, s())).toBe(true)
+    media?.set({ wide: false })
+    expect(commandEnabled(close, s())).toBe(false)
+  })
+
+  it('hands the cursor it had to the main note, not to the page', () => {
+    const { s, a } = setup()
+    act(() => s().setSplitNote(a))
+    render(<App />)
+    act(() => (pane()!.querySelector('.cm-content') as HTMLElement).focus())
+    expect(s().ui.sideFocused).toBe(true)
+    media?.set({ wide: false })
+    expect(pane()).toBeNull()
+    const main = document.querySelector('.cm-content') as HTMLElement
+    expect(main).toHaveTextContent('beta text')
+    expect(main).toHaveFocus()
+  })
+})

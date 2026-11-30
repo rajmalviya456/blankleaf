@@ -58,6 +58,7 @@ import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { languageMeta } from '../../domain/languages'
 import { OutlineMenu } from './OutlineMenu'
 import { shortcutFor } from '../editor/markdownKeys'
+import { hasComments } from '../editor/languages'
 import { platform } from '../../lib/platform'
 import { SymbolPicker } from '../symbols/SymbolPicker'
 import { getStore, useAppStore } from '../../store/store'
@@ -76,8 +77,14 @@ import {
   toggleLinePrefix,
   trimLines,
 } from './editCommands'
-import { runTransform, TRANSFORM_IDS, TRANSFORMS, type TransformId } from './transforms'
-import { canFormat, runFormatCode } from './formatCode'
+import {
+  canFormat,
+  runFormatCode,
+  runTransform,
+  TRANSFORM_IDS,
+  TRANSFORM_LABELS,
+  type TransformId,
+} from './textTools'
 import { MoreTools } from './MoreTools'
 import { FontChoices } from './FontChoices'
 import {
@@ -321,12 +328,15 @@ function TextGroup({
         <>
           <Btn icon={IndentIncrease} label="Indent" disabled={off} onClick={edit(indentMore)} />
           <Btn icon={IndentDecrease} label="Outdent" disabled={off} onClick={edit(indentLess)} />
-          <Btn
-            icon={MessageSquareCode}
-            label="Comment line"
-            disabled={off}
-            onClick={edit(toggleComment)}
-          />
+          {/* Not in JSON or Diff, which have no comments. */}
+          {hasComments(language) && (
+            <Btn
+              icon={MessageSquareCode}
+              label="Comment line"
+              disabled={off}
+              onClick={edit(toggleComment)}
+            />
+          )}
         </>
       )}
       <Menu icon={CaseSensitive} label="Change case" disabled={off}>
@@ -353,7 +363,7 @@ function TextGroup({
             {i > 0 && TRANSFORM_GROUP_START.has(id) && (
               <DropdownMenu.Separator className="my-1 h-px bg-border" />
             )}
-            <Item onSelect={run((v) => runTransform(v, id))}>{TRANSFORMS[id].label}</Item>
+            <Item onSelect={run((v) => runTransform(v, id))}>{TRANSFORM_LABELS[id]}</Item>
           </Fragment>
         ))}
       </Menu>
@@ -401,18 +411,8 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
   // Phones scroll their toolbar instead; on laptops the least used tools fold into More tools.
   const fold = useFold(bar, compact ? 0 : 3, `${noteId} ${markdown} ${prose} ${language}`)
 
-  return (
-    <div
-      ref={bar}
-      role="toolbar"
-      aria-label="Editor toolbar"
-      data-compact={compact || undefined}
-      className={
-        compact
-          ? 'np-toolbar-compact flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto bg-bg px-1 pr-11 [scrollbar-width:none]'
-          : 'flex h-9 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border bg-bg px-2 [scrollbar-width:none]'
-      }
-    >
+  const tools = (
+    <>
       <Btn
         icon={Undo2}
         label="Undo"
@@ -480,7 +480,6 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
         />
       )}
       {!compact && <span data-spacer className="min-w-2 flex-1" />}
-      {!compact && fold >= 1 && <MoreTools noteId={noteId} fold={fold} view={view} />}
       {!compact && fold < 1 && (
         <>
           <Btn icon={Copy} label="Copy all text" onClick={() => void copyAllText(noteId)} />
@@ -503,6 +502,42 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
           <Btn icon={Trash2} label="Move to Trash" danger onClick={() => trashWithUndo(noteId)} />
         </>
       )}
+    </>
+  )
+
+  if (compact)
+    return (
+      <div
+        ref={bar}
+        role="toolbar"
+        aria-label="Editor toolbar"
+        data-compact
+        className="np-toolbar-compact flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto bg-bg px-1 pr-11 [scrollbar-width:none]"
+      >
+        {tools}
+      </div>
+    )
+  return (
+    <div
+      role="toolbar"
+      aria-label="Editor toolbar"
+      className="flex h-9 shrink-0 items-center gap-0.5 border-b border-border bg-bg px-2"
+    >
+      {/* Too narrow even with tools folded away (a tablet with the Notes panel open): the tools
+          scroll, with a mouse wheel too, and More tools stays in view beside them. */}
+      <div
+        ref={bar}
+        onWheel={(e) => {
+          const row = e.currentTarget
+          if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || row.scrollWidth <= row.clientWidth) return
+          // Some wheels count in lines (Firefox), most in pixels.
+          row.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+        }}
+        className="flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+      >
+        {tools}
+      </div>
+      {fold >= 1 && <MoreTools noteId={noteId} fold={fold} view={view} />}
     </div>
   )
 }

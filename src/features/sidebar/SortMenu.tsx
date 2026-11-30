@@ -30,7 +30,7 @@ export function SortMenu() {
         <DropdownMenu.Content
           align="end"
           sideOffset={4}
-          className="z-50 min-w-40 rounded-md border border-border bg-bg-elev p-1 shadow-lg"
+          className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-40 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
           <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint">
             Sort notes by

@@ -109,6 +109,8 @@ let dirty = false
 let delay = SAVE_DELAY_MS
 let writing: Promise<void> | null = null
 let channel: BroadcastChannel | null = null
+/** A save failed and said so: the tries after it say nothing more until one works. */
+let saidFailed = false
 
 const set = (patch: Partial<FolderBackupState>) => folderBackupStore.setState(patch)
 
@@ -140,6 +142,7 @@ const announce = () => {
 function pause(problem: string, action = 'Resume') {
   clearTimeout(timer)
   timer = undefined
+  saidFailed = false
   set({ status: 'paused' })
   toast(problem, {
     tone: 'warn',
@@ -177,6 +180,7 @@ async function writeNow(now: number): Promise<SaveResult> {
     await encryptLeftovers(target, after)
     await markBackedUp(now)
     set({ savedAt: now, oldestLeftOut })
+    saidFailed = false
     return 'saved'
   } catch (e) {
     dirty = true
@@ -193,7 +197,9 @@ async function writeNow(now: number): Promise<SaveResult> {
       pause('Automatic backup needs your permission again.')
       return 'cantWrite'
     }
-    toast('Automatic backup couldn’t save. It will try again.', { tone: 'warn' })
+    // Tried again every half minute: said once, not each time.
+    if (!saidFailed) toast('Automatic backup couldn’t save. It will try again.', { tone: 'warn' })
+    saidFailed = true
     schedule()
     return 'failed'
   }
@@ -383,6 +389,7 @@ export async function startFolderBackup(
   cleanedFor = undefined
   dirty = false
   writing = null
+  saidFailed = false
   set({
     savedAt: getLastBackupAt(),
     oldestLeftOut: 0,

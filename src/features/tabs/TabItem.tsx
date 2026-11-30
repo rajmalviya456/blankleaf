@@ -2,12 +2,15 @@ import { useIsTouch } from '../../lib/media'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { LockKeyhole, Pin, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react'
 import { displayTitle } from '../../domain/title'
 import type { Note } from '../../domain/types'
 import { getStore, useAppStore } from '../../store/store'
 import { RenameInput } from './RenameInput'
-import { TabContextMenu } from './TabContextMenu'
+import { STILL_PX, TabContextMenu } from './TabContextMenu'
+
+/** How long a finger holds a tab still before moving it drags the tab. */
+const HOLD_MS = 200
 
 interface Props {
   note: Note
@@ -42,8 +45,54 @@ export function TabItem({ note, active, onRequestClose }: Props) {
     if (active) node?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [active, node])
 
+  // Touch: the drag gets a finger only once it has held the tab still for a moment, and the tab
+  // lifts as it then moves (TabBar). Moving sooner is a swipe, which scrolls the strip; holding
+  // on opens the tab's menu instead.
+  const pickUp = listeners?.onTouchStart
+  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const downAt = useRef<{ x: number; y: number } | null>(null)
+  const held = useRef(false)
+  const letGo = () => {
+    clearTimeout(hold.current)
+    downAt.current = null
+    held.current = false
+  }
+  const holdToDrag = {
+    onTouchStart(e: TouchEvent<HTMLDivElement>) {
+      letGo()
+      const t = e.touches[0]
+      // A second finger (a pinch) drags nothing, nor does one on a tab being renamed.
+      if (e.touches.length !== 1 || !t || !pickUp) return
+      downAt.current = { x: t.clientX, y: t.clientY }
+      hold.current = setTimeout(() => {
+        held.current = true
+        pickUp(e)
+      }, HOLD_MS)
+    },
+    onTouchMove(e: TouchEvent<HTMLDivElement>) {
+      const at = downAt.current
+      const t = e.touches[0]
+      if (!held.current && at && t && Math.hypot(t.clientX - at.x, t.clientY - at.y) > STILL_PX)
+        letGo()
+    },
+    onTouchEnd: letGo,
+    onTouchCancel: letGo,
+  }
+  // Held, the finger moves the tab, not the strip. React's touch handlers can't stop the strip
+  // scrolling (they're passive), so this one is the page's own.
+  useEffect(() => {
+    if (!touch || !node) return
+    const keep = (e: globalThis.TouchEvent) => {
+      if (held.current && e.cancelable) e.preventDefault()
+    }
+    node.addEventListener('touchmove', keep, { passive: false })
+    return () => node.removeEventListener('touchmove', keep)
+  }, [touch, node])
+
   const tabClass = [
-    'group relative flex h-7 max-w-56 min-w-24 shrink-0 cursor-default select-none items-center gap-1 rounded-t-md pl-3 pr-1.5 text-ui-12.5',
+    'group relative flex max-w-56 min-w-24 shrink-0 cursor-default select-none items-center gap-1 rounded-t-md pl-3 text-ui-12.5',
+    // Touch: tall enough for a 44px close button.
+    touch ? 'h-11' : 'h-7 pr-1.5',
     active
       ? 'bg-bg text-fg shadow-[inset_0_2px_0_var(--accent)]'
       : 'text-fg-muted hover:bg-bg-hover hover:text-fg',
@@ -74,6 +123,8 @@ export function TabItem({ note, active, onRequestClose }: Props) {
         <div
           {...attributes}
           {...listeners}
+          // In place of the drag's own touch-down, which it gets once the tab has been held.
+          {...(touch ? holdToDrag : {})}
           role="tab"
           aria-selected={active}
           aria-roledescription={undefined}
@@ -121,11 +172,14 @@ export function TabItem({ note, active, onRequestClose }: Props) {
               onRequestClose(note.id)
             }}
             className={[
-              'grid size-4.5 shrink-0 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg',
-              // No hover on touch screens: keep every close button visible.
+              'grid shrink-0 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg',
+              // A finger needs 44px; a mouse pointer, much less.
+              touch ? 'size-11' : 'size-4.5',
+              // No hover on touch screens: keep every close button visible. While hidden, it
+              // takes no clicks, so none closes a tab by mistake.
               active || touch
                 ? 'opacity-100'
-                : 'opacity-0 group-hover:opacity-100 focus:opacity-100',
+                : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus:pointer-events-auto focus:opacity-100',
             ].join(' ')}
           >
             <X size={12} strokeWidth={2} />

@@ -29,7 +29,7 @@ export function FormatPicker({ noteId }: { noteId: string }) {
   const lang = useAppStore((s) => s.notes[noteId]?.language ?? 'auto')
   const mode = useAppStore((s) => s.notes[noteId]?.mode ?? 'plain')
   const label = formatLabel(lang, mode)
-  const choose = (value: string) => chooseFormat(noteId, value)
+  const choose = (value: string) => void chooseFormat(noteId, value)
 
   return (
     <DropdownMenu.Root>

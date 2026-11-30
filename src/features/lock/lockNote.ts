@@ -2,7 +2,7 @@
 import type { StoreApi } from 'zustand'
 import { deleteVersions } from '../../db/versionsRepo'
 import { keptTitle, LOCKED_TITLE } from '../../domain/locked'
-import { flushStorage, getActiveDb } from '../../store/dataReset'
+import { flushStorage, getActiveDb, hasUnsavedChanges, journalNow } from '../../store/dataReset'
 import { scrubJournals } from '../../store/journal'
 import { getStore, type AppStore } from '../../store/store'
 import { backupToFolderNow } from '../backup/folderBackup'
@@ -12,7 +12,6 @@ import { newLockKey, seal } from './lockCrypto'
 import { lockStore } from './lockStore'
 
 export { keptTitle, LOCKED_TITLE }
-export const PASSWORD_MIN = 8
 
 /** Locked notes with earlier versions or share links still to remove. */
 const leftovers = new Set<string>()
@@ -32,8 +31,11 @@ function retryAfterSaves() {
   watching = { store, stop }
 }
 
-/** Copies of a locked note's text that couldn't be removed yet. */
-export type Leftover = 'versions' | 'links'
+/**
+ * Copies of a locked note's text that couldn't be removed yet. 'note': the note as stored, still
+ * readable, as the locked copy couldn't be saved over it (storage full); saving it is tried again.
+ */
+export type Leftover = 'note' | 'versions' | 'links'
 
 /**
  * Delete these locked notes' earlier versions and stop their share links, and anything left
@@ -47,7 +49,7 @@ export async function removeLeftovers(ids: string[]): Promise<Leftover[]> {
   for (const id of leftovers) if (!notes[id]?.locked) leftovers.delete(id)
   const todo = [...leftovers]
   const left = new Set<Leftover>()
-  const failed = (what: Leftover, e: unknown) => {
+  const failed = (what: 'versions' | 'links', e: unknown) => {
     left.add(what)
     const named = what === 'links' ? 'share links' : 'earlier versions'
     console.error(`Blankleaf: could not remove a locked note’s ${named}`, e)
@@ -112,8 +114,20 @@ export async function lockNote(id: string, password: string): Promise<LockResult
   await flushStorage().catch((e: unknown) =>
     console.error('Blankleaf: could not save the locked note', e),
   )
+  // Not stored (storage full): journaled at once, so the next start opens it locked, even after a
+  // crash. Until it's stored, the copy stored, if any, is the readable one.
+  const unsaved = hasUnsavedChanges(id)
+  if (unsaved) journalNow()
+  const db = getActiveDb()
+  const readable =
+    unsaved &&
+    !!db &&
+    (await db.notes.get(id).then(
+      (stored) => !!stored && !stored.locked,
+      () => true,
+    ))
   const left = await removeLeftovers([id])
   // The backup folder's copies go now too, not with the next save half a minute on.
   void backupToFolderNow()
-  return { outcome: 'locked', left }
+  return { outcome: 'locked', left: readable ? ['note', ...left] : left }
 }

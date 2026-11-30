@@ -29,6 +29,7 @@ import {
   Link2,
 } from 'lucide-react'
 import { useDeferredValue, useEffect, useRef, type ReactNode } from 'react'
+import { useStore } from 'zustand'
 import { editorFontStack, PHONE_FONT_MAX, PHONE_FONT_MIN } from '../../domain/defaults'
 import { offeredEditorFonts } from '../../lib/roundedFont'
 import { useNoteFont } from '../editor/useNoteFont'
@@ -55,7 +56,7 @@ import { printStore } from '../print/printStore'
 import { tagsStore } from '../tags/tagsStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { goalStore } from '../goal/goalStore'
-import { lockStore } from '../lock/lockStore'
+import { lockStore, unlockedStore } from '../lock/lockStore'
 import { useLinkedFrom } from '../links/useLinkedFrom'
 import { shareStore } from '../share/shareStore'
 import { phoneStore } from './phoneStore'
@@ -129,13 +130,18 @@ function SwitchRow({ label, on, onToggle }: { label: string; on: boolean; onTogg
 }
 
 function Stats({ noteId }: { noteId: string }) {
+  const locked = useAppStore((s) => s.notes[noteId]?.locked ?? false)
   const content = useDeferredValue(useAppStore((s) => s.notes[noteId]?.content ?? ''))
   const head = useAppStore((s) => s.session.perTab[noteId]?.head ?? 0)
   const anchor = useAppStore((s) => s.session.perTab[noteId]?.anchor)
-  const { line, col } = lineColAt(content, head)
-  const big = content.length > WORD_COUNT_LIMIT
-  const { words, chars } = big ? { words: 0, chars: content.length } : textStats(content)
-  const selected = selectionStats(content, anchor, head)
+  // A locked note's text is only in its editor, while it's unlocked: the counts come from there,
+  // and while it's locked there are none (as in the laptop status bar).
+  const unlocked = useStore(unlockedStore, (s) => (s.counts?.noteId === noteId ? s.counts : null))
+  const counts = locked
+    ? unlocked && { ...unlocked, big: false }
+    : plainCounts(content, anchor, head)
+  if (!counts) return null
+  const { line, col, words, chars, selected, big } = counts
   return (
     <p className="px-3 pb-1 pt-2 text-ui-12 tabular-nums text-fg-faint">
       Ln {line}, Col {col}
@@ -144,6 +150,16 @@ function Stats({ noteId }: { noteId: string }) {
       {selected && <span className="block text-fg-muted">{selectionLabel(selected)}</span>}
     </p>
   )
+}
+
+function plainCounts(content: string, anchor: number | undefined, head: number) {
+  const big = content.length > WORD_COUNT_LIMIT
+  return {
+    ...lineColAt(content, head),
+    ...(big ? { words: 0, chars: content.length } : textStats(content)),
+    selected: selectionStats(content, anchor, head),
+    big,
+  }
 }
 
 /** ⋯ on phones: the active note's format, size and actions, plus line/word counts. */

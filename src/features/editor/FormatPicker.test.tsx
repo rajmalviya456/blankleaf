@@ -2,6 +2,7 @@ import { LANGUAGES } from '../../domain/languages'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAppStore, initStore } from '../../store/store'
+import { chooseFormat } from './format'
 import { FormatPicker } from './FormatPicker'
 
 function setup() {
@@ -18,6 +19,16 @@ describe('FormatPicker', () => {
     expect(screen.getByRole('button', { name: /format: plain text \(auto\)/i })).toBeInTheDocument()
     act(() => s().setLanguage(id, 'python'))
     expect(screen.getByRole('button', { name: /format: python/i })).toBeInTheDocument()
+  })
+
+  it('auto-detect on a Markdown note reads a short “key: value” list as Markdown, not YAML', async () => {
+    const store = initStore(createAppStore())
+    const id = store.getState().newNote()
+    store.getState().setLanguage(id, 'markdown')
+    store.getState().updateContent(id, 'Shopping:\n- milk: 2\n- eggs: 12')
+    await chooseFormat(id, 'auto')
+    expect(store.getState().notes[id].language).not.toBe('yaml')
+    expect(store.getState().notes[id].mode).toBe('markdown')
   })
 
   it('choosing a format saves it on the note', async () => {

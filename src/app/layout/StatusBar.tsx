@@ -3,6 +3,7 @@ import { SaveAnnouncer } from '../../ui/SaveAnnouncer'
 import { AlertTriangle, Check, History, Loader, Share2, MoreHorizontal } from 'lucide-react'
 import { useDeferredValue, useMemo, type ReactNode } from 'react'
 import { useStore } from 'zustand'
+import { useIsTouch } from '../../lib/media'
 import { useCalmValue } from '../../lib/useCalmValue'
 import type { Note } from '../../domain/types'
 import { unlockedStore } from '../../features/lock/lockStore'
@@ -18,11 +19,13 @@ import { goalStore } from '../../features/goal/goalStore'
 import { editingNote } from '../../store/selectors'
 import { getStore, useAppStore } from '../../store/store'
 import { FormatPicker } from '../../features/editor/FormatPicker'
+import { onRadioKey } from '../../features/settings/radioKeys'
 import { LinkedFromMenu } from '../../features/links/LinkedFrom'
 import { shareStore } from '../../features/share/shareStore'
 import { historyStore } from '../../features/history/historyStore'
 import { SharesIndicator } from '../../features/share/SharesIndicator'
 import { isLargeDoc } from '../../domain/languages'
+import { toast } from '../../ui/toast'
 
 /** A named set of status bar items: screen readers announce the name, and it lays out as one. */
 function Group({ label, children }: { label: string; children: ReactNode }) {
@@ -37,6 +40,10 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 function Divider({ className = '' }: { className?: string }) {
   return <span aria-hidden className={`h-3 w-px shrink-0 bg-border max-lg:hidden ${className}`} />
 }
+
+/** The bar's buttons on touch screens: 44px, as fingers need (as in the notes list). */
+const TAP = 'min-h-11 min-w-11'
+const tap = (touch: boolean) => (touch ? TAP : '')
 
 /** Above this size, skip word counting so typing stays smooth. */
 const WORD_COUNT_LIMIT = 2_000_000
@@ -57,6 +64,7 @@ function SaveState() {
 function SaveStateText() {
   const status = useAppStore((s) => s.ui.saveStatus)
   const error = useAppStore((s) => s.ui.saveError)
+  const touch = useIsTouch()
   if (status === 'saving')
     return (
       <span className="flex items-center gap-1">
@@ -64,12 +72,18 @@ function SaveStateText() {
         Saving…
       </span>
     )
+  // Pressed to see why, as on phones: a hover title alone leaves out keyboards and touch.
   if (status === 'error')
     return (
-      <span className="flex items-center gap-1 text-danger">
-        <AlertTriangle size={11} />
-        <span title={error ?? undefined}>Not saved</span>
-      </span>
+      <button
+        type="button"
+        title={error ?? undefined}
+        onClick={() => toast(error ?? 'Your latest changes could not be saved.', { tone: 'error' })}
+        className={`flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover ${tap(touch)}`}
+      >
+        <AlertTriangle size={11} aria-hidden />
+        Not saved
+      </button>
     )
   return (
     <span className="flex items-center gap-1">
@@ -81,22 +95,34 @@ function SaveStateText() {
 
 function PreviewSwitch({ noteId }: { noteId: string }) {
   const view = useAppStore((s) => s.session.perTab[noteId]?.previewMode ?? 'edit')
+  const touch = useIsTouch()
   const options = [
     { value: 'edit', label: 'Edit' },
     { value: 'split', label: 'Split' },
     { value: 'preview', label: 'Preview' },
   ] as const
+  // A radio group, as in Settings: one Tab stop (the view chosen), and the arrow keys move and
+  // choose. The focus stays here as the note's view changes.
+  const chosen = Math.max(
+    0,
+    options.findIndex((o) => o.value === view),
+  )
+  const choose = (to: number) =>
+    getStore().getState().setViewState(noteId, { previewMode: options[to].value })
   return (
     <div role="radiogroup" aria-label="View" className="flex rounded-md bg-bg-hover p-px">
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={view === o.value}
-          onClick={() => getStore().getState().setViewState(noteId, { previewMode: o.value })}
+          tabIndex={i === chosen ? 0 : -1}
+          onClick={() => choose(i)}
+          onKeyDown={(e) => onRadioKey(e, i, options.length, choose)}
           className={[
             'rounded px-1.5 leading-[18px]',
+            tap(touch),
             view === o.value
               ? 'bg-bg font-medium text-fg shadow-sm ring-1 ring-border'
               : 'hover:text-fg',
@@ -110,6 +136,7 @@ function PreviewSwitch({ noteId }: { noteId: string }) {
 }
 
 function GoalButton({ note, words }: { note: Note; words: number }) {
+  const touch = useIsTouch()
   const goal = note.wordGoal
   const reached = goal !== undefined && words >= goal
   return (
@@ -124,6 +151,7 @@ function GoalButton({ note, words }: { note: Note; words: number }) {
       onClick={() => goalStore.getState().open(note.id)}
       className={[
         'rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg max-md:hidden',
+        tap(touch),
         reached ? 'font-medium text-accent' : '',
       ].join(' ')}
     >
@@ -149,12 +177,13 @@ function MoreSettings({
   const s = () => getStore().getState()
   const spellcheck = useAppStore((st) => st.settings.spellcheck)
   const liveMarkdown = useAppStore((st) => st.settings.liveMarkdown)
+  const touch = useIsTouch()
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         aria-label="More note settings"
         title="More note settings"
-        className="grid h-5 w-6 place-items-center rounded hover:bg-bg-hover hover:text-fg xl:hidden"
+        className={`grid place-items-center rounded hover:bg-bg-hover hover:text-fg xl:hidden ${touch ? 'size-11' : 'h-5 w-6'}`}
       >
         <MoreHorizontal size={13} />
       </DropdownMenu.Trigger>
@@ -235,6 +264,7 @@ function MoreSettings({
 }
 
 function NoteInfo({ note }: { note: Note }) {
+  const touch = useIsTouch()
   const spellcheck = useAppStore((s) => s.settings.spellcheck)
   const liveMarkdown = useAppStore((s) => s.settings.liveMarkdown)
   const head = useAppStore((s) => s.session.perTab[note.id]?.head ?? 0)
@@ -259,7 +289,8 @@ function NoteInfo({ note }: { note: Note }) {
     <>
       <Group label="Format and view">
         <FormatPicker noteId={note.id} />
-        {note.mode === 'markdown' && <PreviewSwitch noteId={note.id} />}
+        {/* Not for a locked note, which shows only as its lock screen (as on phones). */}
+        {note.mode === 'markdown' && !note.locked && <PreviewSwitch noteId={note.id} />}
       </Group>
       <Divider />
       {counts && (
@@ -285,7 +316,7 @@ function NoteInfo({ note }: { note: Note }) {
           aria-pressed={note.wrap}
           title="Toggle word wrap"
           onClick={() => getStore().getState().toggleWrap(note.id)}
-          className="rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg aria-pressed:text-fg max-xl:hidden"
+          className={`rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg aria-pressed:text-fg max-xl:hidden ${tap(touch)}`}
         >
           Wrap: {note.wrap ? 'on' : 'off'}
         </button>
@@ -293,7 +324,7 @@ function NoteInfo({ note }: { note: Note }) {
           type="button"
           title="Edit this note's tags"
           onClick={() => tagsStore.getState().open(note.id)}
-          className="rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg max-lg:hidden"
+          className={`rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg max-lg:hidden ${tap(touch)}`}
         >
           {note.tags?.length ? `Tags: ${note.tags.length}` : 'Add tags'}
         </button>
@@ -303,7 +334,7 @@ function NoteInfo({ note }: { note: Note }) {
             aria-pressed={liveMarkdown}
             title="Show Markdown formatted as you type, in every Markdown note"
             onClick={() => getStore().getState().updateSettings({ liveMarkdown: !liveMarkdown })}
-            className="rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg aria-pressed:text-fg max-xl:hidden"
+            className={`rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg aria-pressed:text-fg max-xl:hidden ${tap(touch)}`}
           >
             Live Markdown: {liveMarkdown ? 'on' : 'off'}
           </button>
@@ -313,7 +344,7 @@ function NoteInfo({ note }: { note: Note }) {
           aria-pressed={spellcheck}
           title="Check spelling in every note"
           onClick={() => getStore().getState().toggleSpellcheck()}
-          className="rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg aria-pressed:text-fg max-xl:hidden"
+          className={`rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg aria-pressed:text-fg max-xl:hidden ${tap(touch)}`}
         >
           Spelling: {spellcheck ? 'on' : 'off'}
         </button>
@@ -330,6 +361,7 @@ function NoteInfo({ note }: { note: Note }) {
 
 export function StatusBar() {
   const note = useAppStore(editingNote)
+  const touch = useIsTouch()
   return (
     // Wraps onto a second line rather than cutting text off when it runs out of room (larger
     // text, wider letter and word spacing): the save state is always shown in full. On a phone
@@ -349,7 +381,7 @@ export function StatusBar() {
               aria-label="Version history"
               title="Version history: see and restore earlier versions"
               onClick={() => historyStore.getState().open(note.id)}
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg max-lg:hidden"
+              className={`flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg max-lg:hidden ${tap(touch)}`}
             >
               <History size={11} aria-hidden />
               History
@@ -359,7 +391,7 @@ export function StatusBar() {
               aria-label="Share note"
               title="Share note"
               onClick={() => shareStore.getState().open(note.id)}
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg"
+              className={`flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-bg-hover hover:text-fg ${tap(touch)}`}
             >
               <Share2 size={11} aria-hidden />
               Share

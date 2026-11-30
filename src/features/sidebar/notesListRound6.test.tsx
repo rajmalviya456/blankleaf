@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { Rail } from '../../app/layout/Rail'
@@ -228,5 +228,63 @@ describe('Trash wording', () => {
     act(() => s().setSidebar({ open: true, panel: 'trash' }))
     await user.click(screen.getByRole('button', { name: 'Empty Trash' }))
     expect(await screen.findByRole('alertdialog')).toHaveAccessibleName('Empty Trash (1 note)?')
+  })
+})
+
+/** A touch laptop: the main pointer is a trackpad or mouse, but there's a touch screen too. */
+function touchLaptop() {
+  const stubbed = window.matchMedia
+  window.matchMedia = ((q: string) =>
+    ({
+      matches: q === '(any-pointer: coarse)',
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+    }) as unknown as MediaQueryList) as typeof window.matchMedia
+  return () => void (window.matchMedia = stubbed)
+}
+
+describe('note rows on a laptop with a touch screen', () => {
+  it('get the ⋯ menu, not a hover-only trash button a finger can’t see', async () => {
+    const restore = touchLaptop()
+    try {
+      const { user } = setup([{ content: 'alpha' }])
+      await user.click(screen.getByRole('button', { name: 'Notes' }))
+      expect(screen.getByRole('button', { name: 'Actions for alpha' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Move “alpha” to Trash' })).toBeNull()
+    } finally {
+      restore()
+    }
+  })
+
+  it('a mouse held on a row opens the note, not its menu (a right-click opens that)', async () => {
+    const restore = touchLaptop()
+    try {
+      const { s, ids, row, user } = setup([{ content: 'alpha' }, { content: 'beta' }])
+      await user.click(screen.getByRole('button', { name: 'Notes' }))
+      vi.useFakeTimers()
+      fireEvent.pointerDown(row('alpha'), { pointerType: 'mouse' })
+      act(() => void vi.advanceTimersByTime(700))
+      expect(screen.queryByRole('menu')).toBeNull()
+      fireEvent.pointerUp(row('alpha'), { pointerType: 'mouse' })
+      fireEvent.click(row('alpha'))
+      expect(s().session.activeTabId).toBe(ids[0])
+      fireEvent.contextMenu(row('beta'))
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+      restore()
+    }
+  })
+
+  it('with no touch screen, the trash button takes no click until hover or focus shows it', async () => {
+    const { user } = setup([{ content: 'alpha' }])
+    await user.click(screen.getByRole('button', { name: 'Notes' }))
+    const trash = screen.getByRole('button', { name: 'Move “alpha” to Trash' })
+    expect(trash).toHaveClass('opacity-0', 'pointer-events-none')
+    expect(trash).toHaveClass(
+      'group-hover:pointer-events-auto',
+      'group-focus-within:pointer-events-auto',
+    )
   })
 })

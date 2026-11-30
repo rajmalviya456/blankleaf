@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { stubMedia } from '../../../tests/media'
 import { createAppStore, initStore, useAppStore } from '../../store/store'
 import { TabBar } from './TabBar'
 
@@ -130,7 +131,12 @@ describe('the list of all open tabs', () => {
 })
 
 describe('arrow keys along the tab strip', () => {
+  let media: ReturnType<typeof stubMedia> | undefined
+  afterEach(() => media?.restore())
+
   it('skip the note shown beside, which stays beside', async () => {
+    // Two notes side by side need 900px.
+    media = stubMedia({ wide: true })
     const { user, ids, s } = setup()
     act(() => {
       s().setActive(ids[0])
@@ -147,6 +153,24 @@ describe('arrow keys along the tab strip', () => {
     await user.keyboard('{End}')
     expect(tab(/Work/)).toHaveFocus()
     expect(s().session).toMatchObject({ activeTabId: ids[1], splitNoteId: ids[2] })
+  })
+
+  it('below 900px, where the note beside can’t show, reach its tab like any other', async () => {
+    media = stubMedia({ wide: false })
+    const { user, ids, s } = setup()
+    act(() => {
+      s().setActive(ids[0])
+      s().setSplitNote(ids[1])
+    })
+    tab(/Groceries/).focus()
+    await user.keyboard('{ArrowRight}')
+    expect(tab(/Work/)).toHaveFocus()
+    expect(s().session.activeTabId).toBe(ids[1])
+    await user.keyboard('{End}')
+    expect(tab(/Ideas/)).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(tab(/Groceries/)).toHaveFocus()
+    expect(s().session.activeTabId).toBe(ids[0])
   })
 })
 
@@ -193,6 +217,17 @@ describe('the mouse wheel over the tab strip', () => {
   })
 })
 
+describe('the tab menu on a short screen', () => {
+  it('fits the space it has and scrolls (17 items on a phone held sideways)', async () => {
+    setup()
+    fireEvent.contextMenu(tab(/Ideas/))
+    expect(await screen.findByRole('menu')).toHaveClass(
+      'max-h-[var(--radix-context-menu-content-available-height)]',
+      'overflow-y-auto',
+    )
+  })
+})
+
 describe('the tab menu offers only what would do something', () => {
   it('Close others and Close to the right are off when they would close nothing', async () => {
     const { ids, s, user } = setup()
@@ -213,5 +248,165 @@ describe('the tab menu offers only what would do something', () => {
     expect(await screen.findByRole('menuitem', { name: 'Close others' })).toHaveAttribute(
       'data-disabled',
     )
+  })
+})
+
+describe('the ✕ on a tab', () => {
+  const closes = () => [
+    ...document.querySelectorAll<HTMLElement>('[role="tablist"] button[aria-label^="Close "]'),
+  ]
+
+  it('shows on every tab on a laptop with a touch screen, where a finger can’t hover', () => {
+    const stubbed = window.matchMedia
+    window.matchMedia = ((q: string) =>
+      ({
+        matches: q === '(any-pointer: coarse)',
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList) as typeof window.matchMedia
+    try {
+      setup()
+      expect(closes()).toHaveLength(3)
+      for (const b of closes()) expect(b).not.toHaveClass('opacity-0')
+    } finally {
+      window.matchMedia = stubbed
+    }
+  })
+
+  it('is a 44px target on touch screens; the strip makes room for it', () => {
+    const media = stubMedia({ touch: true })
+    try {
+      setup()
+      for (const b of closes()) expect(b).toHaveClass('size-11')
+      expect(tab(/Groceries/).parentElement).toHaveClass('h-11')
+      expect(screen.getByRole('tablist').closest('header')).toHaveClass('h-12')
+    } finally {
+      media.restore()
+    }
+  })
+
+  it('keeps its small look with a mouse', () => {
+    setup()
+    for (const b of closes()) {
+      expect(b).toHaveClass('size-4.5')
+      expect(b).not.toHaveClass('size-11')
+    }
+    expect(tab(/Groceries/).parentElement).toHaveClass('h-7')
+    expect(screen.getByRole('tablist').closest('header')).toHaveClass('h-9')
+  })
+
+  it('on an inactive tab, takes no click until hover shows it (mouse only)', () => {
+    const { ids, s } = setup()
+    act(() => s().setActive(ids[0]))
+    const hidden = closes().filter((b) => b.classList.contains('opacity-0'))
+    expect(hidden).toHaveLength(2)
+    for (const b of hidden) {
+      expect(b).toHaveClass('pointer-events-none', 'group-hover:pointer-events-auto')
+    }
+    // The active tab's shows, and takes clicks.
+    const shown = closes().find((b) => !hidden.includes(b))!
+    expect(shown).not.toHaveClass('pointer-events-none')
+  })
+})
+
+describe('holding a tab on a touch screen', () => {
+  let media: ReturnType<typeof stubMedia> | undefined
+  afterEach(() => {
+    // The drag's own clean-up runs a moment after the finger lifts.
+    act(() => void vi.runOnlyPendingTimers())
+    vi.useRealTimers()
+    media?.restore()
+  })
+  function touchSetup() {
+    media = stubMedia({ touch: true })
+    vi.useFakeTimers()
+    const out = setup()
+    return { ...out, live: screen.getByRole('status'), t: tab(/Groceries/) }
+  }
+  const at = (x: number) => ({ clientX: x, clientY: 10 })
+  // A finger sends pointer events (the menu's long-press) and touch events (the drag's).
+  const down = (el: HTMLElement) => {
+    fireEvent.pointerDown(el, { pointerType: 'touch', pointerId: 7, ...at(10) })
+    fireEvent.touchStart(el, { touches: [at(10)], changedTouches: [at(10)] })
+  }
+  const move = (el: HTMLElement, x: number) => {
+    fireEvent.pointerMove(el, { pointerType: 'touch', pointerId: 7, ...at(x) })
+    fireEvent.touchMove(el, { touches: [at(x)], changedTouches: [at(x)] })
+  }
+  const lift = (el: HTMLElement, x: number) => {
+    fireEvent.pointerUp(el, { pointerType: 'touch', pointerId: 7, ...at(x) })
+    fireEvent.touchEnd(el, { changedTouches: [at(x)] })
+  }
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+
+  it('held still, opens its menu without picking the tab up', () => {
+    const { t, live } = touchSetup()
+    down(t)
+    wait(800)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    expect(t).not.toHaveAttribute('aria-pressed')
+    expect(live).not.toHaveTextContent('Picked up')
+    lift(t, 10)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+  })
+
+  it('a finger that drifts a little is still holding still', () => {
+    const { t, live } = touchSetup()
+    down(t)
+    wait(300)
+    move(t, 12)
+    wait(500)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    expect(t).not.toHaveAttribute('aria-pressed')
+    expect(live).not.toHaveTextContent('Picked up')
+    lift(t, 12)
+  })
+
+  it('held, then moved, drags the tab and opens no menu', () => {
+    const { t, live } = touchSetup()
+    down(t)
+    wait(300)
+    move(t, 40)
+    expect(t).toHaveAttribute('aria-pressed', 'true')
+    expect(live).toHaveTextContent('Picked up Groceries')
+    wait(800)
+    expect(screen.queryByRole('menu')).toBeNull()
+    lift(t, 40)
+  })
+
+  it('moved once its menu is open, closes the menu and drags the tab', () => {
+    const { t } = touchSetup()
+    down(t)
+    wait(800)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    move(t, 40)
+    expect(t).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('menu')).toBeNull()
+    lift(t, 40)
+  })
+
+  it('a swipe that starts on a tab scrolls the strip: no drag, no menu', () => {
+    const { t, live } = touchSetup()
+    down(t)
+    wait(50)
+    move(t, 40)
+    // The browser takes the touch to scroll the strip.
+    fireEvent.pointerCancel(t, { pointerType: 'touch', pointerId: 7 })
+    wait(800)
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(t).not.toHaveAttribute('aria-pressed')
+    expect(live).not.toHaveTextContent('Picked up')
+    fireEvent.touchEnd(t, { changedTouches: [at(40)] })
+  })
+
+  it('a mouse or trackpad beside the touch screen still drags tabs', () => {
+    const { t, live } = touchSetup()
+    fireEvent.pointerDown(t, { pointerType: 'mouse', button: 0, ...at(10) })
+    fireEvent.mouseDown(t, { button: 0, ...at(10) })
+    fireEvent.mouseMove(t, at(40))
+    expect(t).toHaveAttribute('aria-pressed', 'true')
+    expect(live).toHaveTextContent('Picked up Groceries')
+    fireEvent.mouseUp(t, at(40))
   })
 })

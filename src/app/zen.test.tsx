@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { stubMedia } from '../../tests/media'
 import type { Note } from '../domain/types'
 import { createAppStore, initStore } from '../store/store'
 import { App } from './App'
@@ -106,5 +107,35 @@ describe('zen mode on a laptop', () => {
     await act(async () => finish())
     await vi.waitFor(() => expect(fullscreen.element).toBeNull())
     expect(s().session.zen).toBe(false)
+  })
+})
+
+describe('zen mode on a tablet, or a phone held sideways', () => {
+  let media: ReturnType<typeof stubMedia> | undefined
+  afterEach(() => media?.restore())
+
+  it('has an Exit zen button to tap, finger-sized: there’s no Esc key, nor full screen on iPhone', async () => {
+    media = stubMedia({ phone: false, touch: true })
+    const { s, user } = setup()
+    act(() => s().toggleZen())
+    const exit = screen.getByRole('button', { name: 'Exit zen' })
+    expect(exit).toHaveClass('h-11')
+    await user.click(exit)
+    expect(s().session.zen).toBe(false)
+  })
+
+  it('Exit zen leaves the full screen zen went into, even after the phone is turned upright', async () => {
+    const { request, exit } = stubFullscreen()
+    media = stubMedia({ phone: false, touch: true })
+    const { s, user } = setup()
+    act(() => s().toggleZen())
+    await vi.waitFor(() => expect(request).toHaveBeenCalled())
+    await vi.waitFor(() => expect(fullscreen.element).not.toBeNull())
+    // Turned upright: the phone layout, still in zen and still full screen.
+    media.set({ phone: true })
+    await user.click(screen.getByRole('button', { name: 'Exit zen' }))
+    expect(s().session.zen).toBe(false)
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled())
+    expect(fullscreen.element).toBeNull()
   })
 })

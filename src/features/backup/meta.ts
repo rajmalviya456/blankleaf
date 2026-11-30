@@ -13,8 +13,15 @@ export function getLastBackupAt(): number | null {
   return meta.lastBackupAt
 }
 
+/**
+ * Never fails: the backup it notes was saved. When storage is full, the time is only known until
+ * the tab closes.
+ */
 export async function markBackedUp(now: number): Promise<void> {
   meta = { ...meta, lastBackupAt: now }
   const db = getActiveDb()
-  if (db) await putKv(db, 'meta', meta)
+  if (!db) return
+  await putKv(db, 'meta', meta).catch((e: unknown) =>
+    console.error('Blankleaf: could not keep when the last backup was made', e),
+  )
 }

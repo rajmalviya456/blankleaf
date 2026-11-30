@@ -45,4 +45,22 @@ describe('previewChunks', () => {
       expect(chunks.map((c) => c.text).join('')).toBe(text)
     }
   })
+
+  it('isn’t put out of step by a formula on one line, like the preview', () => {
+    const f = 'word '.repeat(60)
+    const block = `$$\nx = 1\n\ny = 2\n$$`
+    for (const one of ['$$E = mc^2$$', '$$ a $$ and more', '$$$x$$$']) {
+      const text = `Intro ${f}\n\n${one}\n\nMore ${f}\n\n${block}\n\nOutro ${f}`
+      expect(previewChunks(text, 100).some((c) => c.text.includes(block))).toBe(true)
+    }
+  })
+
+  it('ends a $$ block only where the preview does', () => {
+    const f = 'word '.repeat(60)
+    // `$$ x` inside a block is part of it, and so is a shorter fence than the one it opened with.
+    for (const block of [`$$\nx = ${f}\n$$ x\n\ny = 2\n$$`, `$$$\nx = ${f}\n$$\n\ny = 2\n$$$`]) {
+      const text = `Intro ${f}\n\n${block}\n\nOutro ${f}`
+      expect(previewChunks(text, 100).some((c) => c.text.includes(block))).toBe(true)
+    }
+  })
 })

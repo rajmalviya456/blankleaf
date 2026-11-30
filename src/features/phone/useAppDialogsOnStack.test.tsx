@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
@@ -84,5 +84,30 @@ describe('turning the phone (phone and laptop layouts)', () => {
     // The same dialog, carried over: still being typed, not yet a tag.
     expect(box).toHaveValue('groceries')
     expect(s().notes[id].tags ?? []).not.toContain('groceries')
+    // Still in the box, the caret after the last letter: nothing selected for the next key to wipe.
+    expect(box).toHaveFocus()
+    expect(box.selectionStart).toBe(9)
+    expect(box.selectionEnd).toBe(9)
+  })
+
+  it('keeps focus where it was in Settings, not in the note behind it, either way round', async () => {
+    const { s, id, user } = setup()
+    act(() => s().setUi({ settingsOpen: true }))
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' })
+    const theme = within(dialog).getByRole('radio', { name: 'System' })
+    act(() => theme.focus())
+    const note = () => document.querySelector('.cm-content')
+    const frame = () => act(() => new Promise((r) => requestAnimationFrame(r)))
+    for (const phone of [false, true]) {
+      media.set({ phone })
+      await frame()
+      expect(note()).toBeInTheDocument()
+      expect(note()).not.toHaveFocus()
+      // The same option, not one drawn again in its place.
+      expect(theme).toHaveFocus()
+    }
+    // Typing stays out of the note.
+    await user.keyboard('x')
+    expect(s().notes[id].content).toBe('alpha')
   })
 })

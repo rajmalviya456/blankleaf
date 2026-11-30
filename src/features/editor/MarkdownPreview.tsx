@@ -48,11 +48,19 @@ const ID_PREFIX = defaultSchema.clobberPrefix ?? ''
 /** Footnote ids are left unprefixed here: the sanitizer adds the prefix, once. */
 const REMARK_REHYPE = { clobberPrefix: '' }
 
-/** Scroll to a footnote (or back to its reference) in this preview, and take the focus there. */
+/**
+ * Scroll to a footnote (or back to its reference) or a heading in this preview, and take the
+ * focus there.
+ */
 function jumpTo(from: HTMLElement, id: string) {
-  // Two previews can show side by side, each with its own footnote 1.
-  const preview = from.closest('.md-preview') ?? document
-  const target = [...preview.querySelectorAll<HTMLElement>('[id]')].find((el) => el.id === id)
+  // Two previews can show side by side, each with its own footnote 1. A big note's preview is
+  // one page drawn in chunks: a link can go to a heading in another chunk.
+  const preview = from.closest('.md-preview-chunked') ?? from.closest('.md-preview') ?? document
+  const targets = [...preview.querySelectorAll<HTMLElement>('[id]')]
+  // A link to "Café" comes encoded (#caf%C3%A9), as in the address bar. A footnote's id is
+  // encoded the same way; a heading's isn't.
+  const decoded = noteTitle(id)
+  const target = targets.find((el) => el.id === id) ?? targets.find((el) => el.id === decoded)
   if (!target) return
   target.scrollIntoView({ block: 'center' })
   // A footnote can't take focus by itself: let it, so the next Tab carries on from there.
@@ -117,22 +125,24 @@ const FENCE_LANGUAGES = { ...common, dockerfile, nginx, powershell }
 function TaskBox({ node: _node, ...props }: ComponentProps<'input'> & ExtraProps) {
   const offset = useContext(TaskItem)
   const tasks = useContext(Tasks)
-  // Show a tick at once: the rendered text catches up a moment later (and this then expires).
-  const [ticked, setTicked] = useState<{ from: boolean; to: boolean } | null>(null)
+  // Show a tick at once: the rendered text catches up a moment later. Only until the text
+  // changes (caught up, undone, a line gone above): from then on the box follows the text.
+  const [ticked, setTicked] = useState<{ source: string; to: boolean } | null>(null)
+  const pending = ticked && ticked.source === tasks?.source ? ticked : null
+  if (ticked && !pending) setTicked(null)
   if (props.type !== 'checkbox' || offset === null || !tasks) return <input {...props} />
   const { source, onToggleTask } = tasks
   // Read-only (shared, printed and exported notes): still named by its item for screen readers.
   if (!onToggleTask)
     return <input {...props} aria-label={taskLabelAt(source, offset) || 'Empty task'} />
-  const rendered = !!props.checked
-  const checked = ticked?.from === rendered ? ticked.to : rendered
+  const checked = pending ? pending.to : !!props.checked
   return (
     <input
       type="checkbox"
       checked={checked}
       aria-label={taskLabelAt(source, offset) || 'Empty task'}
       onChange={() => {
-        setTicked({ from: rendered, to: !checked })
+        setTicked({ source, to: !checked })
         onToggleTask(offset)
       }}
       className="cursor-pointer"
@@ -145,9 +155,71 @@ type HastNode = {
   value?: string
   tagName?: string
   children?: HastNode[]
-  properties?: { className?: unknown }
+  properties?: { className?: unknown; id?: unknown }
 }
-const textOf = (n: HastNode): string => n.value ?? (n.children ?? []).map(textOf).join('')
+/** The words in `n` (HTML typed in the note isn't shown, so it isn't counted). */
+const textOf = (n: HastNode): string =>
+  n.type === 'raw' ? '' : (n.value ?? (n.children ?? []).map(textOf).join(''))
+
+/** `<br>` typed in the note (as table cells need): the one bit of HTML that's kept. */
+const LINE_BREAKS = /^(?:\s*<br\s*\/?>)+\s*$/i
+
+/** Turns `<br>` into a line break, before the sanitizer drops the note's own HTML. */
+function rehypeLineBreaks() {
+  const walk = (node: HastNode) => {
+    if (!node.children) return
+    node.children = node.children.flatMap((child) => {
+      if (child.type !== 'raw' || !LINE_BREAKS.test(child.value ?? '')) {
+        walk(child)
+        return [child]
+      }
+      return child.value!.match(/<br/gi)!.map(() => ({
+        type: 'element',
+        tagName: 'br',
+        properties: {},
+        children: [],
+      }))
+    })
+  }
+  return walk
+}
+
+/** A heading's id as GitHub makes it: lowercase, no punctuation, a hyphen for each space. */
+const slug = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
+    .replace(/ /g, '-')
+
+/**
+ * Headings get ids as on GitHub (`# Set up` is #set-up, a second one #set-up-1), so links to
+ * them work. The sanitizer prefixes them, as it does footnotes.
+ */
+function rehypeHeadingIds() {
+  return (tree: HastNode) => {
+    const used = new Map<string, number>()
+    const headings: HastNode[] = []
+    const walk = (node: HastNode) => {
+      // Footnotes have ids already: a heading doesn't take one of theirs.
+      if (node.properties?.id !== undefined) used.set(String(node.properties.id), 0)
+      else if (/^h[1-6]$/.test(node.tagName ?? '')) headings.push(node)
+      node.children?.forEach(walk)
+    }
+    walk(tree)
+    for (const heading of headings) {
+      const base = slug(textOf(heading))
+      if (!base) continue
+      let id = base
+      while (used.has(id)) {
+        const n = (used.get(base) ?? 0) + 1
+        used.set(base, n)
+        id = `${base}-${n}`
+      }
+      used.set(id, 0)
+      heading.properties = { ...heading.properties, id }
+    }
+  }
+}
 
 /** A ```mermaid block becomes a drawing; every other code block stays as it is. */
 const preBlock: Components['pre'] = ({ node, children, ...props }) => {
@@ -155,10 +227,29 @@ const preBlock: Components['pre'] = ({ node, children, ...props }) => {
   const classes = code?.properties?.className
   if (code && Array.isArray(classes) && classes.includes('language-mermaid'))
     return <Diagram code={textOf(code).replace(/\n$/, '')} />
-  return <pre {...props}>{children}</pre>
+  // Long lines scroll sideways: a stop for the keyboard, so the arrow keys can scroll them. A
+  // named group, not a landmark: a note can have many, and landmarks need names of their own.
+  return (
+    <pre {...props} tabIndex={0} role="group" aria-label="Code">
+      {children}
+    </pre>
+  )
 }
 
-const components: Components = { a: link, li: listItem, input: TaskBox, pre: preBlock }
+/** On phones a wide table scrolls sideways, in a box the keyboard can stop at to scroll it. */
+const tableBlock: Components['table'] = ({ node: _node, ...props }) => (
+  <div className="md-table" tabIndex={0} role="group" aria-label="Table">
+    <table {...props} />
+  </div>
+)
+
+const components: Components = {
+  a: link,
+  li: listItem,
+  input: TaskBox,
+  pre: preBlock,
+  table: tableBlock,
+}
 
 /** Loading an outside image would tell its site who opened the note, so it becomes a link. */
 const imageAsLink: Components['img'] = ({ src, alt }) =>
@@ -169,19 +260,39 @@ const imageAsLink: Components['img'] = ({ src, alt }) =>
   ) : null
 const noRemoteImages: Components = { ...components, img: imageAsLink }
 
-/** Math plugins for this text: given up front (static copies) or loaded when first needed. */
-function useMath(source: string, given?: MathPlugins): MathPlugins | undefined {
+/**
+ * Math plugins for this text: given up front (static copies) or loaded when first needed. If
+ * their code doesn't download (offline before it was saved for offline use), formulas show as
+ * written, with a note, and it tries again with the next change to the text or once back online.
+ */
+function useMath(source: string, given?: MathPlugins): { math?: MathPlugins; failed: boolean } {
   const wanted = !given && needsMath(source)
   const [loaded, setLoaded] = useState<MathPlugins>()
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
-    if (!wanted) return
+    if (!wanted || loaded) return
     let alive = true
-    void loadMath().then((m) => alive && setLoaded(m))
+    void loadMath().then(
+      (m) => {
+        if (!alive) return
+        setLoaded(m)
+        setFailed(false)
+      },
+      () => alive && setFailed(true),
+    )
     return () => {
       alive = false
     }
-  }, [wanted])
-  return given ?? (wanted ? loaded : undefined)
+  }, [wanted, loaded, source, tries])
+  useEffect(() => {
+    if (!failed) return
+    const retry = () => setTries((n) => n + 1)
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [failed])
+  if (given) return { math: given, failed: false }
+  return { math: wanted ? loaded : undefined, failed: wanted && failed }
 }
 
 /** Rendered Markdown (GFM). Output is sanitized: no scripts, handlers or javascript: links. */
@@ -207,7 +318,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   /** One chunk of a bigger preview: no landmark of its own. */
   bare?: boolean
 }) {
-  const math = useMath(source, extras?.math)
+  const { math, failed: mathFailed } = useMath(source, extras?.math)
   const tasks = useMemo(() => ({ source, onToggleTask }), [source, onToggleTask])
   return (
     // Not only around the editor's preview: shared and printed notes are drawn here too, and in
@@ -221,6 +332,12 @@ export const MarkdownPreview = memo(function MarkdownPreview({
               aria-label={bare ? undefined : 'Markdown preview'}
               className={className ? `md-preview ${className}` : 'md-preview'}
             >
+              {mathFailed && (
+                <p role="status" className="md-math-error text-warn">
+                  Couldn’t load the formula tools, so formulas show as written. Check your
+                  connection (or reload the page if it keeps failing).
+                </p>
+              )}
               <ReactMarkdown
                 remarkPlugins={[
                   remarkGfm,
@@ -231,7 +348,10 @@ export const MarkdownPreview = memo(function MarkdownPreview({
                 remarkRehypeOptions={REMARK_REHYPE}
                 // Sanitize first (keeps only safe markup, incl. language-* classes), then highlight:
                 // highlighting only wraps text in spans, so it can't reintroduce anything unsafe.
+                // Line breaks and heading ids go in before it, so it checks them too.
                 rehypePlugins={[
+                  rehypeLineBreaks,
+                  rehypeHeadingIds,
                   rehypeSanitize,
                   ...(math?.rehype ?? []),
                   [rehypeHighlight, { detect: false, languages: FENCE_LANGUAGES }],
@@ -282,13 +402,19 @@ export function ChunkedPreview({
   source,
   onToggleTask,
   onOpenNote,
+  inPlace = false,
 }: {
   source: string
   onToggleTask?(offset: number): void
   onOpenNote?(title: string): void
+  /**
+   * In place of the whole note's preview (it grew past the size drawn in chunks): drawn there at
+   * once, so the page stays where it was scrolled to instead of starting out empty.
+   */
+  inPlace?: boolean
 }) {
   const chunks = useMemo(() => previewChunks(source), [source])
-  const shown = useDeferredValue(chunks, EMPTY)
+  const shown = useDeferredValue(chunks, inPlace ? undefined : EMPTY)
   return (
     <article aria-label="Markdown preview" className="md-preview-chunked">
       {shown.map((c, i) => (

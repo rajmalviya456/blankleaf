@@ -1,12 +1,22 @@
 import { LockKeyhole, Plus, X } from 'lucide-react'
 import { displayTitle } from '../../domain/title'
 import { useIsWide } from '../../lib/media'
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { CodeLoadError, failedTry, lazyCode, reloadApp } from '../lazyCode'
 import { useCalmValue } from '../../lib/useCalmValue'
 import { canChunk } from '../../features/editor/previewChunks'
 import { toggleTaskAt } from '../../features/checklist/taskToggle'
 import { DetectChip } from '../../features/editor/DetectChip'
+import { rememberChange } from '../../features/editor/historyCache'
 import { PreviewBoundary } from '../../features/editor/PreviewBoundary'
 import { openLink } from '../../features/links/openLink'
 import { Editor } from '../../features/editor/Editor'
@@ -42,17 +52,29 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
       const content = s.notes[noteId]?.content
       if (content === undefined) return
       const next = toggleTaskAt(content, offset)
-      if (next !== content) s.updateContent(noteId, next)
+      if (next === content) return
+      // Undo in the editor takes the tick back, even if the editor is closed meanwhile.
+      rememberChange(noteId, content, next)
+      s.updateContent(noteId, next)
     },
     [noteId],
   )
   const fontSize = useNoteFontSize(noteId)
+  const chunked = source.length > CHUNKED_CHARS && canChunk(source)
+  // Once drawn whole, a note that grows past the limit is drawn in chunks in the same place.
+  const [drawnWhole, setDrawnWhole] = useState(!chunked)
+  if (!chunked && !drawnWhole) setDrawnWhole(true)
   return (
     <Suspense fallback={<div className="p-6 text-ui-12 text-fg-faint">Rendering…</div>}>
       <div style={{ '--editor-font-size': `${fontSize}px` } as React.CSSProperties}>
         <PreviewBoundary source={source}>
-          {source.length > CHUNKED_CHARS && canChunk(source) ? (
-            <ChunkedPreview source={source} onToggleTask={onToggleTask} onOpenNote={openLink} />
+          {chunked ? (
+            <ChunkedPreview
+              source={source}
+              onToggleTask={onToggleTask}
+              onOpenNote={openLink}
+              inPlace={drawnWhole}
+            />
           ) : (
             <MarkdownPreview source={source} onToggleTask={onToggleTask} onOpenNote={openLink} />
           )}
@@ -62,13 +84,33 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
   )
 }
 
+/**
+ * Text in the preview that isn't the note's words on the page: a drawing's insides (its styles
+ * too), a formula's hidden copy and source, words only for screen readers, and messages.
+ */
+const NOT_SHOWN = [
+  'svg, style, script, annotation, .katex-mathml',
+  '.sr-only, [hidden], .md-diagram-error, .md-math-error',
+].join(', ')
+
 /** Where the folded words `q` show in the rendered note under `root` (the `nth` time). */
 function rangeInPreview(root: HTMLElement, q: string, nth: number): Range | null {
   // The note itself, not the "Rendering…" shown while it loads.
   const preview = root.querySelector('article')
   if (!preview) return null
   const nodes: Text[] = []
-  const walker = document.createTreeWalker(preview, NodeFilter.SHOW_TEXT)
+  const walker = document.createTreeWalker(
+    preview,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    {
+      acceptNode: (node) =>
+        node.nodeType === Node.TEXT_NODE
+          ? NodeFilter.FILTER_ACCEPT
+          : (node as Element).matches(NOT_SHOWN)
+            ? NodeFilter.FILTER_REJECT
+            : NodeFilter.FILTER_SKIP,
+    },
+  )
   for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text)
   const hits = findMatches(nodes.map((t) => t.data).join(''), q, nth + 1)
   const hit = hits[Math.min(nth, hits.length - 1)]
@@ -345,10 +387,16 @@ function SideNote({ activeId }: { activeId: string }) {
   })
   const shown = wide && !zen && !!note && note.deletedAt === null
   // Commands follow the side note while it has the cursor, even through a switch to preview;
-  // once it's gone from the screen (closed, zen, a narrow window) they go back to the main one.
+  // once it's gone from the screen (closed, zen, a narrow window) they go back to the main one,
+  // and so does the cursor, which would otherwise be lost to the page.
   useEffect(() => {
-    if (!shown && getStore().getState().ui.sideFocused)
-      getStore().getState().setUi({ sideFocused: false })
+    if (shown || !getStore().getState().ui.sideFocused) return
+    getStore().getState().setUi({ sideFocused: false })
+    const now = document.activeElement
+    if (!now || now === document.body)
+      document
+        .querySelector<HTMLElement>('main .cm-content, main .np-preview-pane')
+        ?.focus({ preventScroll: true })
   }, [shown])
   if (!shown) return null
   const title = displayTitle(note)

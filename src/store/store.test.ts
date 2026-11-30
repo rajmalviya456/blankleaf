@@ -1,3 +1,4 @@
+import { stubMedia } from '../../tests/media'
 import { CLOSED_STACK_MAX, DEFAULT_SETTINGS, newNoteDraft } from '../domain/defaults'
 import type { LockedContent, Note } from '../domain/types'
 import { startOnBlankLeaf } from './freshStart'
@@ -334,6 +335,9 @@ describe('app store: text size per note', () => {
 })
 
 describe('app store: the side note stays consistent', () => {
+  let media: ReturnType<typeof stubMedia> | undefined
+  afterEach(() => media?.restore())
+
   it('closing the active tab never leaves the side note as the active one', () => {
     const { store, s } = setup()
     const a = filled(store)
@@ -348,6 +352,8 @@ describe('app store: the side note stays consistent', () => {
   })
 
   it('going through the tabs never changes the note beside', () => {
+    // Shown beside: two notes side by side need 900px.
+    media = stubMedia({ wide: true })
     const { store, s } = setup()
     const a = filled(store, 'a')
     const b = filled(store, 'b')
@@ -371,6 +377,24 @@ describe('app store: the side note stays consistent', () => {
     // Choosing its tab still swaps the two.
     s().setActive(c)
     expect(s().session).toMatchObject({ activeTabId: c, splitNoteId: b })
+  })
+
+  it('below 900px, where the note beside can’t show, its tab is one like any other', () => {
+    media = stubMedia({ wide: false })
+    const { store, s } = setup()
+    const a = filled(store, 'a')
+    const b = filled(store, 'b')
+    filled(store, 'c')
+    s().setActive(a)
+    s().setSplitNote(b)
+    // Next tab reaches it…
+    s().nextTab(1)
+    expect(s().session.activeTabId).toBe(b)
+    s().nextTab(-1)
+    expect(s().session.activeTabId).toBe(a)
+    // …and so does its number (Alt+2).
+    s().goToTab(2)
+    expect(s().session.activeTabId).toBe(b)
   })
 
   it('a note trashed in another window leaves the side and the closed list', () => {

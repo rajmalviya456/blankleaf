@@ -35,6 +35,22 @@ export interface TimedRow extends KvRow {
   at?: number
 }
 
+/**
+ * Unsaved work this window opened with: journaled at the last close, and a full disk kept it out
+ * of storage at start (see bootstrap). It's saved like any change made here.
+ */
+export interface Unsaved {
+  /** Notes shown as journaled, with the rev that's stored. */
+  notes: string[]
+  /** When the session and the settings shown were changed, if they're journaled ones (else 0). */
+  sessionAt: number
+  settingsAt: number
+  /** The settings as stored: any shown that differ are still to save. */
+  savedSettings: Settings
+  /** Journals still holding it, to remove once everything is saved. */
+  journals: string[]
+}
+
 export interface PersistenceOptions {
   contentDelay?: number
   sessionDelay?: number
@@ -44,6 +60,7 @@ export interface PersistenceOptions {
   now?: () => number
   /** Return false to skip writing the session (used by multi-window sync). */
   shouldPersistSession?: () => boolean
+  unsaved?: Unsaved
 }
 
 export interface Persistence {
@@ -60,13 +77,31 @@ export interface Persistence {
   markSettingsSynced(values: Partial<Settings>): void
   /** Write the tab session now (e.g. this window just became the session owner). */
   saveSession(): Promise<void>
+  /** Journal what isn't saved yet, now rather than at page hide: a crash then can't lose it. */
+  journal(): void
 }
 
 const MAX_RETRY_MS = 10_000
 
+/**
+ * The browser's own quota error in what a write threw, if that's what it was. Dexie wraps it: in
+ * its own error of that name, or (Chrome, when a full disk aborts the transaction at commit) in
+ * an AbortError. Either way the browser's is the innermost.
+ */
+function quotaError(e: unknown): { message?: string } | null {
+  let found: { message?: string } | null = null
+  // Not `instanceof Error`: a DOMException from another realm isn't one.
+  for (let x = e, depth = 0; x && typeof x === 'object' && depth < 5; depth++) {
+    const err = x as { name?: unknown; message?: string; inner?: unknown }
+    if (err.name === 'QuotaExceededError') found = err
+    x = err.inner
+  }
+  return found
+}
+
 function describeError(e: unknown): string {
-  if (e instanceof DOMException && e.name === 'QuotaExceededError')
-    return `Storage is full (${e.message})`
+  const quota = quotaError(e)
+  if (quota) return quota.message ? `Storage is full (${quota.message})` : 'Storage is full'
   if (e instanceof Error) return e.message || e.name
   return String(e)
 }
@@ -83,6 +118,7 @@ export function startPersistence(
     target = window,
     now = Date.now,
     shouldPersistSession = () => true,
+    unsaved,
   } = opts
 
   const knownRev = new Map<string, number>()
@@ -104,12 +140,14 @@ export function startPersistence(
   const s = () => store.getState()
 
   let journaled = false
+  // Other journals holding what this window opened with unsaved: they go once it's all saved.
+  let heldBy = unsaved?.journals ?? []
   // When the session and settings last changed in this window, for the journal (0: not yet).
-  let sessionAt = 0
-  let settingsAt = 0
+  let sessionAt = unsaved?.sessionAt ?? 0
+  let settingsAt = unsaved?.settingsAt ?? 0
   // The settings as this window last knew them stored. Any that differ were changed here: only
   // those are saved, over what's stored, so another window's changes in the meantime stay.
-  let savedSettings: Settings = { ...s().settings }
+  let savedSettings: Settings = { ...(unsaved?.savedSettings ?? s().settings) }
   const unsavedSettings = () =>
     (Object.keys(s().settings) as (keyof Settings)[]).filter(
       (k) => s().settings[k] !== savedSettings[k],
@@ -123,6 +161,8 @@ export function startPersistence(
         clearJournal()
         journaled = false
       }
+      for (const key of heldBy) clearJournal(key)
+      heldBy = []
       if (s().ui.saveStatus !== 'saved') s().setSaveStatus('saved')
     }, 0)
 
@@ -331,6 +371,14 @@ export function startPersistence(
   target.addEventListener('focus', onFocus)
   target.document.addEventListener('visibilitychange', onVisibility)
 
+  // What this window opened with unsaved: saved like a change made here.
+  if (unsaved) {
+    for (const id of unsaved.notes) if (s().notes[id]) notes.schedule(id, 'save')
+    if (unsaved.sessionAt) meta.schedule('session', null)
+    if (unsavedSettings().length) meta.schedule('settings', null)
+    if (anyPending()) markSaving()
+  }
+
   return {
     flush,
     stop() {
@@ -364,5 +412,6 @@ export function startPersistence(
     markSettingsSynced(values) {
       savedSettings = { ...savedSettings, ...values }
     },
+    journal: journalUnsaved,
   }
 }

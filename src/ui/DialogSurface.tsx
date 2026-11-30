@@ -139,36 +139,27 @@ export const DialogSurface = forwardRef<HTMLDivElement, Props>(function DialogSu
   }
   const Content = (kind === 'alert' ? AlertDialog.Content : Dialog.Content) as typeof Dialog.Content
 
-  if (!phone || page)
-    return (
-      <Content
-        ref={ref}
-        data-surface={page ? 'page' : 'dialog'}
-        className={className}
-        style={style}
-        {...rest}
-      >
-        {children}
-      </Content>
-    )
-
-  const sheet = sheetClasses(className)
+  const sheet = phone && !page ? sheetClasses(className) : null
   return (
     <Content
       ref={ref}
-      data-surface="sheet"
-      className={sheet.className}
-      style={sheet.bottom ? ({ ...style, '--sheet-pb': sheet.bottom } as CSSProperties) : style}
+      data-surface={page ? 'page' : sheet ? 'sheet' : 'dialog'}
+      className={sheet ? sheet.className : className}
+      style={sheet?.bottom ? ({ ...style, '--sheet-pb': sheet.bottom } as CSSProperties) : style}
       {...rest}
     >
-      <div
-        data-testid="sheet-handle"
-        aria-hidden
-        className="sticky top-0 z-10 -mb-2 flex h-6 cursor-grab touch-none items-center justify-center bg-bg-elev"
-        {...drag}
-      >
-        <span className="h-1 w-9 rounded-full bg-fg-faint/50" />
-      </div>
+      {/* The dialog's own content stays in the same place with or without the handle: turning
+          the phone keeps it as it was, focus and all, rather than drawing it again. */}
+      {sheet && (
+        <div
+          data-testid="sheet-handle"
+          aria-hidden
+          className="sticky top-0 z-10 -mb-2 flex h-6 cursor-grab touch-none items-center justify-center bg-bg-elev"
+          {...drag}
+        >
+          <span className="h-1 w-9 rounded-full bg-fg-faint/50" />
+        </div>
+      )}
       {children}
     </Content>
   )

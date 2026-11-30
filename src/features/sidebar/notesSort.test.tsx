@@ -61,6 +61,19 @@ describe('sorting the notes list', () => {
   })
 })
 
+describe('the sort menu on a short screen', () => {
+  it('fits the space it has and scrolls (a phone held sideways)', async () => {
+    setup()
+    const user = userEvent.setup()
+    render(<NotesList />)
+    await user.click(screen.getByRole('button', { name: 'Sort notes' }))
+    expect(await screen.findByRole('menu')).toHaveClass(
+      'max-h-[var(--radix-dropdown-menu-content-available-height)]',
+      'overflow-y-auto',
+    )
+  })
+})
+
 describe('“Last edited” only follows changes to a note’s words', () => {
   afterEach(() => toastStore.getState().clear())
   const DAY = 86_400_000

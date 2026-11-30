@@ -1,6 +1,8 @@
 import type { BlankleafDB } from '../db/db'
+import { toast } from '../ui/toast'
 import { clearAllJournals } from './journal'
 import type { Persistence } from './persistence'
+import { getStore } from './store'
 
 /** Handles to the live storage, registered once at startup (main.tsx). */
 let activeDb: BlankleafDB | null = null
@@ -29,6 +31,13 @@ export function getActiveDb(): BlankleafDB | null {
 
 /** Write everything pending to storage now. */
 export const flushStorage = async (): Promise<void> => activePersistence?.flush()
+
+/** This note has changes not stored yet: waiting, being written, or failed and to be tried again. */
+export const hasUnsavedChanges = (id: string): boolean =>
+  activePersistence?.hasPendingFor(id) ?? false
+
+/** Journal what isn't stored yet now, not at page hide: even a crash can't lose it then. */
+export const journalNow = (): void => activePersistence?.journal()
 
 /**
  * Every key the app keeps in local and session storage starts with one of these: the theme for
@@ -63,18 +72,47 @@ const CLEARING_KEY = 'blankleaf:clearing'
 /** A window that stopped mid-clear (closed, crashed) holds the others up no longer than this. */
 const CLEARING_MAX_MS = 10_000
 
+/** A window is clearing all data now (this one, or another). */
+export function clearing(): boolean {
+  let since = 0
+  try {
+    since = Number(localStorage.getItem(CLEARING_KEY)) || 0
+  } catch {
+    // Storage blocked: no window could have said so.
+  }
+  return !!since && Date.now() - since <= CLEARING_MAX_MS
+}
+
 /** Wait while another window clears all data (see bootstrap). */
 export async function clearingDone(): Promise<void> {
-  for (;;) {
-    let since = 0
-    try {
-      since = Number(localStorage.getItem(CLEARING_KEY)) || 0
-    } catch {
-      // Storage blocked: no window could have said so.
-    }
-    if (!since || Date.now() - since > CLEARING_MAX_MS) return
-    await new Promise((r) => setTimeout(r, 50))
-  }
+  while (clearing()) await new Promise((r) => setTimeout(r, 50))
+}
+
+/**
+ * The browser cleared this site's data under the window, not Clear all data (see bootstrap):
+ * the database isn't opened again, and nothing more is saved. The notes on screen are the only
+ * copy left, so the window says so, and offers to export them.
+ */
+export function storageCleared(exportNow: () => void): void {
+  activePersistence?.stop()
+  activePersistence = null
+  activeDb = null
+  getStore()
+    .getState()
+    .setSaveStatus('error', 'This browser’s storage was cleared, so changes here aren’t saved.')
+  toast(
+    'This browser’s storage was cleared, so the notes in this window are no longer saved. Export them to keep them, or reload to start over.',
+    {
+      tone: 'error',
+      durationMs: 0,
+      action: {
+        label: 'Export now',
+        // Passed in: backups load this module, and loading them from here would go round in a
+        // circle that splits the start-up code into small, worse-compressed files.
+        run: exportNow,
+      },
+    },
+  )
 }
 
 /**

@@ -1,3 +1,6 @@
+import { forceCloseDatabase } from 'fake-indexeddb'
+import { onTestFinished } from 'vitest'
+import { fillDisk } from '../../tests/fullDisk'
 import { openDb, type BlankleafDB } from '../db/db'
 import { insertNote, loadAll, putKv, saveNote } from '../db/notesRepo'
 import { DEFAULT_SETTINGS, emptySession, newNoteDraft } from '../domain/defaults'
@@ -5,9 +8,11 @@ import type { Note } from '../domain/types'
 import { LOCKED_TITLE } from '../domain/locked'
 import type { Meta } from '../db/db'
 import { bootstrap, loadInitialState, requestPersistentStorage } from './bootstrap'
+import { registerStorage } from './dataReset'
 import { startMemoryJournal } from './memoryJournal'
 import { startPersistence } from './persistence'
-import { createAppStore } from './store'
+import { createAppStore, initStore } from './store'
+import { toastStore } from '../ui/toast'
 import { JOURNAL_PREFIX, readAllJournals, readJournal, writeJournal } from './journal'
 
 const DAY = 86_400_000
@@ -346,6 +351,182 @@ describe('journal replay', () => {
   })
 })
 
+describe('a full disk at start', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => vi.restoreAllMocks())
+
+  const journaled = () => readAllJournals().flatMap((j) => j.journal.notes.map((n) => n.content))
+
+  /** Boot as the app does: the window's persistence takes what couldn't be stored. */
+  async function boot() {
+    const result = await bootstrap(NOW, () => db)
+    const store = createAppStore(result.state)
+    const p = startPersistence(store, db, {
+      contentDelay: 0,
+      sessionDelay: 0,
+      retryBaseMs: 20,
+      target: fake(),
+      unsaved: result.unsaved,
+    })
+    onTestFinished(() => p.stop())
+    return { result, s: () => store.getState(), p }
+  }
+
+  it('shows the words journaled at the last close, not saved, and stores them once it can', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const saved = note({ content: 'stored text', updatedAt: NOW - 100 })
+    await insertNote(db, saved)
+    // Typed, and the window closed before the words were saved: they're only in its journal.
+    writeJournal(
+      {
+        at: NOW - 50,
+        notes: [{ ...saved, content: 'journaled words', updatedAt: NOW - 60 }],
+        settings: DEFAULT_SETTINGS,
+        settingsAt: 0,
+      },
+      `${JOURNAL_PREFIX}A`,
+    )
+    const free = fillDisk()
+    const { result, s, p } = await boot()
+    expect(result.db).toBe(db)
+    expect(result.state.notes[saved.id].content).toBe('journaled words')
+    await p.flush()
+    expect(s().ui.saveStatus).not.toBe('saved')
+    // Kept until they're stored, and tried again like any change.
+    expect(journaled()).toEqual(['journaled words'])
+    free()
+    await vi.waitFor(
+      async () => expect((await db.notes.get(saved.id))?.content).toBe('journaled words'),
+      { timeout: 5000 },
+    )
+    await vi.waitFor(() => expect(s().ui.saveStatus).toBe('saved'))
+    expect(readAllJournals()).toEqual([])
+  })
+
+  it('a new note, and words for a note changed elsewhere since, open too', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const saved = note({ content: 'v1', updatedAt: NOW - 100 })
+    await insertNote(db, saved)
+    const fresh = { ...newNoteDraft(NOW - 70, DEFAULT_SETTINGS), content: 'a new note' }
+    writeJournal(
+      {
+        at: NOW - 50,
+        notes: [{ ...saved, content: 'v1 and words from A', updatedAt: NOW - 60 }, fresh],
+        session: { ...emptySession(), openTabIds: [saved.id, fresh.id], activeTabId: fresh.id },
+        sessionAt: NOW - 55,
+        settings: { ...DEFAULT_SETTINGS, tabSize: 8 },
+        settingsAt: NOW - 65,
+      },
+      `${JOURNAL_PREFIX}A`,
+    )
+    // Changed in another window after that.
+    await saveNote(db, { ...saved, content: 'v1 from B', updatedAt: NOW - 40 }, saved.rev)
+    const free = fillDisk()
+    const { result, s, p } = await boot()
+    const contents = Object.values(result.state.notes).map((n) => n.content)
+    expect(contents).toEqual(expect.arrayContaining(['v1 from B', 'v1 and words from A']))
+    expect(result.state.notes[fresh.id].content).toBe('a new note')
+    expect(result.state.session.activeTabId).toBe(fresh.id)
+    expect(result.state.settings.tabSize).toBe(8)
+    await p.flush()
+    expect(s().ui.saveStatus).toBe('error')
+    free()
+    await vi.waitFor(() => expect(s().ui.saveStatus).toBe('saved'), { timeout: 5000 })
+    const stored = await loadAll(db)
+    expect(stored.notes.map((n) => n.content).sort()).toEqual(
+      ['a new note', 'v1 and words from A', 'v1 from B'].sort(),
+    )
+    expect(stored.session?.activeTabId).toBe(fresh.id)
+    expect(stored.settings?.tabSize).toBe(8)
+    expect(readAllJournals()).toEqual([])
+  })
+})
+
+describe('site data cleared under an open window', () => {
+  let name: string
+  beforeEach(() => {
+    localStorage.clear()
+    toastStore.getState().clear()
+    name = `boot-cleared-${Math.random()}`
+  })
+  afterEach(() => registerStorage(null, null))
+
+  /** A window as the app opens one, with two saved notes. */
+  async function openWindow(reload = () => {}) {
+    const result = await bootstrap(NOW, () => openDb(name), reload)
+    const store = initStore(createAppStore(result.state))
+    const p = startPersistence(store, result.db!, {
+      contentDelay: 0,
+      sessionDelay: 0,
+      target: fake(),
+    })
+    registerStorage(result.db, p)
+    const s = () => store.getState()
+    const a = s().newNote({ content: 'first note' })
+    s().newNote({ content: 'second note' })
+    await p.flush()
+    await vi.waitFor(() => expect(s().ui.saveStatus).toBe('saved'))
+    onTestFinished(() => {
+      p.stop()
+      result.db!.close()
+    })
+    return { db: result.db!, s, p, a }
+  }
+
+  /** What the browser does when its site data is cleared: the database closes, and is gone. */
+  async function clearSiteData(db: BlankleafDB) {
+    // Typed as wanting the class, though it takes the connection.
+    forceCloseDatabase(db.backendDB() as unknown as Parameters<typeof forceCloseDatabase>[0])
+    await new Promise((resolve, reject) => {
+      const req = indexedDB.deleteDatabase(name)
+      req.onsuccess = resolve
+      req.onerror = reject
+    })
+  }
+
+  it('never opens the database again, and says the notes here aren’t saved', async () => {
+    const { db, s, p, a } = await openWindow()
+    await clearSiteData(db)
+    s().updateContent(a, 'first note, typed on')
+    await p.flush()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(s().ui.saveStatus).not.toBe('saved')
+    expect(toastStore.getState().toasts.map((t) => t.msg)).toContainEqual(
+      expect.stringMatching(/notes in this window are no longer saved/),
+    )
+    // Not made again with only the note typed in.
+    expect((await indexedDB.databases()).map((d) => d.name)).not.toContain(name)
+  })
+
+  it('a dropped connection with the notes still stored (Safari can) carries on saving', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => void vi.restoreAllMocks())
+    const { db, s, a } = await openWindow()
+    forceCloseDatabase(db.backendDB() as unknown as Parameters<typeof forceCloseDatabase>[0])
+    s().updateContent(a, 'first note, typed on')
+    await vi.waitFor(
+      async () => expect((await db.notes.get(a))?.content).toBe('first note, typed on'),
+      { timeout: 5000 },
+    )
+    await vi.waitFor(() => expect(s().ui.saveStatus).toBe('saved'), { timeout: 5000 })
+    expect(
+      toastStore
+        .getState()
+        .toasts.map((t) => t.msg)
+        .join(' '),
+    ).not.toMatch(/cleared/)
+  })
+
+  it('while Clear all data runs in another window, starts over as that does', async () => {
+    const reload = vi.fn()
+    const { db } = await openWindow(reload)
+    localStorage.setItem('blankleaf:clearing', String(Date.now()))
+    await clearSiteData(db)
+    await vi.waitFor(() => expect(reload).toHaveBeenCalled())
+    expect(db.hasBeenClosed()).toBe(true)
+  })
+})
+
 describe('startup resilience', () => {
   beforeEach(() => localStorage.clear())
 
@@ -360,6 +541,40 @@ describe('startup resilience', () => {
     expect(result.db).toBe(db)
     expect(result.state.notes[a.id].content).toBe('still here')
     vi.restoreAllMocks()
+  })
+
+  it('a note that can’t be read doesn’t hide the others, and is left in storage as it is', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    toastStore.getState().clear()
+    const one = note({ content: 'readable one' })
+    const damaged = note({ content: 'damaged' })
+    const two = note({ content: 'readable two' })
+    for (const n of [one, damaged, two]) await insertNote(db, n)
+    // Chrome, when a large value's file is lost: reading them all fails, and so does that one.
+    const unreadable = () =>
+      new DOMException('Failed to read large IndexedDB value', 'UnknownError')
+    vi.spyOn(db.notes, 'toArray').mockRejectedValue(unreadable())
+    const get = db.notes.get.bind(db.notes)
+    vi.spyOn(db.notes, 'get').mockImplementation(((key: string) =>
+      key === damaged.id ? Promise.reject(unreadable()) : get(key)) as typeof get)
+    const result = await bootstrap(NOW, () => db)
+    expect(result.db).toBe(db)
+    expect(result.error).toBeUndefined()
+    expect(result.state.notes[one.id].content).toBe('readable one')
+    expect(result.state.notes[two.id].content).toBe('readable two')
+    expect(result.state.notes[damaged.id]).toBeUndefined()
+    expect(toastStore.getState().toasts.map((t) => t.msg)).toEqual([
+      expect.stringMatching(/^1 note couldn’t be read/),
+    ])
+    // The others keep saving; that one is never written over or deleted.
+    const store = createAppStore(result.state)
+    const p = startPersistence(store, db, { target: fake() })
+    store.getState().updateContent(one.id, 'readable one, edited')
+    await p.flush()
+    p.stop()
+    vi.restoreAllMocks()
+    expect((await db.notes.get(one.id))?.content).toBe('readable one, edited')
+    expect(await db.notes.get(damaged.id)).toMatchObject({ content: 'damaged', rev: 1 })
   })
 
   it('restores journaled notes when IndexedDB is unavailable', async () => {

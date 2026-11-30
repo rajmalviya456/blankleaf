@@ -1,5 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { fillDisk } from '../../../tests/fullDisk'
+import { openDb } from '../../db/db'
 import { DEFAULT_SETTINGS } from '../../domain/defaults'
+import { registerStorage } from '../../store/dataReset'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { applyImport, exportAll, importFileList } from './actions'
@@ -29,6 +32,22 @@ describe('exporting a backup', () => {
     expect(messages().at(-1)).toBe(
       'Backup saved (2 notes, plus 1 in Trash). Keep it somewhere safe.',
     )
+  })
+
+  it('says it saved the file even when browser storage is too full to note when', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const db = openDb(`export-${Math.random()}`)
+    registerStorage(db, null)
+    onTestFinished(async () => {
+      registerStorage(null, null)
+      db.close()
+      await db.delete()
+    })
+    initStore(createAppStore()).getState().newNote({ content: 'the one note' })
+    fillDisk()
+    await exportAll(Date.now(), 'plain')
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled()
+    expect(messages()).toEqual(['Backup saved (1 note). Keep it somewhere safe.'])
   })
 })
 

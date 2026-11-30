@@ -121,8 +121,9 @@ describe('download all notes as a zip', () => {
     expect(locked).toBe(1)
   })
 
-  it('is named by date', () => {
-    expect(zipFileName(NOW)).toBe('blankleaf-notes-2026-11-19.zip')
+  it('is named by the local date', () => {
+    // Noon here, wherever "here" is: in UTC it can already be the next day, or still the last.
+    expect(zipFileName(new Date(2026, 10, 19, 12).getTime())).toBe('blankleaf-notes-2026-11-19.zip')
   })
 })
 

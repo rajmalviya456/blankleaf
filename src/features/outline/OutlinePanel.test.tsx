@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
@@ -6,14 +6,21 @@ import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
 import { createAppStore, initStore } from '../../store/store'
 import { viewForNote } from '../editor/activeView'
+import { OUTLINE_ROOM_QUERY } from './outlineRoom'
 
 let media: ReturnType<typeof stubMedia> | undefined
 afterEach(() => media?.restore())
 
 const DOC = '# Plan\n\nintro\n\n## Week one\n\nwork\n\n## Week two\n\nrest'
 
-function setup(markdown = true) {
-  media = stubMedia({ wide: true })
+/** `room`: whether the window is wide enough for the panel beside the note (768px and up). */
+function setup(markdown = true, { room = true } = {}) {
+  media = stubMedia({ wide: room })
+  const stubbed = window.matchMedia
+  window.matchMedia = ((q: string) =>
+    q === OUTLINE_ROOM_QUERY
+      ? ({ matches: room, media: q, addEventListener() {}, removeEventListener() {} } as never)
+      : stubbed(q)) as typeof window.matchMedia
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote({ content: DOC })
@@ -92,5 +99,29 @@ describe('outline panel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close outline' }))
     expect(s().settings.showOutline).toBe(false)
     expect(outline()).toBeNull()
+  })
+})
+
+describe('the outline with no room beside the note (an iPad mini upright, 744px)', () => {
+  it('Alt+O shows the headings in the toolbar’s Outline menu instead, and Esc goes back to the note', async () => {
+    const { s, id } = setup(true, { room: false })
+    render(<App />)
+    act(() => viewForNote(id)!.focus())
+    fireEvent.keyDown(window, { code: 'KeyO', key: 'o', altKey: true })
+    // Not a setting that changes with nothing to show for it.
+    expect(s().settings.showOutline).toBe(false)
+    const items = within(await screen.findByRole('menu')).getAllByRole('menuitem')
+    expect(items.map((i) => i.textContent)).toEqual(['Plan', 'Week one', 'Week two'])
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(viewForNote(id)!.hasFocus).toBe(true))
+  })
+
+  it('“Keep open beside the note” is off, and says why', async () => {
+    setup(true, { room: false })
+    render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: 'Outline' }))
+    const keep = await screen.findByRole('menuitemcheckbox', { name: 'Keep open beside the note' })
+    expect(keep).toHaveAttribute('aria-disabled', 'true')
+    expect(keep).toHaveAccessibleDescription('Needs a wider window')
   })
 })

@@ -13,7 +13,12 @@ const TARGET_CHARS = 4000
 
 /** A line that surely starts a new top-level block: not indented, not a list or quote line. */
 const FRESH_START = /^(?![-*+]\s|\d+[.)]\s|>|\|)\S/
-const MATH = /^ {0,3}\$\$/
+/**
+ * A `$$` block's fence, read as the preview reads it: `$$` (or more) with no other `$` after it
+ * opens a block (`$$E = mc^2$$` is a formula in a paragraph), and as many `$` or more, alone on
+ * the line, close it.
+ */
+const MATH = /^ {0,3}(\${2,})(.*)/
 
 /**
  * Chunks of about `target` characters, cut only at a blank line outside code, math and
@@ -27,19 +32,22 @@ export function previewChunks(text: string, target = TARGET_CHARS): Chunk[] {
   let start = 0
   let at = 0
   let fence: string | null = null
-  let math = false
+  let math = 0 // the open $$ block's fence length
   let details = 0
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     const end = at + line.length + 1 // past this line's newline
     const f = FENCE.exec(line)
+    const m = MATH.exec(line)
     if (fence) {
       if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null
+    } else if (math) {
+      if (m && m[1].length >= math && !m[2].trim()) math = 0
     } else if (f) {
       fence = f[1]
-    } else if (MATH.test(line)) {
-      math = !math
-    } else if (!math) {
+    } else if (m && !m[2].includes('$')) {
+      math = m[1].length
+    } else {
       details +=
         (line.match(/<details\b/gi)?.length ?? 0) - (line.match(/<\/details>/gi)?.length ?? 0)
       if (details < 0) details = 0

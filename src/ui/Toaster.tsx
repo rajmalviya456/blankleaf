@@ -80,7 +80,7 @@ function useSheetOpen(phone: boolean): boolean {
 export function Toaster() {
   const toasts = useStore(toastStore, (s) => s.toasts)
   // Phones: full width, above the toolbar and the on-screen keyboard, or at the top while a
-  // sheet is open.
+  // sheet is open. Elsewhere: above the status bar, and the keyboard on a tablet.
   const phone = useIsPhone()
   const sheet = useSheetOpen(phone)
   return (
@@ -99,7 +99,7 @@ export function Toaster() {
                 ? 'top-[calc(env(safe-area-inset-top)+12px)]'
                 : 'bottom-[calc(var(--kb,0px)+56px+env(safe-area-inset-bottom))]'
             }`
-          : 'pointer-events-none fixed bottom-[calc(2.25rem+env(safe-area-inset-bottom))] right-[calc(0.75rem+env(safe-area-inset-right))] z-[60] flex flex-col items-end gap-2'
+          : 'pointer-events-none fixed bottom-[calc(var(--kb,0px)+2.25rem+env(safe-area-inset-bottom))] right-[calc(0.75rem+env(safe-area-inset-right))] z-[60] flex flex-col items-end gap-2'
       }
     >
       {toasts.map((t) => (

@@ -9,7 +9,8 @@ afterEach(() => media?.restore())
 describe('media hooks', () => {
   it('exposes the queries the design fixes', () => {
     expect(PHONE_QUERY).toBe('(max-width: 639px)')
-    expect(TOUCH_QUERY).toBe('(pointer: coarse)')
+    // Any touch screen, even one beside a trackpad or mouse (a touch laptop).
+    expect(TOUCH_QUERY).toBe('(any-pointer: coarse)')
   })
 
   it('useIsPhone follows (max-width: 639px) live', () => {
@@ -22,7 +23,7 @@ describe('media hooks', () => {
     expect(result.current).toBe(false)
   })
 
-  it('useIsTouch follows (pointer: coarse)', () => {
+  it('useIsTouch follows (any-pointer: coarse)', () => {
     media = stubMedia({ touch: true })
     const { result } = renderHook(() => useIsTouch())
     expect(result.current).toBe(true)

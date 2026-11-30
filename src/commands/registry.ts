@@ -23,8 +23,14 @@ import { PHONE_QUERY, WIDE_QUERY } from '../lib/media'
 import { phoneStore } from '../features/phone/phoneStore'
 import { phoneViewFor } from '../features/phone/phoneView'
 import { viewForNote } from '../features/editor/activeView'
-import { runTransform, TRANSFORM_IDS, TRANSFORMS } from '../features/toolbar/transforms'
-import { canFormat, runFormatCode } from '../features/toolbar/formatCode'
+import {
+  canFormat,
+  runFormatCode,
+  runTransform,
+  TRANSFORM_IDS,
+  TRANSFORM_LABELS,
+} from '../features/toolbar/textTools'
+import { showOutlineInMenu } from '../features/outline/outlineRoom'
 import type { Shortcut } from '../lib/shortcuts'
 import type { AppState, AppStore } from '../store/store'
 import { canCloseOthers, canCloseToRight, editingNote } from '../store/selectors'
@@ -423,7 +429,8 @@ export const COMMANDS: Command[] = [
     keywords: ['split', 'two', 'beside'],
     shortcuts: [],
     only: 'laptop',
-    when: (s) => !!s.session.splitNoteId,
+    // Below 900px the side note isn't on the screen: there's nothing to close.
+    when: (s) => !!s.session.splitNoteId && isWideNow(),
     run: (ctx) => st(ctx).setSplitNote(null),
   },
   {
@@ -441,7 +448,12 @@ export const COMMANDS: Command[] = [
     keywords: ['headings', 'contents', 'table of contents', 'jump', 'navigate'],
     shortcuts: [{ code: 'KeyO', mod2: true }],
     only: 'laptop',
-    run: (ctx) => st(ctx).updateSettings({ showOutline: !st(ctx).settings.showOutline }),
+    run: (ctx) => {
+      // No room for the panel beside the note (a small tablet upright): the headings show in
+      // the toolbar's Outline menu instead.
+      if (showOutlineInMenu()) return
+      st(ctx).updateSettings({ showOutline: !st(ctx).settings.showOutline })
+    },
   },
   {
     id: 'view.typewriter',
@@ -701,7 +713,7 @@ export const COMMANDS: Command[] = [
   },
   ...TRANSFORM_IDS.map((id): Command => ({
     id: `text.${id}`,
-    title: TRANSFORMS[id].label,
+    title: TRANSFORM_LABELS[id],
     section: 'Note',
     keywords: ['transform', 'convert', 'encode', 'decode', 'json', 'yaml', 'base64', 'url'],
     shortcuts: [],

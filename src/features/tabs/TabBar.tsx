@@ -1,9 +1,10 @@
-import { useIsTouch } from '../../lib/media'
+import { useIsTouch, useIsWide } from '../../lib/media'
 import { useScrollEdges } from '../../lib/useScrollEdges'
 import {
   closestCenter,
   DndContext,
   KeyboardSensor,
+  MouseSensor,
   PointerSensor,
   TouchSensor,
   useSensor,
@@ -23,6 +24,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { orderedTabs } from '../../store/selectors'
 import { getStore, useAppStore } from '../../store/store'
 import { keepFocusOnTab } from '../editor/activeView'
+import { STILL_PX } from './TabContextMenu'
 import { TabItem } from './TabItem'
 import { TabOverflowMenu } from './TabOverflowMenu'
 import { requestCloseTab } from './requestCloseTab'
@@ -38,17 +40,17 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
   const activeId = useAppStore((s) => s.session.activeTabId)
   const strip = useRef<HTMLDivElement>(null)
   const edges = useScrollEdges(strip)
+  const wide = useIsWide()
   const s = () => getStore().getState()
 
-  // Touch: press-and-hold to drag, so a swipe still scrolls the tab strip.
+  // Touch: hold a tab, then move it, to drag it, so a swipe still scrolls the tab strip and a
+  // hold that stays still opens the tab's menu. TabItem hands a touch over once it's held; the
+  // tab lifts as the finger moves off. A mouse or trackpad beside the touch screen drags as usual.
   const touch = useIsTouch()
+  const finger = useSensor(TouchSensor, { activationConstraint: { distance: STILL_PX } })
   const sensors = useSensors(
-    useSensor(
-      touch ? TouchSensor : PointerSensor,
-      touch
-        ? { activationConstraint: { delay: 200, tolerance: 5 } }
-        : { activationConstraint: { distance: 5 } },
-    ),
+    useSensor(touch ? MouseSensor : PointerSensor, { activationConstraint: { distance: 5 } }),
+    touch ? finger : null,
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
       keyboardCodes: tabKeyboardCodes,
@@ -86,7 +88,10 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
   }
 
   return (
-    <header className="flex h-9 shrink-0 items-end gap-1 bg-bg-sunken pl-1.5 pr-1">
+    // Touch: taller, for tabs with 44px close buttons (TabItem).
+    <header
+      className={`flex shrink-0 items-end gap-1 bg-bg-sunken pl-1.5 pr-1 ${touch ? 'h-12' : 'h-9'}`}
+    >
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -102,8 +107,9 @@ export function TabBar({ actions }: { actions?: ReactNode }) {
             data-fade={edges}
             onKeyDown={(e) => {
               // Arrow keys, Home and End move between tabs (the WAI-ARIA tabs pattern). They
-              // skip the note shown beside: choosing it would swap the two.
-              const side = s().session.splitNoteId
+              // skip the note shown beside: choosing it would swap the two. Below 900px it
+              // can't show, and its tab is one like any other.
+              const side = wide ? s().session.splitNoteId : null
               const order = tabs.filter((t) => t.id !== side)
               const at = order.findIndex((t) => t.id === activeId)
               const last = order.length - 1

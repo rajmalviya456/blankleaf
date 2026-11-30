@@ -2,9 +2,9 @@ import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { useEffect } from 'react'
 import { noteForView } from '../features/editor/activeView'
+import { hasComments } from '../features/editor/languages'
 import { platform } from '../lib/platform'
 import { matchShortcut } from '../lib/shortcuts'
-import { languageMeta } from '../domain/languages'
 import { editingNote } from '../store/selectors'
 import { getStore, type AppState } from '../store/store'
 import { toast } from '../ui/toast'
@@ -18,14 +18,17 @@ function isStandalone(): boolean {
   )
 }
 
-/** The key went to the editor of a note written as code (the main note or the side one). */
+/**
+ * The key went to the editor of a note written as code that has comments (the main note or the
+ * side one). In JSON or Diff, Cmd/Ctrl+/ has no line to comment out, so it opens Shortcuts.
+ */
 function typingInCode(e: KeyboardEvent, state: AppState): boolean {
   const el = e.target instanceof Element ? e.target.closest('.cm-editor') : null
   if (!(el instanceof HTMLElement)) return false
   const view = EditorView.findFromDOM(el)
   const id = (view && noteForView(view)) ?? state.session.activeTabId
   const lang = id ? state.notes[id]?.language : undefined
-  return !!lang && languageMeta(lang).kind === 'code'
+  return !!lang && hasComments(lang)
 }
 
 /** The key went to an editor showing Markdown (main or side note). */

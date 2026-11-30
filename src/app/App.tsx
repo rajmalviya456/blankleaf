@@ -1,7 +1,14 @@
 import { useUpdateNotice } from '../features/about/useUpdateNotice'
 import { UnpinPrompt } from '../features/tabs/UnpinPrompt'
 import { Contrast, Settings as SettingsIcon } from 'lucide-react'
-import { Component, Suspense, useEffect, useState, type ComponentType } from 'react'
+import {
+  Component,
+  Suspense,
+  useEffect,
+  useState,
+  type ComponentType,
+  type CSSProperties,
+} from 'react'
 import { useStore } from 'zustand'
 import { importStore } from '../features/backup/importStore'
 import { backupPasswordStore } from '../features/backup/backupPasswordStore'
@@ -30,8 +37,9 @@ import { getStore, useAppStore, type UiState } from '../store/store'
 import { takePendingSubmit } from '../features/palette/pendingQuery'
 import { refocus } from '../ui/refocus'
 import { Toaster } from '../ui/Toaster'
-import { useIsPhone } from '../lib/media'
+import { useIsPhone, useIsTouch } from '../lib/media'
 import { PhoneShell } from '../features/phone/PhoneShell'
+import { useKeyboardClearance } from '../features/phone/useKeyboardInset'
 import { EditorArea } from './layout/EditorArea'
 import { Rail } from './layout/Rail'
 import { SidePanel } from './layout/SidePanel'
@@ -322,14 +330,20 @@ export function App() {
 function LaptopLayout({ zen }: { zen: boolean }) {
   const settings = useAppStore((s) => s.settings)
   const s = () => getStore().getState()
+  // Tablets (and phones held sideways) type on the screen: the status bar and the cursor line
+  // stay above the keyboard, as on phones.
+  const kb = useKeyboardClearance(useIsTouch())
   return (
     // A phone held sideways gets this layout too, edge to edge: clear of the notch on either side
     // and, with the status bar hidden in zen mode, of the home bar. The strips beside the notch
     // take the bars' colour. Insets are 0 everywhere else.
     <div
       data-testid="app-root"
+      style={{ '--kb': `${kb}px` } as CSSProperties}
       className={`flex h-dvh w-dvw flex-col overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
-        zen ? 'pb-[env(safe-area-inset-bottom)]' : 'bg-bg-sunken'
+        zen
+          ? 'pb-[max(env(safe-area-inset-bottom),var(--kb,0px))]'
+          : 'bg-bg-sunken pb-[var(--kb,0px)]'
       }`}
     >
       {!zen && (

@@ -12,7 +12,7 @@ import {
   commandTitle,
   type CommandSection,
 } from '../../commands/registry'
-import { detectLanguage } from '../../domain/detectLanguage'
+import { chooseFormat } from '../editor/format'
 import { LANGUAGES } from '../../domain/languages'
 import { displayTitle } from '../../domain/title'
 import type { LanguageId } from '../../domain/types'
@@ -80,11 +80,7 @@ export function CommandPalette() {
     // The note being worked in: the side note while it has the cursor.
     const id = editingNote(s)?.id
     if (!id) return
-    s.setLanguage(id, lang)
-    if (lang === 'auto') {
-      const guess = detectLanguage(s.notes[id]?.content ?? '')
-      if (guess !== 'plaintext') s.setLanguage(id, guess)
-    }
+    void chooseFormat(id, lang)
   }
 
   const visible = COMMANDS.filter((c) => c.palette !== false && commandEnabled(c, state))

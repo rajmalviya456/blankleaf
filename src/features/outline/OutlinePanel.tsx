@@ -20,6 +20,7 @@ export function OutlinePanel({ noteId }: { noteId: string }) {
   const top = Math.min(...headings.map((h) => h.level))
 
   return (
+    // Hidden where there's no room beside the note: OUTLINE_ROOM_QUERY (outlineRoom.ts) says where.
     <nav
       aria-label="Outline"
       className="flex w-56 shrink-0 flex-col border-l border-border bg-bg text-ui-12.5 max-md:hidden"

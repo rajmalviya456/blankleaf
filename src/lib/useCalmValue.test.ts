@@ -29,6 +29,19 @@ describe('useCalmValue', () => {
     expect(result.current).toBe(big + 'yyyyy')
   })
 
+  it('keeps the text it showed when the text grows past the limit, until typing pauses', () => {
+    const { result, rerender } = renderHook(({ v }) => useCalmValue(v), {
+      initialProps: { v: 'a' },
+    })
+    rerender({ v: 'x'.repeat(19_999) })
+    expect(result.current).toBe('x'.repeat(19_999))
+    rerender({ v: 'x'.repeat(20_001) })
+    // Not the text it started with ('a').
+    expect(result.current.length).toBe(19_999)
+    act(() => void vi.advanceTimersByTime(calmDelay(20_001)))
+    expect(result.current.length).toBe(20_001)
+  })
+
   it('waits longer for bigger notes, within limits', () => {
     expect(calmDelay(1_000)).toBe(0)
     expect(calmDelay(50_000)).toBeGreaterThan(0)
