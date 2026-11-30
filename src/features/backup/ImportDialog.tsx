@@ -168,12 +168,12 @@ function Contents() {
                 setPassword(e.target.value)
                 setWrong(false)
               }}
-              className="mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11"
+              className="mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-11"
             />
           </label>
           {wrong && (
             <p id={wrongId} role="alert" className="text-danger">
-              Wrong password. Try again.
+              That password isn’t right. Try again.
             </p>
           )}
           <div className="flex justify-end gap-2 pt-2">

@@ -233,9 +233,9 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'note.share',
-    title: 'Share note…',
+    title: 'Share via link…',
     section: 'Note',
-    keywords: ['link', 'send', 'password', 'expire'],
+    keywords: ['share', 'link', 'send', 'password', 'expire'],
     shortcuts: [],
     when: hasOpenText,
     run: (ctx) => {
@@ -288,7 +288,7 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'note.readability',
-    title: 'Readability…',
+    title: 'Readability',
     section: 'Note',
     keywords: ['grade', 'reading', 'level', 'sentences', 'words', 'style', 'clarity'],
     shortcuts: [],
@@ -342,7 +342,7 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'note.print',
-    title: 'Print / save as PDF…',
+    title: 'Print or save as PDF…',
     section: 'Note',
     keywords: ['pdf', 'paper', 'export'],
     shortcuts: [{ code: 'KeyP', mod: true }],
@@ -400,8 +400,9 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'view.wrap',
-    title: 'Toggle word wrap',
+    title: 'Wrap long lines',
     section: 'View',
+    keywords: ['word wrap', 'toggle', 'soft wrap'],
     shortcuts: [],
     when: hasActive,
     run: (ctx) => {
@@ -411,7 +412,7 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'view.split.open',
-    title: 'Open another note side by side',
+    title: 'Open side by side',
     section: 'View',
     keywords: ['split', 'two', 'compare', 'beside'],
     shortcuts: [],
@@ -574,9 +575,9 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'note.export',
-    title: 'Save note as file…',
+    title: 'Download',
     section: 'Note',
-    keywords: ['download', 'export', 'save as'],
+    keywords: ['note', 'export', 'save as', 'file'],
     // Otherwise the browser's own "Save page" answers the key.
     shortcuts: [{ code: 'KeyS', mod: true }],
     when: hasOpenText,
@@ -587,9 +588,9 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'data.exportHtml',
-    title: 'Export as web page (.html)',
+    title: 'Download as web page (.html)',
     section: 'Data',
-    keywords: ['download', 'html', 'save'],
+    keywords: ['export', 'html', 'save'],
     shortcuts: [],
     when: hasOpenText,
     run: (ctx) => {
@@ -599,9 +600,9 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'data.exportDocx',
-    title: 'Export as Word (.docx)',
+    title: 'Download as Word (.docx)',
     section: 'Data',
-    keywords: ['download', 'word', 'docx', 'document', 'save'],
+    keywords: ['export', 'word', 'docx', 'document', 'save'],
     shortcuts: [],
     when: hasOpenText,
     run: (ctx) => {
@@ -612,9 +613,9 @@ export const COMMANDS: Command[] = [
 
   {
     id: 'data.export',
-    title: 'Export all notes (backup)',
+    title: 'Back up all notes',
     section: 'Data',
-    keywords: ['backup', 'download', 'save'],
+    keywords: ['backup', 'export', 'download', 'save'],
     shortcuts: [],
     run: () => void exportAll(),
   },

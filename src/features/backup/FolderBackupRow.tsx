@@ -33,7 +33,7 @@ export function FolderBackupRow() {
     return (
       <Row
         label={label}
-        hint="Your browser doesn’t support automatic backup to a folder. Export a backup now and then instead."
+        hint="Your browser doesn’t support automatic backup to a folder. Back up now and then instead."
       >
         <span className="text-ui-12 text-fg-muted">Not available</span>
       </Row>

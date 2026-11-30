@@ -7,7 +7,7 @@ test('exports a Word document from the phone menu', async ({ page }) => {
   const wait = page.waitForEvent('download')
   await page
     .getByRole('dialog', { name: 'Note menu' })
-    .getByRole('button', { name: 'Export as Word' })
+    .getByRole('button', { name: 'Download as Word (.docx)' })
     .tap()
   expect((await wait).suggestedFilename()).toMatch(/\.docx$/)
 })

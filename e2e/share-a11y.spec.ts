@@ -57,8 +57,8 @@ test('a wrong password is read out with the password field, which keeps focus', 
   const field = other.getByPlaceholder('Password')
   await field.fill('not-the-password')
   await other.getByRole('button', { name: 'Open note' }).click()
-  await expect(other.getByRole('alert')).toHaveText('Wrong password. Try again.')
-  await expect(field).toHaveAccessibleDescription('Wrong password. Try again.')
+  await expect(other.getByRole('alert')).toHaveText('That password isn’t right. Try again.')
+  await expect(field).toHaveAccessibleDescription('That password isn’t right. Try again.')
   await expect(field).toBeFocused()
 })
 

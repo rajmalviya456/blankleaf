@@ -75,9 +75,9 @@ describe('ShareView', () => {
       password: 'kq7m-x3vr-p9tz',
     })
     const { user } = view(t, created.link)
-    expect(screen.queryByText(/wrong password/i)).toBeNull()
+    expect(screen.queryByText(/password isn’t right/i)).toBeNull()
     await user.type(screen.getByLabelText(/^password$/i), 'nope-nope-nope{Enter}')
-    expect(await screen.findByText('Wrong password. Try again.')).toBeInTheDocument()
+    expect(await screen.findByText('That password isn’t right. Try again.')).toBeInTheDocument()
     const field = screen.getByLabelText(/^password$/i)
     await user.clear(field)
     await user.type(field, 'kq7mx3vrp9tz{Enter}')
@@ -285,10 +285,10 @@ describe('screen readers and keyboards', () => {
     })
     const { user } = view(t, created.link)
     await user.type(screen.getByLabelText(/^password$/i), 'nope-nope-nope{Enter}')
-    await screen.findByText('Wrong password. Try again.')
+    await screen.findByText('That password isn’t right. Try again.')
     const field = screen.getByLabelText(/^password$/i)
-    expect(field).toHaveAccessibleDescription(/wrong password/i)
-    expect(screen.getByRole('alert')).toHaveTextContent('Wrong password. Try again.')
+    expect(field).toHaveAccessibleDescription('That password isn’t right. Try again.')
+    expect(screen.getByRole('alert')).toHaveTextContent('That password isn’t right. Try again.')
     // The field is where the next try is typed: focus stays there, not on the heading.
     expect(field).toHaveFocus()
   })
@@ -302,7 +302,9 @@ describe('screen readers and keyboards', () => {
     const { user } = view(t, created.link)
     for (let i = 0; i < 6; i++) {
       await user.type(await screen.findByLabelText(/^password$/i), `wrong-${i}-wrong{Enter}`)
-      await screen.findByText(i < 5 ? 'Wrong password. Try again.' : /too many wrong attempts/i)
+      await screen.findByText(
+        i < 5 ? 'That password isn’t right. Try again.' : /too many wrong attempts/i,
+      )
     }
     expect(screen.getByLabelText(/^password$/i)).toHaveAccessibleDescription(
       /too many wrong attempts/i,

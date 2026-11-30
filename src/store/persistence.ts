@@ -99,11 +99,11 @@ function quotaError(e: unknown): { message?: string } | null {
   return found
 }
 
+/** What the person reads about a failed save: never the browser's own words (those are logged). */
 function describeError(e: unknown): string {
-  const quota = quotaError(e)
-  if (quota) return quota.message ? `Storage is full (${quota.message})` : 'Storage is full'
-  if (e instanceof Error) return e.message || e.name
-  return String(e)
+  if (quotaError(e))
+    return 'This browser’s storage is full. Back up, then delete notes you don’t need.'
+  return 'Your latest changes couldn’t be saved.'
 }
 
 export function startPersistence(
@@ -196,6 +196,7 @@ export function startPersistence(
     const firstInEpisode = failed.size === 0
     failed.set(key, entry)
     attempts++
+    console.error('Blankleaf: save failed', e)
     s().setSaveStatus('error', describeError(e))
     if (firstInEpisode) {
       // One at a time, however often saving fails and works again.
@@ -206,7 +207,7 @@ export function startPersistence(
           tone: 'error',
           durationMs: 0,
           action: {
-            label: 'Export now',
+            label: 'Back up now',
             // Lazy import keeps the store layer free of a static dependency on features.
             run: () => void import('../features/backup/actions').then((m) => m.exportAll()),
           },

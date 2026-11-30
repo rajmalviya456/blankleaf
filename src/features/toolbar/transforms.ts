@@ -105,7 +105,7 @@ function jsonOf(value: unknown, indent = ''): string {
       const key = String(k)
       if (keys.has(key))
         throw new TransformError(
-          `Not changed: two keys would both be "${key}" in JSON, and JSON keys must be unique.`,
+          `Not changed: two keys would both be “${key}” in JSON, and JSON keys must be unique.`,
         )
       keys.add(key)
       return `${inner}${JSON.stringify(key)}: ${jsonOf(v, inner)}`

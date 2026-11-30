@@ -164,7 +164,7 @@ function TagsForm({ noteId }: { noteId: string }) {
         onChange={(e) => onType(e.target.value)}
         onPaste={onPaste}
         onKeyDown={onKeyDown}
-        className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11"
+        className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none placeholder:text-fg-faint focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-11"
       />
       <p role="status" className="sr-only">
         {removed}

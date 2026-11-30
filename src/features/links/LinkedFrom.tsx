@@ -2,6 +2,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Link2 } from 'lucide-react'
 import { displayTitle } from '../../domain/title'
 import { getStore } from '../../store/store'
+import { item } from '../toolbar/toolbarStyles'
 import { useLinkedFrom } from './useLinkedFrom'
 
 const label = (n: number) => `Linked from ${n} ${n === 1 ? 'note' : 'notes'}`
@@ -34,9 +35,9 @@ export function LinkedFromMenu({ noteId }: { noteId: string }) {
             <DropdownMenu.Item
               key={n.id}
               onSelect={() => getStore().getState().openNote(n.id)}
-              className="flex min-h-8 cursor-default items-center truncate rounded px-2 py-1 text-ui-12.5 text-fg outline-none data-[highlighted]:bg-bg-hover"
+              className={item}
             >
-              {displayTitle(n)}
+              <span className="min-w-0 truncate">{displayTitle(n)}</span>
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>

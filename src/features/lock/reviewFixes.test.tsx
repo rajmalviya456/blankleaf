@@ -223,7 +223,7 @@ describe('controls on locked notes', () => {
     expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull()
     act(() => phoneStore.getState().open('menu'))
     const menu = await screen.findByRole('dialog', { name: 'Note menu' })
-    expect(within(menu).queryByRole('button', { name: 'Find & replace' })).toBeNull()
+    expect(within(menu).queryByRole('button', { name: 'Find and replace' })).toBeNull()
   })
 
   it('spell check applies while unlocked', async () => {
@@ -278,7 +278,7 @@ describe('side by side', () => {
   it('the toolbar formats the note you’re working in', async () => {
     const { s, a, b } = two()
     render(<App />)
-    const side = await screen.findByRole('region', { name: 'Side note: Side' })
+    const side = await screen.findByRole('region', { name: 'Side-by-side note: Side' })
     const content = side.querySelector<HTMLElement>('.cm-content')!
     act(() => content.focus())
     fireEvent.focusIn(content)

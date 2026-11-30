@@ -261,11 +261,11 @@ describe('the tab menu on a short screen', () => {
 })
 
 describe('the tab menu offers only what would do something', () => {
-  it('Close others and Close to the right are off when they would close nothing', async () => {
+  it('Close others and Close tabs to the right are off when they would close nothing', async () => {
     const { ids, s, user } = setup()
     // The last tab has nothing to its right.
     fireEvent.contextMenu(tab(/Ideas/))
-    const right = await screen.findByRole('menuitem', { name: 'Close to the right' })
+    const right = await screen.findByRole('menuitem', { name: 'Close tabs to the right' })
     expect(right).toHaveAttribute('data-disabled')
     expect(screen.getByRole('menuitem', { name: 'Close others' })).not.toHaveAttribute(
       'data-disabled',

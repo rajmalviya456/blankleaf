@@ -151,7 +151,7 @@ function NotePicker({ noteId }: { noteId: string }) {
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Find a note to compare with…"
         aria-label="Find a note"
-        className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11"
+        className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-11"
       />
       <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border p-1">
         {/* Always there, so screen readers hear when nothing matches. */}

@@ -35,10 +35,10 @@ export function useBackupReminder(): void {
       )
         return
       shown = true
-      toast('Your notes live only in this browser. Save a backup file now and then.', {
+      toast('Your notes live only in this browser. Back up now and then.', {
         tone: 'warn',
         durationMs: 0,
-        action: { label: 'Export backup', run: () => void exportAll() },
+        action: { label: 'Back up now', run: () => void exportAll() },
       })
     }
     let first = setTimeout(check, 5000)

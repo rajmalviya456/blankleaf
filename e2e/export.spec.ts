@@ -16,7 +16,7 @@ async function markdownNote(page: Page) {
 }
 
 async function pick(page: Page, item: string): Promise<Download> {
-  await page.getByRole('button', { name: 'Download note' }).click()
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
   const wait = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: item }).click()
   return wait
@@ -57,11 +57,11 @@ test('a backup brings version history back after clearing everything', async ({ 
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const settings = page.getByRole('dialog', { name: 'Settings' })
   const wait = page.waitForEvent('download')
-  await settings.getByRole('button', { name: 'Export…' }).click()
+  await settings.getByRole('button', { name: 'Back up…' }).click()
   const protect = page.getByRole('dialog', { name: 'Protect your backups with a password' })
   await protect.getByLabel('Backup password').fill('tulip river 42')
   await protect.getByLabel('Repeat password').fill('tulip river 42')
-  await protect.getByRole('button', { name: 'Save encrypted backup' }).click()
+  await protect.getByRole('button', { name: 'Back up with password' }).click()
   const file = await (await wait).path()
   await settings.getByRole('textbox', { name: /type delete/i }).fill('delete')
   await settings.getByRole('button', { name: 'Clear all data' }).click()

@@ -41,7 +41,7 @@ const groupClass =
 
 function Kbd({ children }: { children: string }) {
   return (
-    <kbd className="ml-auto shrink-0 rounded border border-border bg-bg-sunken px-1.5 py-px font-sans text-ui-10.5 text-fg-muted">
+    <kbd className="ml-auto shrink-0 rounded border border-border bg-bg-sunken px-1.5 py-px font-ui text-ui-11 text-fg-muted">
       {children}
     </kbd>
   )

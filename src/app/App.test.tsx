@@ -30,6 +30,17 @@ describe('App', () => {
     }
   })
 
+  it('names the theme button’s setting as Settings does, and steps through them', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    for (const name of ['Theme: System', 'Theme: Light', 'Theme: Dark']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toHaveAttribute('title', name)
+      await user.click(button)
+    }
+    expect(screen.getByRole('button', { name: 'Theme: System' })).toBeInTheDocument()
+  })
+
   it('renders the hybrid layout regions', () => {
     render(<App />)
     expect(screen.getByRole('tablist')).toBeInTheDocument()

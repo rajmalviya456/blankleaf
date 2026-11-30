@@ -413,7 +413,11 @@ describe('the setting', () => {
     const store = initStore(createAppStore())
     stop = await startFolderBackup(store, db, mem)
     render(<FolderBackupRow />)
-    expect(screen.getByText(/Your browser doesn’t support automatic backup/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Your browser doesn’t support automatic backup to a folder. Back up now and then instead.',
+      ),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button')).toBeNull()
   })
 

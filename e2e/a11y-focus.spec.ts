@@ -107,7 +107,7 @@ for (const scheme of ['light', 'dark'] as const) {
     })
 
     test('the item a menu is on is outlined, not only tinted', async ({ page }) => {
-      await page.getByRole('button', { name: 'Download note' }).focus()
+      await page.getByRole('button', { name: 'Download', exact: true }).focus()
       await page.keyboard.press('Enter')
       const menu = page.getByRole('menu')
       await expect(menu).toBeVisible()
@@ -142,7 +142,7 @@ for (const scheme of ['light', 'dark'] as const) {
 test.describe('dialogs at 200% zoom', () => {
   test.use({ viewport: { width: 640, height: 360 } })
 
-  for (const title of ['Share note…', 'Lock with password…', 'Export all notes (backup)'])
+  for (const title of ['Share via link…', 'Lock with password…', 'Back up all notes'])
     test(`every button in ${title} can be scrolled into view`, async ({ page }) => {
       await openApp(page)
       await runCommand(page, title)

@@ -89,7 +89,7 @@ export function NoteRowMenu({
                 className={item}
                 onSelect={() => shareStore.getState().open(note.id)}
               >
-                <Share2 size={16} aria-hidden /> Share…
+                <Share2 size={16} aria-hidden /> Share via link…
               </DropdownMenu.Item>
               <DropdownMenu.Item className={item} onSelect={() => exportNote(note.id)}>
                 <Download size={16} aria-hidden /> Download

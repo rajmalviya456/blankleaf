@@ -268,7 +268,7 @@ const NoteRow = memo(function NoteRow({
           aria-label={`Move “${title}” to Trash`}
           title="Move to Trash (Delete)"
           onClick={(e) => act.trash(n.id, e.currentTarget.closest('li'))}
-          className="pointer-events-none absolute right-1 top-1 grid size-6 place-items-center rounded text-fg-muted opacity-0 hover:bg-bg-hover outline-none hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+          className="pointer-events-none absolute right-1 top-1 grid size-6 place-items-center rounded text-fg-muted opacity-0 hover:bg-bg-elev outline-none hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
         >
           <Trash2 size={13} />
         </button>

@@ -32,7 +32,7 @@ function setupSide(patch: Partial<Note> = {}) {
   const b = s().newNote({ title: 'Beta', content: 'beta text' })
   s().setSplitNote(a)
   render(<App />)
-  const side = screen.getByRole('region', { name: 'Side note: Alpha' })
+  const side = screen.getByRole('region', { name: 'Side-by-side note: Alpha' })
   return { s, a, b, side, user: userEvent.setup() }
 }
 
@@ -192,7 +192,7 @@ describe('commands that need the note’s editor', () => {
 })
 
 describe('commands for what zen hides', () => {
-  it('Readability… leaves zen so its panel shows', async () => {
+  it('Readability leaves zen so its panel shows', async () => {
     const { s } = setup({ content: 'One short sentence. And another one.' })
     act(() => s().toggleZen())
     run('note.readability')

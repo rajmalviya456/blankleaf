@@ -21,7 +21,7 @@ describe('AppErrorBoundary', () => {
     )
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('Something went wrong')
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Download a backup' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Back up now' }))
     // No dialogs can open now, so the backup is saved as it is (encrypted if a password is set).
     expect(save).toHaveBeenCalledWith(expect.any(Number), 'plain')
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()

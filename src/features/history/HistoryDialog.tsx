@@ -147,7 +147,7 @@ export function HistoryDialog() {
                   role="option"
                   aria-selected={i === pickedIndex}
                   onClick={() => pick(i)}
-                  className="cursor-pointer rounded px-2 py-1.5 text-left aria-selected:bg-accent-soft max-sm:py-2.5"
+                  className="cursor-pointer rounded px-2 py-1.5 text-left aria-selected:bg-accent-soft aria-[selected=false]:hover:bg-bg-hover max-sm:py-2.5"
                 >
                   <span className="block text-ui-12.5 text-fg">{e.label}</span>
                   <span className="block truncate text-ui-11.5 text-fg-muted">

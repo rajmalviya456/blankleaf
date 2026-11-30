@@ -28,6 +28,7 @@ import { useBackupReminder } from '../features/backup/useBackupReminder'
 import {
   applySettingsToDocument,
   nextThemePref,
+  type ThemePref,
   onSystemThemeChange,
   systemPrefersDark,
 } from '../lib/theme'
@@ -293,6 +294,9 @@ function Dialogs() {
   )
 }
 
+/** As Settings and the phone Library name them. */
+const THEME_NAMES: Record<ThemePref, string> = { system: 'System', light: 'Light', dark: 'Dark' }
+
 const iconButton =
   'grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg'
 
@@ -364,8 +368,8 @@ function LaptopLayout({ zen }: { zen: boolean }) {
               </button>
               <button
                 type="button"
-                aria-label={`Theme: ${settings.theme}`}
-                title={`Theme: ${settings.theme}`}
+                aria-label={`Theme: ${THEME_NAMES[settings.theme]}`}
+                title={`Theme: ${THEME_NAMES[settings.theme]}`}
                 onClick={() => s().updateSettings({ theme: nextThemePref(settings.theme) })}
                 className={iconButton}
               >

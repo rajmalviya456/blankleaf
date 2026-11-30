@@ -121,19 +121,19 @@ describe('TabBar', () => {
       'Pin',
       'Duplicate',
       'Tags…',
-      'Open beside',
+      'Open side by side',
       'Move left',
       'Move right',
       'Close',
       'Close others',
-      'Close to the right',
+      'Close tabs to the right',
       'Move to Trash',
-      'Copy content',
-      'Export',
-      'Export as web page',
-      'Export as Word',
-      'Print / save as PDF…',
-      'Share…',
+      'Copy all text',
+      'Download',
+      'Download as web page (.html)',
+      'Download as Word (.docx)',
+      'Print or save as PDF…',
+      'Share via link…',
       'Version history…',
       'Lock with password…',
     ])
@@ -154,19 +154,19 @@ describe('TabBar', () => {
     expect(s().notes[ids[0]].deletedAt).not.toBeNull()
   })
 
-  it('context menu Copy content copies the note and says so', async () => {
+  it('context menu Copy all text copies the note and says so', async () => {
     const { user } = setup()
     toastStore.getState().clear()
     // userEvent.setup() installs its own clipboard; replace it afterwards with a spy.
     const writeText = vi.fn(async () => {})
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     fireEvent.contextMenu(tab(/first/))
-    await user.click(await screen.findByRole('menuitem', { name: 'Copy content' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy all text' }))
     expect(writeText).toHaveBeenCalledWith('first')
     await waitFor(() => expect(toastStore.getState().toasts.at(-1)?.msg).toBe('Copied note text'))
   })
 
-  it('context menu Copy content says so when the browser blocks the clipboard', async () => {
+  it('context menu Copy all text says so when the browser blocks the clipboard', async () => {
     const { user } = setup()
     toastStore.getState().clear()
     const writeText = vi.fn(async () => {
@@ -174,7 +174,7 @@ describe('TabBar', () => {
     })
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     fireEvent.contextMenu(tab(/first/))
-    await user.click(await screen.findByRole('menuitem', { name: 'Copy content' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy all text' }))
     await waitFor(() =>
       expect(toastStore.getState().toasts.at(-1)).toMatchObject({
         msg: 'Couldn’t copy — your browser blocked clipboard access.',

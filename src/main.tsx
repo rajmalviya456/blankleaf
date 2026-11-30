@@ -81,15 +81,15 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
     // Its code loads after the app: the first save comes later anyway.
     const db = boot.db
     void import('./features/backup/folderBackup').then((m) => m.startFolderBackup(store, db))
-    // Export and import load after the app is up, so a click on them doesn't wait.
+    // Backup and import load after the app is up, so a click on them doesn't wait.
     preloadBackupActions()
   } else {
     store.getState().setSaveStatus('error', boot.error)
     registerMemoryJournal(startMemoryJournal(store))
-    toast(`${boot.error}. Export your notes before closing this tab.`, {
+    toast(`${boot.error} Back up your notes before closing this tab.`, {
       tone: 'error',
       durationMs: 0,
-      action: { label: 'Export now', run: () => void exportAll() },
+      action: { label: 'Back up now', run: () => void exportAll() },
     })
   }
 

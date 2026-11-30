@@ -16,7 +16,7 @@ test('pasting a 10MB log keeps the editor responsive', async ({ page }) => {
         new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }),
       )
   })
-  await expect(statusBar(page)).toContainText('highlighting off', { timeout: 15_000 })
+  await expect(statusBar(page)).toContainText('colours off', { timeout: 15_000 })
 
   const started = Date.now()
   await page.keyboard.press('Control+End')

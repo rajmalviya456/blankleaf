@@ -249,7 +249,7 @@ describe('SettingsDialog', () => {
     expect(dialog.getByRole('slider', { name: 'Editor font size' })).toHaveAccessibleDescription(
       /For every note/,
     )
-    expect(dialog.getByRole('button', { name: 'Export…' })).toHaveAccessibleDescription(
+    expect(dialog.getByRole('button', { name: 'Back up…' })).toHaveAccessibleDescription(
       /Save all notes to one file/,
     )
     expect(dialog.getByRole('button', { name: 'Set password…' })).toHaveAccessibleDescription(
@@ -278,13 +278,13 @@ describe('SettingsDialog', () => {
       const { s, user } = setup()
       open(s)
       const settings = within(await screen.findByRole('dialog', { name: /settings/i }))
-      const exportButton = settings.getByRole('button', { name: 'Export…' })
+      const exportButton = settings.getByRole('button', { name: 'Back up…' })
       expect(exportButton).toHaveAccessibleDescription(/ Last backup 3 hours ago\.$/)
       await user.click(exportButton)
       const ask = await screen.findByRole('dialog', {
         name: 'Protect your backups with a password',
       })
-      await user.click(within(ask).getByRole('button', { name: 'Save without a password' }))
+      await user.click(within(ask).getByRole('button', { name: 'Back up without a password' }))
       expect(await screen.findByText(/^Backup saved/)).toBeInTheDocument()
       expect(exportButton).toHaveAccessibleDescription(/ Last backup just now\.$/)
     } finally {

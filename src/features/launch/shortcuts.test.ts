@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { startOnBlankLeaf } from '../../store/freshStart'
 import { createAppStore, initStore } from '../../store/store'
@@ -7,6 +9,12 @@ import { runLaunchShortcut, takeLaunchShortcut } from './launch'
 afterEach(() => history.replaceState(null, '', '/'))
 
 describe('app icon shortcuts', () => {
+  it('are named with curly apostrophes, as the app writes them', () => {
+    const config = readFileSync(resolve('vite.config.ts'), 'utf8')
+    const names = [...config.matchAll(/\{ name: (['"])(.*?)\1, short_name:/g)].map((m) => m[2])
+    expect(names).toEqual(['New note', 'Today’s note', 'Search notes'])
+  })
+
   it('reads the shortcut once and takes it out of the address bar', () => {
     history.replaceState(null, '', '/?shortcut=today&x=1')
     expect(takeLaunchShortcut()).toBe('today')

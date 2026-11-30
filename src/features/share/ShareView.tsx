@@ -171,7 +171,7 @@ function PasswordForm({
       />
       {wrong && !blocked && (
         <p id="share-password-wrong" role="alert" className="text-ui-12 text-danger">
-          Wrong password. Try again.
+          That password isn’t right. Try again.
         </p>
       )}
       {/* Not a live region: the countdown in it changes every second. */}

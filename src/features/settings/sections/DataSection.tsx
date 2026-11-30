@@ -30,7 +30,7 @@ export function DataSection({ settings: s, update }: Props) {
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const now = useNow()
-  // Read on every render. An Export… here, or an automatic backup (the folder row's time),
+  // Read on every render. A Back up… here, or an automatic backup (the folder row's time),
   // renders the section again, so it never shows the time from when Settings opened.
   const [, backedUp] = useReducer((n: number) => n + 1, 0)
   useStore(folderBackupStore, (f) => f.savedAt)
@@ -64,7 +64,7 @@ export function DataSection({ settings: s, update }: Props) {
           onClick={() => void exportAll().then(backedUp)}
           className={buttonClass}
         >
-          Export…
+          Back up…
         </button>
         <button
           type="button"
@@ -118,7 +118,7 @@ export function DataSection({ settings: s, update }: Props) {
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             placeholder="Type delete"
-            className="w-32 rounded-md border border-border-field bg-bg-sunken px-2 py-1 text-ui-12 text-fg outline-none transition-colors focus:border-danger focus:shadow-[0_0_0_3px_rgb(212_60_75/0.15)] max-sm:h-11"
+            className="w-32 rounded-md border border-border-field bg-bg-sunken px-2 py-1 text-ui-12 text-fg outline-none transition-colors focus:border-danger focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--danger)_15%,transparent)] max-sm:h-11"
           />
           <button
             type="button"

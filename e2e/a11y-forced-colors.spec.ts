@@ -128,7 +128,7 @@ for (const scheme of ['light', 'dark'] as const)
     })
 
     test('Share: expiry, password switch, buttons and the time-left bar', async ({ page }) => {
-      await runCommand(page, 'Share note…')
+      await runCommand(page, 'Share via link…')
       const dialog = page.getByRole('dialog', { name: /share/i })
       await expectChosenShows(page, dialog.getByRole('radiogroup', { name: 'Link expires after' }))
       await expectSwitchesShow(page, dialog)
@@ -171,7 +171,7 @@ for (const scheme of ['light', 'dark'] as const)
       await page.keyboard.press('Escape')
       await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeHidden()
 
-      await page.getByRole('button', { name: 'Download note' }).focus()
+      await page.getByRole('button', { name: 'Download', exact: true }).focus()
       await page.keyboard.press('Enter')
       // The menu takes focus a moment after it opens: an arrow key pressed sooner is lost.
       const items = page.getByRole('menu').getByRole('menuitem')

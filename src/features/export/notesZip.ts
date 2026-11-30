@@ -78,7 +78,7 @@ export async function downloadAllAsFiles(now: number = Date.now()): Promise<void
   if (!count && !locked) return void toast('There are no notes with text to download yet.')
   downloadBlob(zipFileName(now), blob)
   const lockedNote = locked
-    ? ` ${locked === 1 ? 'A locked note isn’t' : `${locked} locked notes aren’t`} included: export a backup to keep ${locked === 1 ? 'it' : 'them'}, still encrypted.`
+    ? ` ${locked === 1 ? 'A locked note isn’t' : `${locked} locked notes aren’t`} included: back up to keep ${locked === 1 ? 'it' : 'them'}, still encrypted.`
     : ''
   toast(`Downloaded ${count} ${count === 1 ? 'note' : 'notes'} as files.${lockedNote}`)
 }

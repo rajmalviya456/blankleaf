@@ -348,16 +348,18 @@ export function createFindPanel(view: EditorView): Panel {
     const status = !query.search
       ? ''
       : !query.valid
-        ? 'Invalid regex'
+        ? 'Not a valid regular expression'
         : tally
           ? statusOf(tally, state.selection.main)
           : ''
     // Only a change is announced (the count is a live region).
     if (count.textContent !== status) count.textContent = status
-    count.dataset.empty = String(status === 'No results' || status === 'Invalid regex')
+    count.dataset.empty = String(
+      status === 'No results' || status === 'Not a valid regular expression',
+    )
     const invalid = Boolean(query.search) && !query.valid
     find.setAttribute('aria-invalid', String(invalid))
-    // "Invalid regex" is read with the field, where it's fixed.
+    // "Not a valid regular expression" is read with the field, where it's fixed.
     if (invalid) find.setAttribute('aria-describedby', count.id)
     else find.removeAttribute('aria-describedby')
   }

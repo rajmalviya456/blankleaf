@@ -1,5 +1,5 @@
 /**
- * Print / save as PDF: renders one note on its own, outside the app, and opens the browser's
+ * Print or save as PDF: renders one note on its own, outside the app, and opens the browser's
  * print dialog (which also offers "Save as PDF"). Print styles live in index.css. The browser's
  * own Print shows the note the same way (see browserPrint).
  */

@@ -149,11 +149,11 @@ describe('each backup shown starts fresh', () => {
     expect(box()).not.toBeChecked()
   })
 
-  it('even after Back: no password from last time, and no “Wrong password”', async () => {
+  it('even after Back: no password from last time, and no “That password isn’t right”', async () => {
     const { user } = setup()
     act(() => importStore.getState().show({ fileName: 'a.json', encrypted: SEALED }))
     await user.type(screen.getByLabelText('Backup password'), 'a guess{Enter}')
-    expect(await screen.findByText('Wrong password. Try again.')).toBeInTheDocument()
+    expect(await screen.findByText('That password isn’t right. Try again.')).toBeInTheDocument()
     act(() => importStore.getState().close())
     act(() => importStore.getState().show({ fileName: 'b.json', encrypted: SEALED }))
     expect(screen.getByLabelText('Backup password')).toHaveValue('')
@@ -504,10 +504,10 @@ describe('on phones and to screen readers', () => {
     await user.type(field, 'a guess{Enter}')
     await screen.findByRole('alert')
     expect(field).toHaveAttribute('aria-invalid', 'true')
-    expect(field).toHaveAccessibleDescription(/Wrong password/)
+    expect(field).toHaveAccessibleDescription(/That password isn’t right/)
     await user.type(field, 'x')
     expect(field).toHaveAttribute('aria-invalid', 'false')
-    expect(field).not.toHaveAccessibleDescription(/Wrong password/)
+    expect(field).not.toHaveAccessibleDescription(/That password isn’t right/)
   })
 
   it('its buttons, and the box to tick, are 44px tall', async () => {

@@ -97,10 +97,25 @@ describe('StatusBar', () => {
     expect(s().notes[id].wrap).toBe(false)
   })
 
-  it('says when highlighting is off for a large file', () => {
+  it('names its buttons in plain words, with curly apostrophes', () => {
+    setup()
+    expect(screen.getByRole('button', { name: 'Add tags' })).toHaveAttribute(
+      'title',
+      'Edit this note’s tags',
+    )
+    expect(screen.getByRole('button', { name: /wrap: on/i })).toHaveAttribute(
+      'title',
+      'Wrap long lines',
+    )
+  })
+
+  it('says when code colours are off for a long note', () => {
     const { id, s } = setup()
     act(() => s().updateContent(id, 'x'.repeat(2_000_001)))
-    expect(screen.getByText(/large file/i)).toBeInTheDocument()
+    expect(screen.getByText('Long note · colours off')).toHaveAttribute(
+      'title',
+      'Code colours are off so typing stays fast',
+    )
   })
 
   it('share button opens the share dialog for the active note', async () => {

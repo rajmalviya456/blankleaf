@@ -412,7 +412,7 @@ function SideNote({ activeId }: { activeId: string }) {
   const title = displayTitle(note)
   return (
     <section
-      aria-label={`Side note: ${title}`}
+      aria-label={`Side-by-side note: ${title}`}
       data-editing={editing || undefined}
       className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-border"
     >
@@ -424,8 +424,8 @@ function SideNote({ activeId }: { activeId: string }) {
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <button
           type="button"
-          aria-label="Close side note"
-          title="Close side note"
+          aria-label="Close side-by-side note"
+          title="Close side-by-side note"
           onClick={() => getStore().getState().setSplitNote(null)}
           className="grid size-6 place-items-center rounded hover:bg-bg-hover hover:text-fg"
         >

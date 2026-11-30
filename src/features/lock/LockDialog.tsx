@@ -12,7 +12,7 @@ import { lockNote, type Leftover, type LockResult } from './lockNote'
 import { focusPassword, lockStore } from './lockStore'
 
 const field =
-  'h-9 w-full rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11'
+  'h-9 w-full rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-11'
 
 /** What a lock couldn't remove yet besides the note itself, in words. */
 function stillThere(left: Leftover[]): string {

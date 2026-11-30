@@ -272,7 +272,7 @@ describe('voice typing', () => {
     act(() => s().setActive(id))
     act(() => s().setSplitNote(side))
     render(<App />)
-    const pane = screen.getByRole('region', { name: /^Side note/ })
+    const pane = screen.getByRole('region', { name: /^Side-by-side note/ })
     const view = EditorView.findFromDOM(pane.querySelector('.cm-editor') as HTMLElement)!
     act(() => view.focus())
     await startListening(user)
@@ -400,7 +400,7 @@ describe('the voice typing bubble', () => {
     act(() => s().setActive(id))
     act(() => s().setSplitNote(side))
     render(<App />)
-    const pane = screen.getByRole('region', { name: /^Side note/ })
+    const pane = screen.getByRole('region', { name: /^Side-by-side note/ })
     const view = EditorView.findFromDOM(pane.querySelector('.cm-editor') as HTMLElement)!
     act(() => view.focus())
     await startListening(user)
