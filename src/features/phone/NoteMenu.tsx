@@ -28,13 +28,9 @@ import {
   type LucideIcon,
   Link2,
 } from 'lucide-react'
-import { useDeferredValue, useRef, type ReactNode } from 'react'
-import {
-  EDITOR_FONTS,
-  editorFontStack,
-  PHONE_FONT_MAX,
-  PHONE_FONT_MIN,
-} from '../../domain/defaults'
+import { useDeferredValue, useEffect, useRef, type ReactNode } from 'react'
+import { editorFontStack, PHONE_FONT_MAX, PHONE_FONT_MIN } from '../../domain/defaults'
+import { offeredEditorFonts } from '../../lib/roundedFont'
 import { useNoteFont } from '../editor/useNoteFont'
 import { useNoteFontSize } from '../editor/useNoteFontSize'
 import {
@@ -50,7 +46,7 @@ import { DialogSurface } from '../../ui/DialogSurface'
 import { toast } from '../../ui/toast'
 import { exportNote } from '../backup/actions'
 import { exportNoteAs } from '../export/exportNote'
-import { getActiveView } from '../editor/activeView'
+import { getActiveView, useActiveView, viewForNote } from '../editor/activeView'
 import { formatLabel } from '../editor/format'
 import { compareStore } from '../compare/compareStore'
 import { readabilityStore } from '../readability/readabilityStore'
@@ -69,7 +65,7 @@ const WORD_COUNT_LIMIT = 2_000_000
 
 /** A menu row; its text colour is added where it's used (normal or danger). */
 const rowBase =
-  'flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-[15px] active:bg-bg-hover disabled:opacity-40'
+  'flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-ui-15 active:bg-bg-hover disabled:opacity-40'
 const row = `${rowBase} text-fg`
 
 function Action({
@@ -141,7 +137,7 @@ function Stats({ noteId }: { noteId: string }) {
   const { words, chars } = big ? { words: 0, chars: content.length } : textStats(content)
   const selected = selectionStats(content, anchor, head)
   return (
-    <p className="px-3 pb-1 pt-2 text-[12px] tabular-nums text-fg-faint">
+    <p className="px-3 pb-1 pt-2 text-ui-12 tabular-nums text-fg-faint">
       Ln {line}, Col {col}
       {big ? '' : ` · ${words.toLocaleString()} words`} · {chars.toLocaleString()} chars
       {!big && words > 0 && ` · ${readingMinutes(words)} min read`}
@@ -157,7 +153,7 @@ function LinkedFromGroup({ noteId }: { noteId: string }) {
   if (!from.length) return null
   return (
     <Group>
-      <p className="px-3 pt-1 text-[12px] text-fg-faint">Linked from</p>
+      <p className="px-3 pt-1 text-ui-12 text-fg-faint">Linked from</p>
       {from.map((n) => (
         <Action
           key={n.id}
@@ -181,6 +177,15 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
   const liveMarkdown = useAppStore((st) => st.settings.liveMarkdown)
   /** Runs once the menu has closed, in place of handing focus back to where it was. */
   const afterClose = useRef<(() => void) | null>(null)
+  /** Find & replace chosen in Preview: the note to open Find in when its editor is back. */
+  const findOnEdit = useRef<string | null>(null)
+  const activeView = useActiveView()
+  useEffect(() => {
+    const id = findOnEdit.current
+    if (!activeView || !id || viewForNote(id) !== activeView) return
+    findOnEdit.current = null
+    openSearchPanel(activeView)
+  }, [activeView])
 
   return (
     <Dialog.Root open={open && !!note} onOpenChange={(o) => !o && onClose()}>
@@ -256,7 +261,7 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                 <div className={row + ' justify-between'}>
                   <span className="pl-[30px]">Font</span>
                   <span role="radiogroup" aria-label="Font" className="flex items-center gap-0.5">
-                    {EDITOR_FONTS.map((f) => (
+                    {offeredEditorFonts(font).map((f) => (
                       <button
                         key={f.value}
                         type="button"
@@ -264,7 +269,7 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                         aria-checked={font === f.value}
                         onClick={() => s().setNoteFont(noteId, f.value)}
                         style={{ fontFamily: editorFontStack(f.value) }}
-                        className="h-11 rounded-lg px-2 text-[14px] text-fg-muted active:bg-bg-hover aria-checked:bg-bg-sunken aria-checked:text-fg aria-checked:ring-1 aria-checked:ring-border-field"
+                        className="h-11 rounded-lg px-2 text-ui-14 text-fg-muted active:bg-bg-hover aria-checked:bg-bg-sunken aria-checked:text-fg aria-checked:ring-1 aria-checked:ring-border-field"
                       >
                         {f.value === 'mono' ? 'Mono' : f.value === 'rounded' ? 'Round' : f.label}
                       </button>
@@ -277,7 +282,12 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                     label="Find & replace"
                     onSelect={() => {
                       const view = getActiveView()
-                      if (!view) return
+                      if (!view) {
+                        // Preview has no editor: back to Edit, and Find opens once it's there.
+                        findOnEdit.current = noteId
+                        phoneStore.getState().setPreview(noteId, false)
+                        return
+                      }
                       openSearchPanel(view)
                       // The closing menu hands focus back to the note: return it to the Find box.
                       afterClose.current = () => openSearchPanel(view)

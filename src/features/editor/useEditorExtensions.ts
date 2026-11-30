@@ -1,6 +1,6 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { indentOnInput, indentUnit } from '@codemirror/language'
-import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { EditorState, type Extension } from '@codemirror/state'
 import {
   drawSelection,
@@ -14,7 +14,7 @@ import {
 import { useMemo } from 'react'
 import { editorFontStack } from '../../domain/defaults'
 import type { Settings } from '../../domain/types'
-import { createFindPanel } from './findPanel'
+import { findInNote } from './findPanel'
 import { newlineKeepingIndent } from './keepIndent'
 
 interface Options {
@@ -48,7 +48,7 @@ export function useEditorExtensions({ wrap, settings, large = false }: Options):
       // drawSelection hides the browser's own caret, so text dragged over the note needs this
       // one to show where it will land.
       dropCursor(),
-      search({ top: true, createPanel: createFindPanel }),
+      findInNote,
       EditorState.allowMultipleSelections.of(true),
       EditorState.tabSize.of(tabSize),
       indentUnit.of(' '.repeat(tabSize)),
