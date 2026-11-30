@@ -25,6 +25,25 @@ describe('Toaster', () => {
     expect(screen.queryByText('msg 0')).toBeNull()
   })
 
+  it('passing messages never push out one that stays until dismissed', () => {
+    render(<Toaster />)
+    act(() => {
+      toast('A new version of Blankleaf is ready.', {
+        durationMs: 0,
+        action: { label: 'Reload', run: () => {} },
+      })
+      for (let i = 0; i < 6; i++) toast(`Copied ${i}`)
+    })
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    // The passing ones still keep the stack short.
+    expect(toastStore.getState().toasts.map((t) => t.msg)).toEqual([
+      'A new version of Blankleaf is ready.',
+      'Copied 3',
+      'Copied 4',
+      'Copied 5',
+    ])
+  })
+
   it('waits while the pointer or keyboard focus is on a toast, then times out as usual', () => {
     vi.useFakeTimers()
     try {

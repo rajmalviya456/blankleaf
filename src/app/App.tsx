@@ -1,7 +1,7 @@
 import { useUpdateNotice } from '../features/about/useUpdateNotice'
 import { UnpinPrompt } from '../features/tabs/UnpinPrompt'
 import { Contrast, Settings as SettingsIcon } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Component, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { useStore } from 'zustand'
 import { importStore } from '../features/backup/importStore'
 import { backupPasswordStore } from '../features/backup/backupPasswordStore'
@@ -26,7 +26,9 @@ import {
 } from '../lib/theme'
 import { platform } from '../lib/platform'
 import { formatShortcut } from '../lib/shortcuts'
-import { getStore, useAppStore } from '../store/store'
+import { getStore, useAppStore, type UiState } from '../store/store'
+import { takePendingSubmit } from '../features/palette/pendingQuery'
+import { refocus } from '../ui/refocus'
 import { Toaster } from '../ui/Toaster'
 import { useIsPhone } from '../lib/media'
 import { PhoneShell } from '../features/phone/PhoneShell'
@@ -36,53 +38,156 @@ import { SidePanel } from './layout/SidePanel'
 import { StatusBar } from './layout/StatusBar'
 import { TabBar } from './layout/TabBar'
 import { ZenExitHint } from './layout/ZenExitHint'
+import { CodeLoadError, couldntOpen, failedTry, lazyCode, type LazyCode } from './lazyCode'
+
+interface LazyDialog extends LazyCode {
+  /** As the person knows it: “Couldn’t open Settings”. */
+  name: string
+  close: () => void
+}
+
+const lazyDialog = (
+  name: string,
+  load: () => Promise<ComponentType<object>>,
+  close: () => void,
+): LazyDialog => ({ name, close, ...lazyCode(load) })
+
+interface LoaderProps {
+  dialog: LazyDialog
+  open: boolean
+}
+interface LoaderState {
+  error: unknown
+  open: boolean
+}
+
+/**
+ * Shows a dialog once its code has downloaded. If the download fails, the rest of the app carries
+ * on: a message says so, the dialog closes, and opening it again downloads it again. If that
+ * fails too while online, the message offers a reload.
+ */
+class DialogLoader extends Component<LoaderProps, LoaderState> {
+  state: LoaderState = { error: null, open: this.props.open }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error }
+  }
+
+  static getDerivedStateFromProps(props: LoaderProps, state: LoaderState) {
+    if (props.open === state.open) return null
+    // Opened again after a failed download: try again.
+    return props.open && state.error instanceof CodeLoadError
+      ? { open: true, error: null }
+      : { open: props.open }
+  }
+
+  componentDidCatch(error: unknown) {
+    if (!(error instanceof CodeLoadError)) return
+    const { dialog, open } = this.props
+    console.error(`Blankleaf: ${dialog.name} didn’t download`, error.cause)
+    const reload = failedTry(dialog)
+    // Closed while it was downloading: nothing to say.
+    if (!open) return
+    dialog.close()
+    couldntOpen(dialog, dialog.name, reload)
+    // A stand-in shown while it loaded (the command palette's) had taken the focus.
+    const at = document.activeElement
+    if (!at || at === document.body) refocus(error.opener)
+  }
+
+  render() {
+    const { error } = this.state
+    // Something wrong inside the dialog rather than a download: the app's own boundary handles it.
+    if (error && !(error instanceof CodeLoadError)) throw error
+    if (error) return null
+    const { Code } = this.props.dialog
+    return <Code />
+  }
+}
+
+const closeUi = (p: Partial<UiState>) => () => getStore().getState().setUi(p)
 
 // Dialogs load on first open so they don't weigh on startup.
-const SettingsDialog = lazy(() =>
-  import('../features/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
+const SettingsDialog = lazyDialog(
+  'Settings',
+  () => import('../features/settings/SettingsDialog').then((m) => m.SettingsDialog),
+  closeUi({ settingsOpen: false }),
 )
-const ShortcutsSheet = lazy(() =>
-  import('../features/help/ShortcutsSheet').then((m) => ({ default: m.ShortcutsSheet })),
+const ShortcutsSheet = lazyDialog(
+  'Keyboard shortcuts',
+  () => import('../features/help/ShortcutsSheet').then((m) => m.ShortcutsSheet),
+  closeUi({ shortcutsOpen: false }),
 )
 const loadPalette = () => import('../features/palette/CommandPalette')
-const CommandPalette = lazy(() => loadPalette().then((m) => ({ default: m.CommandPalette })))
-const ShareDialog = lazy(() =>
-  import('../features/share/ShareDialog').then((m) => ({ default: m.ShareDialog })),
+const CommandPalette = lazyDialog(
+  'the command palette',
+  () => loadPalette().then((m) => m.CommandPalette),
+  () => {
+    // An Enter typed while it loaded mustn't run a command the next time it opens.
+    takePendingSubmit()
+    getStore().getState().setUi({ paletteOpen: false })
+  },
 )
-const WhatsNewDialog = lazy(() =>
-  import('../features/about/WhatsNewDialog').then((m) => ({ default: m.WhatsNewDialog })),
+const ShareDialog = lazyDialog(
+  'Share',
+  () => import('../features/share/ShareDialog').then((m) => m.ShareDialog),
+  () => shareStore.getState().close(),
 )
-const AboutDialog = lazy(() =>
-  import('../features/about/AboutDialog').then((m) => ({ default: m.AboutDialog })),
+const WhatsNewDialog = lazyDialog(
+  'What’s new',
+  () => import('../features/about/WhatsNewDialog').then((m) => m.WhatsNewDialog),
+  closeUi({ whatsNewOpen: false }),
 )
-const CompareDialog = lazy(() =>
-  import('../features/compare/CompareDialog').then((m) => ({ default: m.CompareDialog })),
+const AboutDialog = lazyDialog(
+  'About Blankleaf',
+  () => import('../features/about/AboutDialog').then((m) => m.AboutDialog),
+  closeUi({ aboutOpen: false }),
 )
-const HistoryDialog = lazy(() =>
-  import('../features/history/HistoryDialog').then((m) => ({ default: m.HistoryDialog })),
+const CompareDialog = lazyDialog(
+  'Compare',
+  () => import('../features/compare/CompareDialog').then((m) => m.CompareDialog),
+  () => compareStore.getState().close(),
 )
-const PrintView = lazy(() =>
-  import('../features/print/PrintView').then((m) => ({ default: m.PrintView })),
+const HistoryDialog = lazyDialog(
+  'Version history',
+  () => import('../features/history/HistoryDialog').then((m) => m.HistoryDialog),
+  () => historyStore.getState().close(),
 )
-const TagsDialog = lazy(() =>
-  import('../features/tags/TagsDialog').then((m) => ({ default: m.TagsDialog })),
+const PrintView = lazyDialog(
+  'Print',
+  () => import('../features/print/PrintView').then((m) => m.PrintView),
+  () => printStore.getState().close(),
 )
-const LockDialog = lazy(() =>
-  import('../features/lock/LockDialog').then((m) => ({ default: m.LockDialog })),
+const TagsDialog = lazyDialog(
+  'Tags',
+  () => import('../features/tags/TagsDialog').then((m) => m.TagsDialog),
+  () => tagsStore.getState().close(),
 )
-const WordGoalDialog = lazy(() =>
-  import('../features/goal/WordGoalDialog').then((m) => ({ default: m.WordGoalDialog })),
+const LockDialog = lazyDialog(
+  'Lock with password',
+  () => import('../features/lock/LockDialog').then((m) => m.LockDialog),
+  () => lockStore.getState().close(),
 )
-const VoiceConsentDialog = lazy(() =>
-  import('../features/voice/VoiceConsentDialog').then((m) => ({ default: m.VoiceConsentDialog })),
+const WordGoalDialog = lazyDialog(
+  'Word goal',
+  () => import('../features/goal/WordGoalDialog').then((m) => m.WordGoalDialog),
+  () => goalStore.getState().close(),
 )
-const BackupPasswordDialog = lazy(() =>
-  import('../features/backup/BackupPasswordDialog').then((m) => ({
-    default: m.BackupPasswordDialog,
-  })),
+const VoiceConsentDialog = lazyDialog(
+  'Voice typing',
+  () => import('../features/voice/VoiceConsentDialog').then((m) => m.VoiceConsentDialog),
+  () => voiceStore.setState({ consentOpen: false }),
 )
-const ImportDialog = lazy(() =>
-  import('../features/backup/ImportDialog').then((m) => ({ default: m.ImportDialog })),
+const BackupPasswordDialog = lazyDialog(
+  'Backup password',
+  () => import('../features/backup/BackupPasswordDialog').then((m) => m.BackupPasswordDialog),
+  // Whatever asked for it (an export, say) carries on as if it had been cancelled.
+  () => backupPasswordStore.getState().answer('cancel'),
+)
+const ImportDialog = lazyDialog(
+  'Import backup',
+  () => import('../features/backup/ImportDialog').then((m) => m.ImportDialog),
+  () => importStore.getState().close(),
 )
 
 /** Mount each dialog the first time it opens, then keep it (so closing animations/state work). */
@@ -158,23 +263,23 @@ function Dialogs() {
     <Suspense fallback={null}>
       {seen.palette && (
         <Suspense fallback={palette ? <PaletteLoading /> : null}>
-          <CommandPalette />
+          <DialogLoader dialog={CommandPalette} open={palette} />
         </Suspense>
       )}
-      {seen.shortcuts && <ShortcutsSheet />}
-      {seen.settings && <SettingsDialog />}
-      {seen.about && <AboutDialog />}
-      {seen.whatsNew && <WhatsNewDialog />}
-      {seen.importing && <ImportDialog />}
-      {seen.backupPassword && <BackupPasswordDialog />}
-      {seen.sharing && <ShareDialog />}
-      {seen.history && <HistoryDialog />}
-      {seen.comparing && <CompareDialog />}
-      {seen.printing && <PrintView />}
-      {seen.tagging && <TagsDialog />}
-      {seen.locking && <LockDialog />}
-      {seen.goal && <WordGoalDialog />}
-      {seen.voice && <VoiceConsentDialog />}
+      {seen.shortcuts && <DialogLoader dialog={ShortcutsSheet} open={shortcuts} />}
+      {seen.settings && <DialogLoader dialog={SettingsDialog} open={settings} />}
+      {seen.about && <DialogLoader dialog={AboutDialog} open={about} />}
+      {seen.whatsNew && <DialogLoader dialog={WhatsNewDialog} open={whatsNew} />}
+      {seen.importing && <DialogLoader dialog={ImportDialog} open={importing} />}
+      {seen.backupPassword && <DialogLoader dialog={BackupPasswordDialog} open={backupPassword} />}
+      {seen.sharing && <DialogLoader dialog={ShareDialog} open={sharing} />}
+      {seen.history && <DialogLoader dialog={HistoryDialog} open={history} />}
+      {seen.comparing && <DialogLoader dialog={CompareDialog} open={comparing} />}
+      {seen.printing && <DialogLoader dialog={PrintView} open={printing} />}
+      {seen.tagging && <DialogLoader dialog={TagsDialog} open={tagging} />}
+      {seen.locking && <DialogLoader dialog={LockDialog} open={locking} />}
+      {seen.goal && <DialogLoader dialog={WordGoalDialog} open={goal} />}
+      {seen.voice && <DialogLoader dialog={VoiceConsentDialog} open={voice} />}
     </Suspense>
   )
 }
@@ -185,7 +290,6 @@ const iconButton =
 export function App() {
   const settings = useAppStore((s) => s.settings)
   const [systemDark, setSystemDark] = useState(systemPrefersDark)
-  const s = () => getStore().getState()
 
   useEffect(() => onSystemThemeChange(setSystemDark), [])
   useEffect(() => applySettingsToDocument(settings, systemDark), [settings, systemDark])
@@ -202,19 +306,32 @@ export function App() {
   const phone = useIsPhone()
   useZenFullscreen(!phone)
 
-  if (phone)
-    return (
-      <>
-        <PhoneShell />
-        <Dialogs />
-        {/* Narrow windows (tablet split screen) can still drop files onto the note. */}
-        <DropZone />
-        <Toaster />
-      </>
-    )
-
   return (
-    <div data-testid="app-root" className="flex h-dvh w-dvw flex-col overflow-hidden">
+    <>
+      {phone ? <PhoneShell /> : <LaptopLayout zen={zen} />}
+      {/* After the layout, the same for both: turning the phone keeps an open dialog, and what's
+          typed in it. Narrow windows (tablet split screen) can still drop files onto the note. */}
+      <Dialogs />
+      <DropZone />
+      <Toaster />
+    </>
+  )
+}
+
+/** Tabs, rail, panels, the note and the status bar: everything but the phone's layout. */
+function LaptopLayout({ zen }: { zen: boolean }) {
+  const settings = useAppStore((s) => s.settings)
+  const s = () => getStore().getState()
+  return (
+    // A phone held sideways gets this layout too, edge to edge: clear of the notch on either side
+    // and, with the status bar hidden in zen mode, of the home bar. The strips beside the notch
+    // take the bars' colour. Insets are 0 everywhere else.
+    <div
+      data-testid="app-root"
+      className={`flex h-dvh w-dvw flex-col overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
+        zen ? 'pb-[env(safe-area-inset-bottom)]' : 'bg-bg-sunken'
+      }`}
+    >
       {!zen && (
         <TabBar
           actions={
@@ -259,9 +376,6 @@ export function App() {
       {zen && <ZenExitHint />}
       {/* Outside the tab bar, so closing a pinned tab asks even in zen mode. */}
       <UnpinPrompt />
-      <Dialogs />
-      <DropZone />
-      <Toaster />
     </div>
   )
 }

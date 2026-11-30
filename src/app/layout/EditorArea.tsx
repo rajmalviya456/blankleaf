@@ -1,7 +1,8 @@
-import { Plus, X } from 'lucide-react'
+import { LockKeyhole, Plus, X } from 'lucide-react'
 import { displayTitle } from '../../domain/title'
 import { useIsWide } from '../../lib/media'
-import { lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { CodeLoadError, failedTry, lazyCode, reloadApp } from '../lazyCode'
 import { useCalmValue } from '../../lib/useCalmValue'
 import { canChunk } from '../../features/editor/previewChunks'
 import { toggleTaskAt } from '../../features/checklist/taskToggle'
@@ -18,10 +19,11 @@ import { useNoteFontSize } from '../../features/editor/useNoteFontSize'
 import { countMatches, findMatches, fold } from '../../features/sidebar/search'
 import { getStore, useAppStore } from '../../store/store'
 
-// Markdown rendering is only needed for markdown notes in split/preview, so load it on demand.
-const LockedNote = lazy(() =>
-  import('../../features/lock/LockedNote').then((m) => ({ default: m.LockedNote })),
+// The lock screen loads when a locked note is first shown.
+const LockScreen = lazyCode(() =>
+  import('../../features/lock/LockedNote').then((m) => m.LockedNote),
 )
+// Markdown rendering is only needed for markdown notes in split/preview, so load it on demand.
 const MarkdownPreview = lazy(() =>
   import('../../features/editor/MarkdownPreview').then((m) => ({ default: m.MarkdownPreview })),
 )
@@ -174,14 +176,93 @@ function PreviewPane({
   )
 }
 
+/** In place of the lock screen when its code didn't download. */
+function LockScreenMissing({ reload, onRetry }: { reload: boolean; onRetry(): void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  // Focus on nothing (the Try again that had it went with the last try): the keyboard carries
+  // on from here. Focus anywhere else stays put.
+  useEffect(() => {
+    const at = document.activeElement
+    if (!at || at === document.body) panel.current?.querySelector('button')?.focus()
+  }, [])
+  const button = 'h-10 rounded-md text-ui-13 max-sm:h-11'
+  const primary = `${button} bg-accent font-medium text-accent-fg`
+  return (
+    <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto p-4">
+      <div ref={panel} className="flex w-full max-w-xs flex-col gap-3 text-center">
+        <LockKeyhole size={26} aria-hidden className="mx-auto text-fg-muted" />
+        <p role="alert" className="text-ui-12.5 text-fg-muted">
+          {reload
+            ? 'Couldn’t load the lock screen — reload Blankleaf, then try again.'
+            : 'Couldn’t load the lock screen — check your connection.'}
+        </p>
+        {reload && (
+          <button type="button" onClick={reloadApp} className={primary}>
+            Reload
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onRetry}
+          className={reload ? `${button} border border-border text-fg hover:bg-bg-hover` : primary}
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  )
+}
+
+interface LockLoaderState {
+  error: unknown
+  /** After a failed download: whether reloading is the way out (see failedTry). */
+  failed: { reload: boolean } | null
+}
+
+/**
+ * A locked note's lock screen, once its code has downloaded. If it doesn't download, a message
+ * takes its place with a way to try again, and the rest of the app carries on.
+ */
+class LockScreenLoader extends Component<{ noteId: string }, LockLoaderState> {
+  state: LockLoaderState = { error: null, failed: null }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error }
+  }
+
+  componentDidCatch(error: unknown) {
+    if (!(error instanceof CodeLoadError)) return
+    console.error('Blankleaf: the lock screen didn’t download', error.cause)
+    this.setState({ failed: { reload: failedTry(LockScreen) } })
+  }
+
+  render() {
+    const { error, failed } = this.state
+    // Something wrong inside the lock screen rather than a download: the app's own boundary
+    // handles it.
+    if (error && !(error instanceof CodeLoadError)) throw error
+    // The message shows once it's known what to suggest (just after the failure).
+    if (error)
+      return (
+        failed && (
+          <LockScreenMissing
+            reload={failed.reload}
+            onRetry={() => this.setState({ error: null, failed: null })}
+          />
+        )
+      )
+    return (
+      <Suspense fallback={null}>
+        <LockScreen.Code noteId={this.props.noteId} />
+      </Suspense>
+    )
+  }
+}
+
 function NoteView(props: { noteId: string; viewOverride?: 'edit' | 'preview' }) {
   const locked = useAppStore((s) => !!s.notes[props.noteId]?.locked)
   if (!locked) return <OpenNote {...props} />
-  return (
-    <Suspense fallback={null}>
-      <LockedNote noteId={props.noteId} />
-    </Suspense>
-  )
+  return <LockScreenLoader noteId={props.noteId} />
 }
 
 function OpenNote({
