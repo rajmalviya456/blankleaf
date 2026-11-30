@@ -15,13 +15,21 @@ export function shouldRemindBackup(
   return now - lastBackupAt > intervalDays * DAY
 }
 
+/** Every task box unticked: ticking one (as the welcome note's tour asks) isn't writing. */
+const unticked = (text: string) => text.replace(/\[[xX]\]/g, '[ ]')
+const WELCOME_UNTICKED = unticked(WELCOME_CONTENT)
+
+/** The welcome note as it came, or with only its boxes ticked or unticked. */
+export const isWelcome = (text: string) =>
+  // A tick keeps the length: any other note is told apart without copying its text.
+  text.length === WELCOME_CONTENT.length && unticked(text) === WELCOME_UNTICKED
+
 /**
  * Something the person wrote and could lose: not the welcome (sample) note, which a first-time
  * visitor would otherwise be told to back up before typing a word.
  */
 export function hasWrittenNotes(notes: Record<string, Note>): boolean {
   return Object.values(notes).some(
-    (n) =>
-      n.deletedAt === null && (n.locked || (n.content.trim() && n.content !== WELCOME_CONTENT)),
+    (n) => n.deletedAt === null && (n.locked || (n.content.trim() && !isWelcome(n.content))),
   )
 }

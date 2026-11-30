@@ -34,7 +34,8 @@ export function WhatsNewDialog() {
             </Dialog.Close>
           </div>
           <div className="min-h-0 overflow-y-auto">
-            <MarkdownPreview source={NOTES} className="release-notes" />
+            {/* Read out as part of What’s new, not as a note's "Markdown preview". */}
+            <MarkdownPreview source={NOTES} className="release-notes" bare />
           </div>
           <footer className="border-t border-border px-4 py-2.5 text-ui-11.5 text-fg-muted">
             <a

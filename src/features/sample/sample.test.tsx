@@ -14,6 +14,9 @@ function setup(content = '') {
   return { id, s: () => store.getState(), user: userEvent.setup() }
 }
 
+/** The ✕ says the offer won't come back, not just that it hides. */
+const HIDE = 'Don’t show the sample note offer again'
+
 beforeEach(() => localStorage.removeItem(SAMPLE_HINT_KEY))
 afterEach(() => localStorage.removeItem(SAMPLE_HINT_KEY))
 
@@ -40,9 +43,30 @@ describe('sample note', () => {
 
   it('can be dismissed for good', async () => {
     const { user } = setup()
-    await user.click(await screen.findByRole('button', { name: 'Hide the sample note offer' }))
+    await user.click(await screen.findByRole('button', { name: HIDE }))
     expect(screen.queryByRole('button', { name: 'Try a sample note' })).toBeNull()
     expect(localStorage.getItem(SAMPLE_HINT_KEY)).toBe('hidden')
+  })
+
+  it('dismissed from the keyboard, puts the cursor back in the note', async () => {
+    const { user } = setup()
+    const hide = await screen.findByRole('button', { name: HIDE })
+    act(() => hide.focus())
+    await user.keyboard('{Enter}')
+    expect(screen.queryByRole('button', { name: 'Try a sample note' })).toBeNull()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement?.closest('.cm-editor')).not.toBeNull()
+  })
+
+  it('is not offered over a locked note: its text is hidden, not empty', async () => {
+    const store = initStore(createAppStore())
+    store.getState().newNote({
+      content: '',
+      locked: { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: 'o' },
+    })
+    render(<App />)
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try a sample note' })).toBeNull()
   })
 
   it('is not offered to people who already have notes', () => {

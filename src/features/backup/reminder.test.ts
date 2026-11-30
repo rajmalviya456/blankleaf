@@ -33,6 +33,13 @@ describe('hasWrittenNotes', () => {
     ).toBe(false)
   })
 
+  it('doesn’t count ticking the welcome note’s boxes, but does count writing in it', () => {
+    const ticked = WELCOME_CONTENT.replace('- [ ] Write something', '- [x] Write something')
+    expect(ticked).not.toBe(WELCOME_CONTENT)
+    expect(hasWrittenNotes(notes(n({ content: ticked })))).toBe(false)
+    expect(hasWrittenNotes(notes(n({ content: ticked + '\nMy own words\n' })))).toBe(true)
+  })
+
   it('counts a note you wrote, and locked notes', () => {
     expect(hasWrittenNotes(notes(n({ content: WELCOME_CONTENT }), n({ content: 'mine' })))).toBe(
       true,
