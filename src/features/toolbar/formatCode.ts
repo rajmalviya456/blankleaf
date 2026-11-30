@@ -60,6 +60,19 @@ function problem(e: unknown): string {
   return at ? `${what}, line ${at[1]}` : what
 }
 
+/**
+ * A formatter's code, which isn't saved for offline use until it's first used (it's big). A
+ * download that fails says so, rather than the browser's own error with the file's address, and
+ * the next try downloads it again.
+ */
+async function download<T>(code: Promise<T>): Promise<T> {
+  try {
+    return await code
+  } catch {
+    throw new TransformError('Format code needs a connection the first time it’s used.')
+  }
+}
+
 /** `indent` is the note's indent unit: spaces, or a tab. */
 export async function formatCode(
   text: string,
@@ -70,12 +83,14 @@ export async function formatCode(
   const width = useTabs ? 2 : indent.length || 2
   try {
     if (language === 'sql') {
-      const { format } = await import('sql-formatter')
+      const { format } = await download(import('sql-formatter'))
       return format(text, { keywordCase: 'upper', tabWidth: width, useTabs })
     }
     const how = PRETTIER[language]
     if (!how) throw new TransformError('This format can’t be formatted yet.')
-    const [{ format }, plugins] = await Promise.all([import('prettier/standalone'), how.plugins()])
+    const [{ format }, plugins] = await download(
+      Promise.all([import('prettier/standalone'), how.plugins()]),
+    )
     return await format(text, {
       parser: how.parser,
       plugins: plugins as never,

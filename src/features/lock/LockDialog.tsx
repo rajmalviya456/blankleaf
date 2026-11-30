@@ -7,11 +7,19 @@ import { displayTitle } from '../../domain/title'
 import { useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { toast } from '../../ui/toast'
-import { lockNote, PASSWORD_MIN } from './lockNote'
-import { lockStore } from './lockStore'
+import { lockNote, PASSWORD_MIN, type Leftover, type LockResult } from './lockNote'
+import { focusPassword, lockStore } from './lockStore'
 
 const field =
   'h-9 w-full rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11'
+
+/** What a lock couldn't remove yet, in words. */
+function stillThere(left: Leftover[]): string {
+  if (left.length > 1) return 'Its earlier versions and share links couldn’t all be removed yet.'
+  return left[0] === 'versions'
+    ? 'Its earlier versions couldn’t all be deleted yet.'
+    : 'Its share links couldn’t all be stopped yet.'
+}
 
 function Form({ noteId }: { noteId: string }) {
   const note = useAppStore((s) => s.notes[noteId])
@@ -29,16 +37,23 @@ function Form({ noteId }: { noteId: string }) {
     e.preventDefault()
     if (!ready) return
     setBusy(true)
+    let result: LockResult
     try {
-      if (await lockNote(noteId, password)) {
-        close()
-        toast('Note locked.')
-      }
+      result = await lockNote(noteId, password)
     } catch (err) {
       console.error('Blankleaf: could not lock the note', err)
       setBusy(false)
       toast('Couldn’t lock this note. Its text hasn’t changed.', { tone: 'error' })
+      return
     }
+    // Cancelled meanwhile: the dialog is closed already, maybe open for another note now.
+    if (lockStore.getState().noteId !== noteId) return
+    close()
+    const { outcome, left } = result
+    if (outcome === 'cancelled') return
+    const done = outcome === 'locked' ? 'Note locked.' : 'This note is already locked.'
+    if (!left.length) toast(done)
+    else toast(`${done} ${stillThere(left)} Blankleaf will try again.`, { tone: 'warn' })
   }
 
   return (
@@ -130,7 +145,14 @@ export function LockDialog() {
     <Dialog.Root open={!!noteId} onOpenChange={(o) => !o && lockStore.getState().close()}>
       <Dialog.Portal>
         <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
-        <DialogSurface className="fixed left-1/2 top-[14vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg-elev p-4 shadow-xl">
+        <DialogSurface
+          // Once focus is back where it can be: the note's text that had it is locked away now,
+          // so its Password field takes it.
+          onCloseAutoFocus={(e) => {
+            if (!(e.target instanceof Node && e.target.isConnected)) setTimeout(focusPassword)
+          }}
+          className="fixed left-1/2 top-[14vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg-elev p-4 shadow-xl"
+        >
           {noteId && <Form key={noteId} noteId={noteId} />}
         </DialogSurface>
       </Dialog.Portal>

@@ -2,7 +2,8 @@
  * The surface every dialog renders on: a centred dialog on laptops (exactly the classes the
  * dialog passes), a bottom sheet on phones. The sheet keeps the dialog's own padding/layout,
  * drops its centring and width, and adds a drag handle; dragging it down closes the dialog by
- * sending Escape, so each dialog's own close logic runs.
+ * sending Escape, so each dialog's own close logic runs. A `page` (the phone Library) fills the
+ * screen with exactly the classes it passes.
  *
  * Closing hands focus back to what had it when the dialog opened, or else to a dialog still
  * open under it, or else to the note.
@@ -15,6 +16,7 @@ import {
   useRef,
   useState,
   type ComponentPropsWithoutRef,
+  type CSSProperties,
 } from 'react'
 import { getActiveView } from '../features/editor/activeView'
 import { useIsPhone } from '../lib/media'
@@ -22,21 +24,41 @@ import { keepOpenOnToast } from './keepOpenOnToast'
 import { refocus } from './refocus'
 import { useDragToClose } from './useDragToClose'
 
-type Props = ComponentPropsWithoutRef<typeof Dialog.Content> & { kind?: 'dialog' | 'alert' }
+type Props = ComponentPropsWithoutRef<typeof Dialog.Content> & {
+  kind?: 'dialog' | 'alert'
+  /** Full screen on a phone, not a sheet: its classes are used as they are. */
+  page?: boolean
+}
 
 /** Classes that only position/size a centred dialog; dropped on a sheet. */
 const PLACEMENT =
   /^(fixed|absolute|left-\S+|right-\S+|top-\S+|bottom-\S+|-?translate-[xy]-\S+|w-\S+|max-w-\S+|max-h-\S+|h-\S+|rounded-\S+|rounded|shadow(-\S+)?|border|border-border|z-\d+|z-\[[^\]]+\])$/
 
+/**
+ * Below its content, the sheet keeps the dialog's own bottom padding (--sheet-pb) and adds the
+ * home bar's inset to it; never less than 0.5rem, so nothing sits on the screen's edge.
+ */
 const SHEET =
-  'np-sheet fixed inset-x-0 bottom-[var(--kb,0px)] z-50 max-h-[calc(92dvh-var(--kb,0px))] overflow-y-auto rounded-t-2xl border-t border-border bg-bg-elev shadow-[0_-12px_40px_rgb(0_0_0/0.25)] pb-[env(safe-area-inset-bottom)] outline-none'
+  'np-sheet fixed inset-x-0 bottom-[var(--kb,0px)] z-50 max-h-[calc(92dvh-var(--kb,0px))] overflow-y-auto rounded-t-2xl border-t border-border bg-bg-elev shadow-[0_-12px_40px_rgb(0_0_0/0.25)] pb-[max(0.5rem,calc(var(--sheet-pb,0px)+env(safe-area-inset-bottom)))] outline-none'
 
-function sheetClasses(laptop: string): string {
-  const kept = laptop
-    .split(/\s+/)
-    .filter((c) => c && !PLACEMENT.test(c))
-    .join(' ')
-  return `${SHEET} ${kept}`.trim()
+/** Classes that set a dialog's bottom padding, weakest first: as in Tailwind, pb-… wins. */
+const BOTTOM_PADDING = ['p', 'py', 'pb']
+
+function sheetClasses(laptop: string): { className: string; bottom?: string } {
+  let rank = -1
+  let bottom: string | undefined
+  const kept = laptop.split(/\s+/).filter((c) => {
+    if (!c || PLACEMENT.test(c)) return false
+    const [, side, steps] = /^(p|py|pb)-(\d+(?:\.\d+)?)$/.exec(c) ?? []
+    if (!side) return true
+    if (BOTTOM_PADDING.indexOf(side) >= rank) {
+      rank = BOTTOM_PADDING.indexOf(side)
+      bottom = `calc(var(--spacing) * ${steps})`
+    }
+    // The sheet's own bottom padding takes it in; p-… and py-… still pad the other sides.
+    return side !== 'pb'
+  })
+  return { className: `${SHEET} ${kept.join(' ')}`.trim(), bottom }
 }
 
 /** A mouse or trackpad is there: focusing the note won't pop up an on-screen keyboard. */
@@ -56,8 +78,8 @@ function returnFocus(e: Event, opener: Element | null) {
   const now = document.activeElement
   if (now && now !== document.body) return
   if (refocus(opener)) return
-  // A dialog still open under this one (Settings, say) keeps focus: the note behind it would
-  // take the typing while it can't be seen.
+  // A dialog still open under this one (Settings, the phone Library) keeps focus: the note
+  // behind it would take the typing while it can't be seen.
   const under = [...document.querySelectorAll<HTMLElement>('[data-surface][data-state="open"]')]
   if (under.length) return void under.at(-1)!.focus({ preventScroll: true })
   // Else the note, but on a touch-only phone only if it had focus: that would raise the
@@ -66,7 +88,17 @@ function returnFocus(e: Event, opener: Element | null) {
 }
 
 export const DialogSurface = forwardRef<HTMLDivElement, Props>(function DialogSurface(
-  { kind = 'dialog', className = '', children, onInteractOutside, onCloseAutoFocus, ...props },
+  {
+    kind = 'dialog',
+    page = false,
+    className = '',
+    style,
+    children,
+    onInteractOutside,
+    onEscapeKeyDown,
+    onCloseAutoFocus,
+    ...props
+  },
   forwarded,
 ) {
   const phone = useIsPhone()
@@ -93,6 +125,12 @@ export const DialogSurface = forwardRef<HTMLDivElement, Props>(function DialogSu
       keepOpenOnToast(e)
       onInteractOutside?.(e)
     },
+    // Escape in a field that uses it itself (a rename box, a search with text in it) is the
+    // field's: the dialog stays open. Radix hears the key first, before the field does.
+    onEscapeKeyDown: (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest('[data-own-escape]')) e.preventDefault()
+      onEscapeKeyDown?.(e)
+    },
     // A dialog that moves focus itself (calls preventDefault) keeps that.
     onCloseAutoFocus: (e: Event) => {
       onCloseAutoFocus?.(e)
@@ -101,15 +139,28 @@ export const DialogSurface = forwardRef<HTMLDivElement, Props>(function DialogSu
   }
   const Content = (kind === 'alert' ? AlertDialog.Content : Dialog.Content) as typeof Dialog.Content
 
-  if (!phone)
+  if (!phone || page)
     return (
-      <Content ref={ref} data-surface="dialog" className={className} {...rest}>
+      <Content
+        ref={ref}
+        data-surface={page ? 'page' : 'dialog'}
+        className={className}
+        style={style}
+        {...rest}
+      >
         {children}
       </Content>
     )
 
+  const sheet = sheetClasses(className)
   return (
-    <Content ref={ref} data-surface="sheet" className={sheetClasses(className)} {...rest}>
+    <Content
+      ref={ref}
+      data-surface="sheet"
+      className={sheet.className}
+      style={sheet.bottom ? ({ ...style, '--sheet-pb': sheet.bottom } as CSSProperties) : style}
+      {...rest}
+    >
       <div
         data-testid="sheet-handle"
         aria-hidden

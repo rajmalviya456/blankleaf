@@ -30,13 +30,23 @@ interface ToastState {
 }
 
 let nextId = 1
+const MAX_TOASTS = 4
 
 export const toastStore = createStore<ToastState>()((set, get) => ({
   toasts: [],
   push(t) {
     const id = nextId++
-    // Keep the stack short; newest last.
-    set({ toasts: [...get().toasts, { ...t, id }].slice(-4) })
+    let toasts = [...get().toasts, { ...t, id }]
+    // Keep the stack short, newest last. The oldest passing message makes room first: one that
+    // stays until dismissed (a new version, a storage problem) only makes room for another one
+    // like it, so a few "Copied"s never take the update prompt away.
+    while (toasts.length > MAX_TOASTS) {
+      const older = toasts.slice(0, -1)
+      const drop = older.find((x) => x.durationMs) ?? (t.durationMs ? undefined : older[0])
+      if (!drop) break
+      toasts = toasts.filter((x) => x !== drop)
+    }
+    set({ toasts })
     return id
   },
   dismiss(id) {

@@ -1,5 +1,4 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { keepOpenOnToast } from '../../ui/keepOpenOnToast'
 import {
   ChevronLeft,
   Contrast,
@@ -16,6 +15,7 @@ import { SearchPanel } from '../sidebar/SearchPanel'
 import { TrashPanel } from '../sidebar/TrashPanel'
 import { nextThemePref } from '../../lib/theme'
 import { getStore, useAppStore } from '../../store/store'
+import { DialogSurface } from '../../ui/DialogSurface'
 import { phoneStore, usePhone, type LibrarySection } from './phoneStore'
 
 const SECTIONS: { id: LibrarySection; label: string }[] = [
@@ -70,10 +70,11 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         {/* On a short screen (a phone on its side, 400% zoom) the list keeps a usable height
-            and the whole Library scrolls instead, the app links below it. */}
-        <Dialog.Content
+            and the whole Library scrolls instead, the app links below it. Closing it hands focus
+            back to what opened it (the top bar's Library button), as other dialogs do. */}
+        <DialogSurface
+          page
           aria-describedby={undefined}
-          onInteractOutside={keepOpenOnToast}
           className="np-library fixed inset-0 z-40 flex flex-col overflow-y-auto bg-bg-elev pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] outline-none"
         >
           <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-1">
@@ -97,7 +98,7 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
                 role="tab"
                 aria-selected={section === id}
                 onClick={() => phoneStore.getState().setLibrarySection(id)}
-                className="h-10 rounded-md text-ui-14 text-fg-muted aria-selected:bg-bg-elev aria-selected:font-medium aria-selected:text-fg aria-selected:shadow-sm"
+                className="h-11 rounded-md text-ui-14 text-fg-muted aria-selected:bg-bg-elev aria-selected:font-medium aria-selected:text-fg aria-selected:shadow-sm"
               >
                 {label}
               </button>
@@ -109,7 +110,7 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
           >
             {section === 'notes' && <NotesList onOpened={opened} />}
             {section === 'search' && <SearchPanel onOpened={opened} />}
-            {section === 'trash' && <TrashPanel />}
+            {section === 'trash' && <TrashPanel onOpened={opened} />}
           </div>
           <nav aria-label="App" className="shrink-0 border-t border-border p-1">
             <SharingRow />
@@ -134,7 +135,7 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
               onClick={() => s().updateSettings({ theme: nextThemePref(theme) })}
             />
           </nav>
-        </Dialog.Content>
+        </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>
   )

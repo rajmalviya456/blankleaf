@@ -1,5 +1,13 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { EditorView } from '@codemirror/view'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import {
+  __setLockIterations,
+  LOCK_ITERATIONS,
+  newLockKey,
+  seal,
+} from '../../features/lock/lockCrypto'
+import { LockedNote } from '../../features/lock/LockedNote'
 import { createAppStore, initStore } from '../../store/store'
 import { StatusBar } from './StatusBar'
 
@@ -94,6 +102,44 @@ describe('StatusBar', () => {
       s().applyLock(id, { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: id }, 'L'),
     )
     expect(screen.queryByRole('button', { name: 'Version history' })).toBeNull()
+  })
+})
+
+describe('StatusBar for a locked note', () => {
+  beforeAll(() => __setLockIterations(1000))
+  afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+
+  it('counts the text while it’s unlocked, and shows no counts while it’s locked', async () => {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    const id = s().newNote({ content: 'one two three' })
+    const sealed = await seal(await newLockKey('correct horse', id), 'one two three')
+    act(() => s().applyLock(id, sealed, 'Locked note'))
+    const user = userEvent.setup()
+    const { container } = render(
+      <>
+        <LockedNote noteId={id} />
+        <StatusBar />
+      </>,
+    )
+    const bar = screen.getByRole('contentinfo', { name: 'Status bar' })
+    const counts = () => within(bar).queryByRole('group', { name: 'Position and counts' })
+    expect(counts()).toBeNull()
+
+    await user.type(screen.getByLabelText('Password'), 'correct horse{Enter}')
+    await screen.findByRole('button', { name: 'Lock now' })
+    await waitFor(() => expect(counts()).toHaveTextContent('3 words · 13 chars'))
+    expect(counts()).toHaveTextContent('Ln 1, Col 1')
+    const view = EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!
+    act(() => view.dispatch({ changes: { from: 13, insert: ' four' }, selection: { anchor: 18 } }))
+    await waitFor(() => expect(counts()).toHaveTextContent('Ln 1, Col 19'))
+    expect(counts()).toHaveTextContent('4 words · 18 chars')
+    act(() => view.dispatch({ selection: { anchor: 0, head: 7 } }))
+    expect(counts()).toHaveTextContent('2 words, 7 chars selected')
+
+    await user.click(screen.getByRole('button', { name: 'Lock now' }))
+    expect(counts()).toBeNull()
+    expect(bar).not.toHaveTextContent('words')
   })
 })
 

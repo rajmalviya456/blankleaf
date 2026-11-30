@@ -44,6 +44,8 @@ const MarkdownPreview = lazy(() =>
 
 export interface SavedShare {
   title: string
+  /** The title was made from the note's first line (see Note.titleFromText). */
+  titleFromText?: boolean
   content: string
   language: Note['language']
   mode: Note['mode']
@@ -291,6 +293,8 @@ function ReadyView({
           onClick={() =>
             onSave({
               title: `${title} (shared)`,
+              // Named after its first line: locking the saved copy drops that title.
+              ...(!note.title?.trim() && { titleFromText: true }),
               content: snapshot.content,
               language: snapshot.language,
               mode: snapshot.mode,

@@ -91,12 +91,18 @@ export function useAppDialogsOnStack(): void {
   }, [key])
 
   // Back popped a dialog's entry → close that dialog.
-  useEffect(
-    () =>
-      phoneStore.subscribe((s, prev) => {
-        for (const o of prev.stack)
-          if (typeof o === 'object' && o.kind === 'app' && !onStack(s.stack, o.id)) CLOSE[o.id]()
-      }),
-    [],
-  )
+  useEffect(() => {
+    const unsubscribe = phoneStore.subscribe((s, prev) => {
+      for (const o of prev.stack)
+        if (typeof o === 'object' && o.kind === 'app' && !onStack(s.stack, o.id)) CLOSE[o.id]()
+    })
+    // Turning the phone (to the laptop layout): the dialogs stay open there; only their entries
+    // come off, once nothing here closes a dialog for it.
+    return () => {
+      unsubscribe()
+      const app = (o: PhoneOverlay) => typeof o === 'object' && o.kind === 'app'
+      if (phoneStore.getState().stack.some(app))
+        phoneStore.setState((s) => ({ stack: s.stack.filter((o) => !app(o)) }))
+    }
+  }, [])
 }

@@ -1,10 +1,13 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EditorView } from '@codemirror/view'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { stubMedia } from '../../../tests/media'
+import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
 import { createAppStore, initStore } from '../../store/store'
 import { Editor } from '../editor/Editor'
+import { phoneStore } from '../phone/phoneStore'
 import { Toolbar } from '../toolbar/Toolbar'
 import { SYMBOL_GROUPS, findSymbols } from './symbols'
 import { symbolStore } from './symbolStore'
@@ -133,5 +136,50 @@ describe('symbol picker', () => {
     act(() => COMMANDS.find((c) => c.id === 'edit.symbol')!.run({ store }))
     expect(scrolled).toEqual([{ block: 'nearest', inline: 'nearest' }])
     expect(screen.getByRole('dialog', { name: 'Insert symbol or emoji' })).toBeInTheDocument()
+  })
+})
+
+describe('symbol picker on phones', () => {
+  let media: ReturnType<typeof stubMedia>
+  beforeEach(async () => {
+    // The last test's unmount steps back over its history entries two of jsdom's tasks later:
+    // let that land, then start on an entry of no sheet's, as a fresh page load does.
+    await new Promise((r) => setImmediate(r))
+    await new Promise((r) => setImmediate(r))
+    history.replaceState(null, '')
+    phoneStore.setState({ stack: [] })
+  })
+  afterEach(() => {
+    media?.restore()
+    act(() => symbolStore.getState().setOpen(false))
+  })
+  /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
+  const back = async () =>
+    act(async () => {
+      const popped = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+      history.back()
+      await popped
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+  it('Back closes the picker, not the app', async () => {
+    media = stubMedia({ phone: true, touch: true })
+    initStore(createAppStore()).getState().newNote({ content: 'Go ' })
+    // The app's own page, with another before it that Back must not reach.
+    history.pushState({ page: 'notes' }, '')
+    render(<App />)
+    const start = history.length
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Insert symbol or emoji' }))
+    expect(
+      await screen.findByRole('dialog', { name: 'Insert symbol or emoji' }),
+    ).toBeInTheDocument()
+    expect(phoneStore.getState().stack).toHaveLength(1)
+    expect(history.length).toBe(start + 1)
+    await back()
+    expect(symbolStore.getState().open).toBe(false)
+    expect(screen.queryByRole('dialog', { name: 'Insert symbol or emoji' })).toBeNull()
+    expect(phoneStore.getState().stack).toEqual([])
+    expect(history.state).toEqual({ page: 'notes' })
   })
 })

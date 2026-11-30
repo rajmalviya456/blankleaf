@@ -1,25 +1,32 @@
-import { useRef } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 import { useNow } from '../../lib/useNow'
+import { oldestVersions } from './backup'
 import { backupKeyStore } from './backupKey'
 import { buttonClass, Row } from '../settings/controls'
 import { timeAgo } from '../settings/timeAgo'
 import {
   backupToFolderNow,
+  CANT_WRITE,
   chooseBackupFolder,
   folderBackupStore,
   hasBackupFolder,
   resumeFolderBackup,
   turnOffFolderBackup,
+  type FolderStatus,
+  type SaveResult,
 } from './folderBackup'
 
 /** Settings › Data: turn automatic backup to a folder on and off. */
 export function FolderBackupRow() {
-  const { status, folderName, savedAt } = useStore(folderBackupStore)
+  const { status, folderName, savedAt, oldestLeftOut } = useStore(folderBackupStore)
   const encrypted = useStore(backupKeyStore, (s) => s.hasPassword)
   const now = useNow()
   /** The row's first button, whichever it is now. */
   const main = useRef<HTMLButtonElement>(null)
+  /** How the last Back up now or Resume went: said until the backup moves on to another state. */
+  const [last, setLast] = useState<{ result: SaveResult; status: FolderStatus } | null>(null)
+  if (last && last.status !== status) setLast(null)
   const label = 'Automatic backup'
   const hasFolder = hasBackupFolder()
   if (status === 'unsupported')
@@ -31,8 +38,31 @@ export function FolderBackupRow() {
         <span className="text-ui-12 text-fg-muted">Not available</span>
       </Row>
     )
+  const said: Record<SaveResult, string> = {
+    saved: `Saved to “${folderName}”.`,
+    nothing: 'Nothing new to save.',
+    refused: CANT_WRITE,
+    cantWrite: CANT_WRITE,
+    failed: 'Couldn’t save. It will try again.',
+  }
+  /** Cleared first, so the same words after another press are heard again. */
+  const run = (action: () => Promise<SaveResult | null>) => {
+    setLast(null)
+    void action().then((result) => {
+      if (result) setLast({ result, status: folderBackupStore.getState().status })
+    })
+  }
+  // Below the row, and there all along: screen readers read out what appears in it.
+  const withResult = (row: ReactNode) => (
+    <div>
+      {row}
+      <p role="status" className="px-3 pb-2 text-ui-11 leading-snug text-fg-muted empty:pb-0">
+        {last && said[last.result]}
+      </p>
+    </div>
+  )
   if (status === 'off')
-    return (
+    return withResult(
       <Row
         label={label}
         hintId="folder-backup-hint"
@@ -47,7 +77,7 @@ export function FolderBackupRow() {
         >
           Choose folder…
         </button>
-      </Row>
+      </Row>,
     )
   const off = (
     <button
@@ -61,8 +91,11 @@ export function FolderBackupRow() {
       Turn off
     </button>
   )
-  if (status === 'paused')
-    return (
+  if (status === 'paused') {
+    // The folder is gone, or the browser won't let Blankleaf write there: the way back is
+    // choosing it again.
+    const choose = !hasFolder || last?.result === 'refused' || last?.result === 'cantWrite'
+    return withResult(
       <Row
         label={label}
         hintId="folder-backup-hint"
@@ -76,32 +109,39 @@ export function FolderBackupRow() {
           ref={main}
           type="button"
           aria-describedby="folder-backup-hint"
-          onClick={() => void resumeFolderBackup()}
+          onClick={() => {
+            if (choose) void chooseBackupFolder()
+            else run(resumeFolderBackup)
+          }}
           className={buttonClass}
         >
-          {hasFolder ? 'Resume' : 'Choose folder…'}
+          {choose ? 'Choose folder…' : 'Resume'}
         </button>
         {off}
-      </Row>
+      </Row>,
     )
-  return (
+  }
+  const leftOut = oldestLeftOut
+    ? `, without ${oldestVersions(oldestLeftOut)}, so it stays small enough to restore`
+    : ''
+  return withResult(
     <Row
       label={label}
       hintId="folder-backup-hint"
       hint={`Saving to “${folderName}”${encrypted ? ', encrypted' : ' — not encrypted (set a backup password)'}.${
-        savedAt ? ` Last saved ${timeAgo(savedAt, now)}.` : ''
+        savedAt ? ` Last saved ${timeAgo(savedAt, now)}${leftOut}.` : ''
       }`}
     >
       <button
         ref={main}
         type="button"
         aria-describedby="folder-backup-hint"
-        onClick={() => void backupToFolderNow()}
+        onClick={() => run(() => backupToFolderNow())}
         className={buttonClass}
       >
         Back up now
       </button>
       {off}
-    </Row>
+    </Row>,
   )
 }

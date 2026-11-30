@@ -41,6 +41,8 @@ class SpellPlugin {
   private timer: ReturnType<typeof setTimeout> | undefined
   private known = new Map<string, boolean>()
   private destroyed = false
+  /** Turned on offline, the dictionary couldn't download: start once the connection is back. */
+  private onOnline = () => this.schedule(0)
 
   private view: EditorView
   private service: SpellService
@@ -49,6 +51,7 @@ class SpellPlugin {
     this.view = view
     this.service = service
     this.schedule(0)
+    window.addEventListener('online', this.onOnline)
   }
 
   update(u: ViewUpdate) {
@@ -108,6 +111,7 @@ class SpellPlugin {
   destroy() {
     this.destroyed = true
     clearTimeout(this.timer)
+    window.removeEventListener('online', this.onOnline)
   }
 }
 

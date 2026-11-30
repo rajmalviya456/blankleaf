@@ -7,16 +7,39 @@ import type { Note } from '../../domain/types'
 import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
 import { downloadBlob } from '../backup/download'
-import { noteExportFile } from '../backup/importFiles'
+import { fileNameWith, noteExportFile } from '../backup/importFiles'
 
-/** "Todo.txt", then "Todo (2).txt": names compared ignoring case, as Mac and Windows do. */
+/**
+ * "Todo.txt", then "Todo (2).txt": names compared ignoring case, as Mac and Windows do. A long
+ * name is shortened to make room for its number.
+ */
 function uniqueName(name: string, taken: Set<string>): string {
   const dot = name.lastIndexOf('.')
   const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
   let candidate = name
-  for (let n = 2; taken.has(candidate.toLowerCase()); n++) candidate = `${base} (${n})${ext}`
+  for (let n = 2; taken.has(candidate.toLowerCase()); n++)
+    candidate = fileNameWith(base, ` (${n})${ext}`)
   taken.add(candidate.toLowerCase())
   return candidate
+}
+
+/**
+ * A zip keeps a file's time without a time zone, and unzip apps read it as local time. JSZip
+ * writes the UTC time there (and can't add the UTC field some apps prefer), so it's given a date
+ * whose UTC reads as the local time: a note edited at 15:30 in California unzips as 15:30.
+ */
+function zipDate(time: number): Date {
+  const d = new Date(time)
+  return new Date(
+    Date.UTC(
+      d.getFullYear(),
+      d.getMonth(),
+      d.getDate(),
+      d.getHours(),
+      d.getMinutes(),
+      d.getSeconds(),
+    ),
+  )
 }
 
 export async function buildNotesZip(
@@ -35,7 +58,7 @@ export async function buildNotesZip(
     }
     if (!note.content) continue
     const file = noteExportFile(note)
-    zip.file(uniqueName(file.name, taken), file.text, { date: new Date(lastEdited(note)) })
+    zip.file(uniqueName(file.name, taken), file.text, { date: zipDate(lastEdited(note)) })
     count++
   }
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })

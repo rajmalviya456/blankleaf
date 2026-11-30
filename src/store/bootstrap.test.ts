@@ -1,10 +1,12 @@
 import { openDb, type BlankleafDB } from '../db/db'
-import { insertNote, loadAll, putKv } from '../db/notesRepo'
+import { insertNote, loadAll, putKv, saveNote } from '../db/notesRepo'
 import { DEFAULT_SETTINGS, emptySession, newNoteDraft } from '../domain/defaults'
 import type { Note } from '../domain/types'
+import { LOCKED_TITLE } from '../domain/locked'
 import type { Meta } from '../db/db'
 import { bootstrap, loadInitialState, requestPersistentStorage } from './bootstrap'
 import { startMemoryJournal } from './memoryJournal'
+import { startPersistence } from './persistence'
 import { createAppStore } from './store'
 import { JOURNAL_PREFIX, readAllJournals, readJournal, writeJournal } from './journal'
 
@@ -26,6 +28,13 @@ const note = (patch: Partial<Note> = {}): Note => ({
   rev: 1,
   ...patch,
 })
+
+/** A window's own event target, so page hides in one test window don't reach another. */
+function fake(): Window {
+  const t = new EventTarget() as unknown as Window
+  ;(t as unknown as { document: Document }).document = document
+  return t
+}
 
 describe('loadInitialState', () => {
   it('first run creates Welcome note and marks welcomeShown', async () => {
@@ -123,6 +132,27 @@ describe('loadInitialState', () => {
     expect(state.session!.activeTabId).toBe(a.id)
   })
 
+  it('a note locked before titles were marked loses a title made from its text', async () => {
+    const locked = {
+      v: 1 as const,
+      salt: 'c2FsdA==',
+      iv: 'aXY=',
+      data: 'ZGF0YQ==',
+      iterations: 600_000,
+      origin: 'https://example.test',
+    }
+    const leaked = note({ content: '', locked, title: 'my bank pin is 4921 (copy)' })
+    const typed = note({ content: '', locked, title: 'Bank (copy)', titleFromText: false })
+    const chosen = note({ content: '', locked, title: 'Bank details' })
+    for (const n of [leaked, typed, chosen]) await insertNote(db, n)
+    const { state } = await loadInitialState(db, NOW)
+    expect(state.notes![leaked.id].title).toBe(LOCKED_TITLE)
+    // Not left readable in storage either.
+    expect((await db.notes.get(leaked.id))?.title).toBe(LOCKED_TITLE)
+    expect(state.notes![typed.id].title).toBe('Bank (copy)')
+    expect(state.notes![chosen.id].title).toBe('Bank details')
+  })
+
   it('purges trash older than 30 days', async () => {
     const old = note({ deletedAt: NOW - 31 * DAY })
     await insertNote(db, old)
@@ -202,6 +232,100 @@ describe('journal replay', () => {
     })
     const { state } = await loadInitialState(db, NOW)
     expect(state.notes![current.id].content).toBe('newest')
+  })
+
+  it.each([
+    ['adds a line', { content: 'v1\nline from B' }],
+    ['pins it', { pinned: true }],
+  ])(
+    'keeps words journaled on a copy that another window then %s',
+    async (_change, patch: Partial<Note>) => {
+      const saved = note({ content: 'v1', updatedAt: NOW - 100 })
+      await insertNote(db, saved)
+      // Typed in window A, which closed at once: the words are only in its journal.
+      writeJournal(
+        {
+          at: NOW - 50,
+          notes: [{ ...saved, content: 'v1 and words from A', updatedAt: NOW - 60 }],
+          settings: DEFAULT_SETTINGS,
+          settingsAt: 0,
+        },
+        `${JOURNAL_PREFIX}A`,
+      )
+      // Window B, still showing v1, changes the note after that.
+      expect(await saveNote(db, { ...saved, ...patch, updatedAt: NOW - 40 }, saved.rev)).toEqual({
+        ok: true,
+        rev: 2,
+      })
+      const { state, replayed } = await loadInitialState(db, NOW)
+      expect(state.notes[saved.id]).toMatchObject({ ...patch, rev: 2 })
+      const copy = Object.values(state.notes).find((n) => n.content === 'v1 and words from A')
+      expect(copy?.title).toBe('v1 (conflict copy)')
+      expect(replayed).toEqual([{ t: 'note', id: copy!.id, rev: 1 }])
+      expect(readAllJournals()).toEqual([])
+    },
+  )
+
+  it('a journaled edit saved before the window closed isn’t copied again', async () => {
+    const saved = note({ content: 'v1', updatedAt: NOW - 100 })
+    const edited = { ...saved, content: 'v1 and more', updatedAt: NOW - 60 }
+    await insertNote(db, saved)
+    writeJournal(
+      { at: NOW - 50, notes: [edited], settings: DEFAULT_SETTINGS, settingsAt: 0 },
+      `${JOURNAL_PREFIX}A`,
+    )
+    await saveNote(db, edited, saved.rev)
+    await saveNote(db, { ...edited, pinned: true, updatedAt: NOW - 40 }, 2)
+    const { state, replayed } = await loadInitialState(db, NOW)
+    expect(Object.values(state.notes)).toHaveLength(1)
+    expect(state.notes[saved.id]).toMatchObject({ content: 'v1 and more', pinned: true, rev: 3 })
+    expect(replayed).toEqual([])
+  })
+
+  it('a closed window’s journal doesn’t put back settings or tabs chosen after it', async () => {
+    // Window A closes with a note not yet saved; its journal stays (the page is gone).
+    const A = createAppStore()
+    const target = fake()
+    const pa = startPersistence(A, db, { contentDelay: 60_000, sessionDelay: 60_000, target })
+    const a = A.getState().newNote({ content: 'from A' })
+    target.dispatchEvent(new Event('pagehide'))
+    writeJournal(readJournal()!, `${JOURNAL_PREFIX}A`)
+    await pa.flush()
+    pa.stop()
+    // Then in window B: dark, and a note of its own.
+    const B = createAppStore()
+    const pb = startPersistence(B, db, { target: fake() })
+    B.getState().updateSettings({ theme: 'dark' })
+    const b = B.getState().newNote({ content: 'from B' })
+    await pb.flush()
+    pb.stop()
+
+    const { state } = await loadInitialState(db, Date.now())
+    expect(state.settings.theme).toBe('dark')
+    expect(state.session.openTabIds).toEqual([b])
+    expect(state.notes[a].content).toBe('from A')
+  })
+
+  it('a window that ran without IndexedDB never puts default settings over saved ones', async () => {
+    const B = createAppStore()
+    const pb = startPersistence(B, db, { target: fake() })
+    B.getState().updateSettings({ theme: 'dark' })
+    await pb.flush()
+    pb.stop()
+    // Then a window opens without IndexedDB, has words typed in it and closes.
+    const memory = await bootstrap(Date.now(), () => {
+      throw new Error('IndexedDB is not available')
+    })
+    const store = createAppStore(memory.state)
+    const target = new EventTarget() as unknown as Window
+    const stop = startMemoryJournal(store, target)
+    store.getState().updateContent(store.getState().session.activeTabId!, 'typed without storage')
+    target.dispatchEvent(new Event('pagehide'))
+    stop()
+
+    const { state } = await loadInitialState(db, Date.now())
+    expect(state.settings.theme).toBe('dark')
+    expect(Object.values(state.notes).map((n) => n.content)).toContain('typed without storage')
   })
 
   it('replays every window’s journal and skips notes deleted forever', async () => {

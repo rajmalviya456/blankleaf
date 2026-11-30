@@ -3,13 +3,14 @@
  * how an import merges with what's already here.
  */
 import { VERSIONS_KEPT } from '../../db/versionsRepo'
-import { mergeSettings } from '../../domain/defaults'
+import { DEFAULT_SETTINGS, mergeSettings } from '../../domain/defaults'
 import { LANGUAGES } from '../../domain/languages'
 import { cleanLocked } from '../../domain/locked'
 import { cleanTags } from '../../domain/tags'
 import { cleanWordGoal } from '../../domain/wordGoal'
 import { cleanNoteFont, cleanNoteFontSize } from '../../domain/defaults'
 import type { LanguageId, Note, Settings } from '../../domain/types'
+import { isDictionaryWord, personalWords } from '../spell/personalDictionary'
 
 export const BACKUP_SCHEMA_VERSION = 1
 /** Backups made before the rename say "notepadz"; they import the same way. */
@@ -20,8 +21,13 @@ export function looksLikeBackup(text: string): boolean {
   return /^\s*\{/.test(text) && /"app"\s*:\s*"(blankleaf|notepadz)"/.test(text.slice(0, 2000))
 }
 
-/** Importing refuses files over 50 MB, so a backup must stay safely under that. */
-export const BACKUP_MAX_BYTES = 45 * 1024 * 1024
+/** Importing refuses backup files bigger than this. */
+export const BACKUP_IMPORT_MAX_BYTES = 500 * 1024 * 1024
+/**
+ * A backup's text stays under this, so the file always imports again: encrypted where the
+ * browser can't compress it first, it grows by a third, to about 470 MB.
+ */
+export const BACKUP_MAX_BYTES = 350 * 1024 * 1024
 
 /** An earlier state of a note (see db/versionsRepo). */
 export interface BackupVersion {
@@ -38,6 +44,8 @@ export interface Backup {
   settings: Settings
   /** Optional, so backups stay readable by builds from before version history. */
   versions?: BackupVersion[]
+  /** Words added to the spelling dictionary; optional for the same reason. */
+  dictionary?: string[]
 }
 
 export type BackupErrorKind = 'not-json' | 'not-blankleaf' | 'bad-schema' | 'too-new'
@@ -63,6 +71,7 @@ export function buildBackup(
   settings: Settings,
   now: number,
   versions: BackupVersion[] = [],
+  dictionary: string[] = personalWords(),
 ): Backup {
   return {
     app: 'blankleaf',
@@ -71,12 +80,26 @@ export function buildBackup(
     notes,
     settings,
     ...(versions.length ? { versions } : {}),
+    ...(dictionary.length ? { dictionary } : {}),
   }
 }
 
+/** A text's size in the file (UTF-8). */
+const byteSize = (text: string) => new Blob([text]).size
+
 /**
- * The backup file's text. Version history is left out if including it would make the file too
- * big to import again: the notes themselves matter more.
+ * What one version adds to the backup's text: itself, set in four more spaces on each of its
+ * lines (one per field, and its braces), and the comma and line break before the next.
+ */
+const versionBytes = (v: BackupVersion) =>
+  byteSize(JSON.stringify(v, null, 2)) + 4 * (Object.keys(v).length + 2) + 2
+/** What the list adds around its versions, less the comma the last one goes without. */
+const LIST_BYTES = 20
+
+/**
+ * The backup file's text. If version history would make it too big to import again, the oldest
+ * versions are left out until it fits (all of them, if the notes alone fill it): the notes
+ * themselves matter more. `leftOut` says how many.
  */
 export function backupText(
   notes: Note[],
@@ -84,15 +107,29 @@ export function backupText(
   now: number,
   versions: BackupVersion[],
   maxBytes: number = BACKUP_MAX_BYTES,
-): { text: string; withVersions: boolean } {
-  const text = JSON.stringify(buildBackup(notes, settings, now, versions), null, 2)
-  if (!versions.length || new Blob([text]).size <= maxBytes)
-    return { text, withVersions: versions.length > 0 }
-  return { text: JSON.stringify(buildBackup(notes, settings, now), null, 2), withVersions: false }
+): { text: string; withVersions: boolean; leftOut: number } {
+  const file = (kept: BackupVersion[]) =>
+    JSON.stringify(buildBackup(notes, settings, now, kept), null, 2)
+  const bare = file([])
+  // Measured before the file is made, newest first, so one too big is never made at all.
+  const newest = [...versions].sort((a, b) => b.at - a.at)
+  let room = maxBytes - byteSize(bare) - LIST_BYTES
+  let fit = 0
+  while (fit < newest.length && (room -= versionBytes(newest[fit])) >= 0) fit++
+  const kept = new Set(newest.slice(0, fit))
+  return {
+    text: fit ? file(versions.filter((v) => kept.has(v))) : bare,
+    withVersions: fit > 0,
+    leftOut: versions.length - fit,
+  }
 }
 
+/** The versions a backup left out, mid-sentence: "the oldest version", "the 3 oldest versions". */
+export const oldestVersions = (n: number) =>
+  n === 1 ? 'the oldest version' : `the ${n} oldest versions`
+
 /** Keep valid versions of the backup's own notes, newest `VERSIONS_KEPT` per note. */
-function cleanVersions(raw: unknown, notes: Note[]): BackupVersion[] {
+function cleanVersions(raw: unknown, notes: Note[], made: number): BackupVersion[] {
   if (!Array.isArray(raw)) return []
   const ids = new Set(notes.map((n) => n.id))
   const perNote = new Map<string, BackupVersion[]>()
@@ -102,9 +139,12 @@ function cleanVersions(raw: unknown, notes: Note[]): BackupVersion[] {
     if (typeof noteId !== 'string' || !ids.has(noteId)) continue
     if (typeof at !== 'number' || !Number.isFinite(at)) continue
     if (typeof content !== 'string' || !content) continue
+    // No later than the backup, as the notes' own times (see backupTime). An early one stays:
+    // it's simply the oldest, the first to make room, and its text is kept.
+    const version = { noteId, at: Math.min(at, made), content }
     const list = perNote.get(noteId)
-    if (list) list.push({ noteId, at, content })
-    else perNote.set(noteId, [{ noteId, at, content }])
+    if (list) list.push(version)
+    else perNote.set(noteId, [version])
   }
   return [...perNote.values()].flatMap((list) =>
     list.sort((a, b) => b.at - a.at).slice(0, VERSIONS_KEPT),
@@ -121,16 +161,40 @@ export function backupFileName(now: number): string {
 }
 
 const LANGUAGE_IDS = new Set<string>(['auto', ...LANGUAGES.map((l) => l.id)])
-const num = (v: unknown, fallback: number) =>
-  typeof v === 'number' && Number.isFinite(v) ? v : fallback
+
+const DAY = 24 * 60 * 60 * 1000
+/** Blankleaf didn't exist before 2000: an earlier time in a backup is damage, not a date. */
+const EARLIEST = Date.UTC(2000, 0, 1)
+
+/** Whether a time from the backup could be right: from 2000 until `latest`. */
+const couldBe = (v: unknown, latest: number): v is number =>
+  typeof v === 'number' && v >= EARLIEST && v <= latest
+
+/**
+ * When the backup was made. Another device's clock can be hours off (a wrong time zone), so up
+ * to a day ahead of this one is fine; any later, or no time at all, counts as now.
+ */
+const madeAt = (v: unknown, now: number) => (couldBe(v, now + DAY) ? v : now)
+
+/**
+ * A time from the backup, moved to the nearest that could be right: 2000 at the earliest, and
+ * no later than the backup itself was made, as nothing in it can be newer. Left far ahead (a
+ * damaged file, a hand edit), it would make its note newer than any edit here, so each import
+ * would overwrite them again; the backup's own time stays the same however often it's
+ * imported. Too early, it stays older than anything here. `undefined` if it isn't a time.
+ */
+function backupTime(v: unknown, made: number): number | undefined {
+  if (typeof v !== 'number' || Number.isNaN(v)) return undefined
+  return Math.min(Math.max(v, EARLIEST), made)
+}
 
 /** Coerce one untrusted record into a Note, or null if it has no usable id/content. */
-function cleanNote(raw: unknown, now: number): Note | null {
+function cleanNote(raw: unknown, made: number): Note | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   if (typeof r.id !== 'string' || !r.id || r.id.length > 200) return null
   if (typeof r.content !== 'string') return null
-  const createdAt = num(r.createdAt, now)
+  const createdAt = backupTime(r.createdAt, made) ?? made
   const tags = cleanTags(r.tags)
   const wordGoal = cleanWordGoal(r.wordGoal)
   const fontSize = cleanNoteFontSize(r.fontSize, false)
@@ -142,6 +206,8 @@ function cleanNote(raw: unknown, now: number): Note | null {
   return {
     id: r.id,
     title: typeof r.title === 'string' && r.title.trim() ? r.title : null,
+    // Whether the title was typed or made from the text: locking keeps only a typed one.
+    ...(typeof r.titleFromText === 'boolean' ? { titleFromText: r.titleFromText } : {}),
     content: r.content,
     mode: r.mode === 'markdown' ? 'markdown' : 'plain',
     language: (typeof r.language === 'string' && LANGUAGE_IDS.has(r.language)
@@ -157,12 +223,12 @@ function cleanNote(raw: unknown, now: number): Note | null {
     ...(locked ? { locked, content: '' } : {}),
     pinned: r.pinned === true,
     createdAt,
-    updatedAt: num(r.updatedAt, createdAt),
-    // Backups from before it was kept have none: updatedAt stands in.
-    ...(typeof r.editedAt === 'number' && Number.isFinite(r.editedAt)
-      ? { editedAt: r.editedAt }
-      : {}),
-    deletedAt: typeof r.deletedAt === 'number' ? r.deletedAt : null,
+    updatedAt: backupTime(r.updatedAt, made) ?? createdAt,
+    // Backups from before it was kept have none, and one that can't be right is dropped:
+    // updatedAt stands in.
+    ...(couldBe(r.editedAt, made) ? { editedAt: r.editedAt } : {}),
+    // In Trash in the backup stays in Trash here, whatever time it gives.
+    deletedAt: backupTime(r.deletedAt, made) ?? null,
     // Revisions are per-database; an imported note starts fresh here.
     rev: 0,
   }
@@ -181,23 +247,28 @@ export function parseBackup(text: string, now: number = Date.now()): Backup {
   if (typeof d.schemaVersion !== 'number' || !Array.isArray(d.notes))
     throw new BackupError('bad-schema')
   if (d.schemaVersion > BACKUP_SCHEMA_VERSION) throw new BackupError('too-new')
+  const made = madeAt(d.exportedAt, now)
   const seen = new Set<string>()
   const notes: Note[] = []
   for (const raw of d.notes) {
-    const n = cleanNote(raw, now)
+    const n = cleanNote(raw, made)
     if (n && !seen.has(n.id)) {
       seen.add(n.id)
       notes.push(n)
     }
   }
-  const versions = cleanVersions(d.versions, notes)
+  const versions = cleanVersions(d.versions, notes, made)
+  const dictionary = Array.isArray(d.dictionary)
+    ? [...new Set(d.dictionary.filter(isDictionaryWord))].slice(0, 10_000)
+    : []
   return {
     app: 'blankleaf',
     schemaVersion: d.schemaVersion,
-    exportedAt: num(d.exportedAt, now),
+    exportedAt: made,
     notes,
     settings: mergeSettings(d.settings as Partial<Settings> | undefined),
     ...(versions.length ? { versions } : {}),
+    ...(dictionary.length ? { dictionary } : {}),
   }
 }
 
@@ -208,8 +279,19 @@ export interface ImportPlan {
   olderSkipped: number
   /** Notes in the backup that were permanently deleted here; only restored on request. */
   deletedRestorable: Note[]
+  /** Ids of notes in `add` and `update` that are in Trash in the backup, so go to Trash here. */
+  toTrash: string[]
   /** Version history carried by the backup. */
   versions?: BackupVersion[]
+  /** The backup's settings; they replace the ones here only on request. */
+  settings: Settings
+  /** Words added to the spelling dictionary; added to the ones here, none taken away. */
+  dictionary: string[]
+}
+
+/** Whether two sets of settings are the same, setting by setting. */
+export function sameSettings(a: Settings, b: Settings): boolean {
+  return (Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]).every((k) => a[k] === b[k])
 }
 
 export function planImport(
@@ -223,15 +305,24 @@ export function planImport(
     unchanged: 0,
     olderSkipped: 0,
     deletedRestorable: [],
+    toTrash: [],
     ...(backup.versions ? { versions: backup.versions } : {}),
+    settings: backup.settings,
+    dictionary: backup.dictionary ?? [],
   }
   for (const n of backup.notes) {
     const current = existing[n.id]
     if (!current) {
       if (tombstoneIds.has(n.id)) plan.deletedRestorable.push(n)
-      else plan.add.push(n)
-    } else if (n.updatedAt > current.updatedAt) plan.update.push(n)
-    else if (n.updatedAt < current.updatedAt) plan.olderSkipped++
+      else {
+        plan.add.push(n)
+        if (n.deletedAt !== null) plan.toTrash.push(n.id)
+      }
+    } else if (n.updatedAt > current.updatedAt) {
+      plan.update.push(n)
+      // One already in Trash here just stays there.
+      if (n.deletedAt !== null && current.deletedAt === null) plan.toTrash.push(n.id)
+    } else if (n.updatedAt < current.updatedAt) plan.olderSkipped++
     else plan.unchanged++
   }
   return plan

@@ -1,13 +1,20 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useBackStackEntry } from '../phone/useBackStackEntry'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { setBackupPassword } from './backupKey'
 import { backupPasswordStore } from './backupPasswordStore'
 
 const field =
-  'mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11'
+  'mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent aria-[invalid=true]:border-danger max-sm:h-11'
+
+/** As for a locked note or a share link. */
+const PASSWORD_MIN = 8
+/** How long typing stops before a mistake is pointed out. */
+const PAUSE_MS = 1000
+
+const hint = (error: boolean) => `mt-1 text-ui-12 ${error ? 'text-danger' : 'text-fg-muted'}`
 
 const SAVE: Record<string, string> = {
   export: 'Save encrypted backup',
@@ -23,17 +30,41 @@ export function BackupPasswordDialog() {
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  // Mistakes are pointed out once Repeat password has been typed in and the typing pauses or
+  // moves on, not at the first letter.
+  const [repeated, setRepeated] = useState(false)
+  const [typing, setTyping] = useState(false)
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const typed = () => {
+    setTyping(true)
+    clearTimeout(pause.current)
+    pause.current = setTimeout(() => setTyping(false), PAUSE_MS)
+  }
+  const movedOn = () => {
+    clearTimeout(pause.current)
+    setTyping(false)
+  }
+  useEffect(() => () => clearTimeout(pause.current), [])
   const answer = backupPasswordStore.getState().answer
   const reset = () => {
     setPw('')
     setAgain('')
     setBusy(false)
     setFailed(false)
+    setRepeated(false)
+    movedOn()
   }
-  const mismatch = again.length > 0 && pw !== again
-  const ready = pw.length > 0 && pw === again && !busy
+  const checked = repeated && !typing
+  const tooShort = checked && pw.length < PASSWORD_MIN
+  const mismatch = checked && again.length > 0 && pw !== again
+  const ready = pw.length >= PASSWORD_MIN && pw === again && !busy
   const save = async () => {
-    if (!ready) return
+    if (!ready) {
+      // Enter with a mistake in it: pointed out now.
+      setRepeated(true)
+      movedOn()
+      return
+    }
     setBusy(true)
     setFailed(false)
     try {
@@ -90,35 +121,56 @@ export function BackupPasswordDialog() {
               void save()
             }}
           >
-            <label className="block text-ui-12 text-fg-muted">
-              Backup password
-              <input
-                type="password"
-                autoComplete="new-password"
-                autoFocus
-                value={pw}
-                onChange={(e) => setPw(e.target.value)}
-                className={field}
-              />
-            </label>
-            <label className="block text-ui-12 text-fg-muted">
-              Repeat password
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={again}
-                onChange={(e) => setAgain(e.target.value)}
-                className={field}
-              />
-            </label>
+            {/* Each field's hint turns into its mistake, so nothing below moves as it shows. */}
+            <div>
+              <label className="block text-ui-12 text-fg-muted">
+                Backup password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  autoFocus
+                  value={pw}
+                  onChange={(e) => {
+                    setPw(e.target.value)
+                    typed()
+                  }}
+                  onBlur={movedOn}
+                  aria-invalid={tooShort}
+                  aria-describedby="backup-password-length"
+                  className={field}
+                />
+              </label>
+              <p id="backup-password-length" className={hint(tooShort)}>
+                {tooShort
+                  ? `Use at least ${PASSWORD_MIN} characters.`
+                  : `At least ${PASSWORD_MIN} characters.`}
+              </p>
+            </div>
+            <div>
+              <label className="block text-ui-12 text-fg-muted">
+                Repeat password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={again}
+                  onChange={(e) => {
+                    setAgain(e.target.value)
+                    setRepeated(true)
+                    typed()
+                  }}
+                  onBlur={movedOn}
+                  aria-invalid={mismatch}
+                  aria-describedby="backup-password-match"
+                  className={field}
+                />
+              </label>
+              <p id="backup-password-match" className={hint(mismatch)}>
+                {mismatch ? 'The passwords don’t match.' : 'Type it again to check for typos.'}
+              </p>
+            </div>
             {failed && (
               <p role="alert" className="text-ui-12 text-danger">
                 The password couldn’t be saved in this browser. Try again.
-              </p>
-            )}
-            {mismatch && (
-              <p role="alert" className="text-ui-12 text-danger">
-                The passwords don’t match
               </p>
             )}
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2">

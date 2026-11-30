@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { startOnBlankLeaf } from '../../store/freshStart'
 import { createAppStore, initStore } from '../../store/store'
 import { openToday } from '../templates/templates'
 import { runLaunchShortcut, takeLaunchShortcut } from './launch'
@@ -27,6 +28,18 @@ describe('app icon shortcuts', () => {
     expect(s().notes[first].content).toBe('')
     runLaunchShortcut('new', store)
     expect(s().session.activeTabId).toBe(first)
+  })
+
+  it('Today’s note doesn’t leave the blank start page open beside the journal', () => {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    s().updateContent(s().newNote(), 'written earlier')
+    startOnBlankLeaf(store)
+    runLaunchShortcut('today', store)
+    const open = s().session.openTabIds.map((id) => s().notes[id])
+    expect(open.some((n) => n.content.startsWith('# Journal: '))).toBe(true)
+    // The blank page was only waiting for something to open.
+    expect(open.filter((n) => !n.title && !n.content.trim())).toEqual([])
   })
 
   it('Search notes opens the search', () => {

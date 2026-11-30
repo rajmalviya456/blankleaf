@@ -14,10 +14,9 @@ import { getActiveView } from '../editor/activeView'
 import { useAppDialogsOnStack } from './useAppDialogsOnStack'
 import { useKeyboardInset } from './useKeyboardInset'
 import { PhoneToolbarDock } from './PhoneToolbarDock'
-import { lazy, Suspense, useEffect, type CSSProperties } from 'react'
+import { Suspense, useEffect, useRef, type CSSProperties } from 'react'
 import { UnpinPrompt } from '../tabs/UnpinPrompt'
-
-const PhoneOverlays = lazy(() => import('./PhoneOverlays'))
+import { PhoneOverlaysLoader } from './PhoneOverlaysLoader'
 
 export function PhoneShell() {
   useBackToClose()
@@ -29,10 +28,15 @@ export function PhoneShell() {
   const view = activeId ? phoneViewFor(previewByTab, activeId, saved) : 'edit'
   const showToolbar = useAppStore((s) => s.settings.showToolbar)
   const kb = useKeyboardInset()
-  // Keyboard opened or resized: keep the caret line in view above the toolbar.
+  // Keyboard opening (or growing) while the note has the cursor: keep the caret line in view
+  // above the toolbar. Not as it closes, so the note stays where it was scrolled, and not for
+  // a field elsewhere, such as a sheet's, that brought the keyboard up.
+  const lastKb = useRef(kb)
   useEffect(() => {
+    const opening = kb > lastKb.current
+    lastKb.current = kb
     const view = getActiveView()
-    if (!view) return
+    if (!opening || !view?.hasFocus) return
     view.dispatch({
       effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'nearest' }),
     })
@@ -72,7 +76,7 @@ export function PhoneShell() {
       {dock && <PhoneToolbarDock noteId={activeId} />}
       {zen && <ZenExitHint />}
       <Suspense fallback={null}>
-        <PhoneOverlays />
+        <PhoneOverlaysLoader />
       </Suspense>
       <UnpinPrompt />
     </div>

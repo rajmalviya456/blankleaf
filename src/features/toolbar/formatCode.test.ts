@@ -101,3 +101,36 @@ describe('Format code on a selection', () => {
     )
   })
 })
+
+describe('Format code before its formatter has downloaded', () => {
+  /** A fresh formatCode whose `formatter` module fails to download once (offline, first use). */
+  async function offlineOnce(formatter: string) {
+    vi.resetModules()
+    let fails = 1
+    vi.doMock(formatter, async (importOriginal) => {
+      if (fails-- > 0)
+        throw new TypeError(
+          'Failed to fetch dynamically imported module: https://x.dev/blankleaf/assets/formatters/standalone-1.js',
+        )
+      return importOriginal()
+    })
+    onTestFinished(() => void vi.doUnmock(formatter))
+    return (await import('./formatCode')).formatCode
+  }
+
+  it('says it needs a connection rather than the browser’s error, and works the next time', async () => {
+    const format = await offlineOnce('prettier/standalone')
+    const e = await format('const a={b:1}', 'javascript').catch((x) => x)
+    expect(e.message).toBe('Format code needs a connection the first time it’s used.')
+    expect(e.message).not.toMatch(/dynamically imported module|https?:/)
+    // Back online.
+    expect(await format('const a={b:1}', 'javascript')).toBe('const a = { b: 1 };\n')
+  })
+
+  it('says the same for SQL', async () => {
+    const format = await offlineOnce('sql-formatter')
+    const e = await format('select 1', 'sql').catch((x) => x)
+    expect(e.message).toBe('Format code needs a connection the first time it’s used.')
+    expect(await format('select 1', 'sql')).toBe('SELECT\n  1')
+  })
+})

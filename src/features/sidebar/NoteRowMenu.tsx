@@ -16,6 +16,7 @@ import { exportNote } from '../backup/actions'
 import { tagsStore } from '../tags/tagsStore'
 import { shareStore } from '../share/shareStore'
 import { historyStore } from '../history/historyStore'
+import { useBackStackEntry } from '../phone/useBackStackEntry'
 import { getStore } from '../../store/store'
 
 /** A menu row; its text colour is added where it's used (normal or danger). */
@@ -43,6 +44,8 @@ export function NoteRowMenu({
   onOpenChange(open: boolean): void
 }) {
   const afterTrash = useRef<HTMLElement | null>(null)
+  // On a phone, Back closes the menu, not the Library under it, as Escape does.
+  useBackStackEntry(open, () => onOpenChange(false))
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenu.Trigger

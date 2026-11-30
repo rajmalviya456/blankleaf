@@ -21,6 +21,8 @@ export interface KvMap {
   backupFolder: unknown
   /** The backup password's key (not the password), so automatic backups stay encrypted. */
   backupKey: unknown
+  /** This browser's id in the names of its files in the backup folder. */
+  backupInstall: string
 }
 
 export type KvKey = keyof KvMap

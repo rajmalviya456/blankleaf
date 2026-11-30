@@ -60,11 +60,29 @@ function ToastView({ t }: { t: ToastItem }) {
   )
 }
 
+/** Whether a bottom sheet is open (phones only): its buttons sit where toasts usually show. */
+function useSheetOpen(phone: boolean): boolean {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!phone) return
+    const check = () =>
+      setOpen(!!document.querySelector('[data-surface="sheet"][data-state="open"]'))
+    check()
+    // Sheets are portaled into <body>: one opening or closing adds or removes a child there.
+    const watcher = new MutationObserver(check)
+    watcher.observe(document.body, { childList: true })
+    return () => watcher.disconnect()
+  }, [phone])
+  return phone && open
+}
+
 /** Bottom-right stack of toasts. Mount once at the app root. */
 export function Toaster() {
   const toasts = useStore(toastStore, (s) => s.toasts)
-  // Phones: full width, above the toolbar and the on-screen keyboard.
+  // Phones: full width, above the toolbar and the on-screen keyboard, or at the top while a
+  // sheet is open.
   const phone = useIsPhone()
+  const sheet = useSheetOpen(phone)
   return (
     <div
       data-toaster
@@ -72,10 +90,16 @@ export function Toaster() {
       // elements alone, so this keeps toasts (and their Undo) reachable. "off": the toasts'
       // own status/alert roles do the announcing.
       aria-live="off"
+      // z-[60]: over dialogs and sheets (z-50), which open later in the page and would
+      // otherwise cover a toast's Undo.
       className={
         phone
-          ? 'pointer-events-none fixed inset-x-3 bottom-[calc(var(--kb,0px)+56px+env(safe-area-inset-bottom))] z-50 flex flex-col items-stretch gap-2'
-          : 'pointer-events-none fixed bottom-9 right-3 z-50 flex flex-col items-end gap-2'
+          ? `pointer-events-none fixed inset-x-3 z-[60] flex flex-col items-stretch gap-2 ${
+              sheet
+                ? 'top-[calc(env(safe-area-inset-top)+12px)]'
+                : 'bottom-[calc(var(--kb,0px)+56px+env(safe-area-inset-bottom))]'
+            }`
+          : 'pointer-events-none fixed bottom-[calc(2.25rem+env(safe-area-inset-bottom))] right-[calc(0.75rem+env(safe-area-inset-right))] z-[60] flex flex-col items-end gap-2'
       }
     >
       {toasts.map((t) => (

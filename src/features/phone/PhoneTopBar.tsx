@@ -15,8 +15,16 @@ function Dot() {
 }
 
 /**
- * Saving… / Not saved, beside the title: its own button (tap to hear why), never inside the
- * title button. Screen readers hear only problems and recovery (SaveAnnouncer).
+ * Laid over the end of the title, on the bar's colour with a short fade, instead of beside it:
+ * the title keeps its width, and where it's cut short, as the save state comes and goes.
+ */
+const overTitle =
+  'absolute inset-y-0 right-0 flex items-center bg-bg-sunken pl-1 text-ui-11 before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-4 before:bg-gradient-to-r before:from-transparent before:to-bg-sunken'
+
+/**
+ * Saving… / Not saved, at the end of the title: "Not saved" is its own button (tap to hear
+ * why), never inside the title button. Screen readers hear only problems and recovery
+ * (SaveAnnouncer).
  */
 function SaveState() {
   const status = useAppStore((s) => s.ui.saveStatus)
@@ -25,12 +33,12 @@ function SaveState() {
     <>
       <SaveAnnouncer />
       {status === 'saving' && (
-        <span className="shrink-0 px-1 text-ui-11 text-fg-faint">Saving…</span>
+        <span className={`${overTitle} pointer-events-none pr-2 text-fg-faint`}>Saving…</span>
       )}
       {status === 'error' && (
         <button
           type="button"
-          className="h-11 shrink-0 px-1.5 text-ui-11 text-danger underline-offset-2 active:underline"
+          className={`${overTitle} h-11 pr-1.5 text-danger underline-offset-2 active:underline`}
           onClick={() =>
             toast(error ?? 'Your latest changes could not be saved.', { tone: 'error' })
           }
@@ -69,16 +77,18 @@ export function PhoneTopBar() {
         <MenuIcon size={20} strokeWidth={1.75} />
         {sharing && <Dot />}
       </button>
-      <button
-        type="button"
-        aria-label={`Open tabs: ${title}`}
-        onClick={() => open('tabs')}
-        className="flex h-11 min-w-0 flex-1 items-center gap-1 rounded-lg px-2 text-left active:bg-bg-hover"
-      >
-        <span className="truncate text-ui-15 font-semibold text-fg">{title}</span>
-        <ChevronDown size={15} className="shrink-0 text-fg-muted" aria-hidden />
-      </button>
-      <SaveState />
+      <div className="relative flex min-w-0 flex-1">
+        <button
+          type="button"
+          aria-label={`Open tabs: ${title}`}
+          onClick={() => open('tabs')}
+          className="flex h-11 min-w-0 flex-1 items-center gap-1 rounded-lg px-2 text-left active:bg-bg-hover"
+        >
+          <span className="truncate text-ui-15 font-semibold text-fg">{title}</span>
+          <ChevronDown size={15} className="shrink-0 text-fg-muted" aria-hidden />
+        </button>
+        <SaveState />
+      </div>
       {markdown && !locked && activeId && (
         <button
           type="button"

@@ -147,6 +147,28 @@ describe('PhoneShell', () => {
     expect(within(bar).getByRole('button', { name: 'Not saved' })).toBeInTheDocument()
   })
 
+  it('the save state lies over the end of the title, so the title keeps its width as it comes and goes', async () => {
+    const { s } = setup()
+    act(() => void s().newNote())
+    const bar = await screen.findByRole('banner', { name: 'Note bar' })
+    const title = within(bar).getByRole('button', { name: /^Open tabs:/ })
+    // What shares the bar's row with the title: the same whatever the save state.
+    const row = () => [...bar.children]
+    const before = row()
+    act(() => s().setSaveStatus('saving'))
+    expect(row()).toEqual(before)
+    const saving = within(bar).getByText('Saving…')
+    expect(saving).toHaveClass('absolute')
+    expect(title.parentElement).toContainElement(saving)
+    act(() => s().setSaveStatus('error', 'Disk full'))
+    expect(row()).toEqual(before)
+    const notSaved = within(bar).getByRole('button', { name: 'Not saved' })
+    expect(notSaved).toHaveClass('absolute', 'h-11')
+    expect(title.parentElement).toContainElement(notSaved)
+    act(() => s().setSaveStatus('saved'))
+    expect(row()).toEqual(before)
+  })
+
   it('sharing dot on Library and Note menu only while a share is active', async () => {
     const { s } = setup()
     act(() => void s().newNote())

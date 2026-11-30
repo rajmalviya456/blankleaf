@@ -101,6 +101,10 @@ export default defineConfig(({ command }) => ({
         ].map((s) => ({ ...s, icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] })),
       },
       workbox: {
+        // The first visit's window is taken over as soon as its worker is ready, so it works
+        // offline without a reload. A new version still waits (no skipWaiting) until Reload in
+        // the update prompt sends it SKIP_WAITING, or every window has closed.
+        clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         // Link previews and landing pages aren't part of the offline app. Diagrams are a large
         // download only some notes need, so they're cached the first time a note uses them.

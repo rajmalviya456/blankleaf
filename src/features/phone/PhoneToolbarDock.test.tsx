@@ -1,15 +1,16 @@
 import { act, render, renderHook, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
+import { getActiveView } from '../editor/activeView'
 import { phoneStore } from './phoneStore'
 import { useKeyboardInset } from './useKeyboardInset'
 
-type VV = { height: number; offsetTop: number; listeners: Set<() => void> }
+type VV = { height: number; offsetTop: number; scale: number; listeners: Set<() => void> }
 let vv: VV | null = null
 function mockViewport(height: number, offsetTop = 0) {
-  vv = { height, offsetTop, listeners: new Set() }
+  vv = { height, offsetTop, scale: 1, listeners: new Set() }
   const target = vv
   Object.defineProperty(window, 'visualViewport', {
     configurable: true,
@@ -20,6 +21,9 @@ function mockViewport(height: number, offsetTop = 0) {
       get offsetTop() {
         return target.offsetTop
       },
+      get scale() {
+        return target.scale
+      },
       addEventListener: (_: string, cb: () => void) => target.listeners.add(cb),
       removeEventListener: (_: string, cb: () => void) => target.listeners.delete(cb),
     },
@@ -28,6 +32,14 @@ function mockViewport(height: number, offsetTop = 0) {
 const resizeViewport = (height: number) =>
   act(() => {
     vv!.height = height
+    vv!.listeners.forEach((cb) => cb())
+  })
+/** Pinch zoom: the visible part of the page shrinks by the zoom, wherever it's panned to. */
+const zoomViewport = (scale: number, offsetTop = 0) =>
+  act(() => {
+    vv!.scale = scale
+    vv!.height = 800 / scale
+    vv!.offsetTop = offsetTop
     vv!.listeners.forEach((cb) => cb())
   })
 
@@ -81,6 +93,22 @@ describe('phone toolbar dock', () => {
     resizeViewport(480)
     expect(shell.style.getPropertyValue('--kb')).toBe('320px')
     expect(toolbar()).toBeInTheDocument()
+  })
+
+  it('pinch zoom isn’t the keyboard: --kb stays 0', () => {
+    mockViewport(800)
+    const { s } = setup()
+    act(() => void s().newNote())
+    const shell = screen.getByTestId('phone-shell')
+    zoomViewport(2)
+    expect(shell.style.getPropertyValue('--kb')).toBe('0px')
+    zoomViewport(2, 150)
+    expect(shell.style.getPropertyValue('--kb')).toBe('0px')
+    expect(document.documentElement.style.getPropertyValue('--kb')).toBe('0px')
+    // Back at normal size, the keyboard counts again.
+    zoomViewport(1)
+    resizeViewport(480)
+    expect(shell.style.getPropertyValue('--kb')).toBe('320px')
   })
 
   it('compact: note actions and text size move to the note menu', () => {
@@ -157,6 +185,53 @@ describe('phone toolbar dock', () => {
       expect(scrolls.at(-1)?.behavior).toBe('auto')
     } finally {
       window.matchMedia = stubbed
+    }
+  })
+})
+
+describe('the keyboard and the cursor', () => {
+  // The shell scrolls the cursor line into view with an effect-only dispatch.
+  const scroll = expect.objectContaining({ effects: expect.anything() })
+
+  it('the keyboard opening over the note keeps the cursor line in view', () => {
+    mockViewport(800)
+    const { s } = setup()
+    act(() => void s().newNote())
+    const view = getActiveView()!
+    act(() => view.focus())
+    const dispatch = vi.spyOn(view, 'dispatch')
+    resizeViewport(480)
+    expect(dispatch).toHaveBeenCalledWith(scroll)
+  })
+
+  it('hiding the keyboard leaves the note where it was scrolled', () => {
+    mockViewport(800)
+    const { s } = setup()
+    act(() => void s().newNote())
+    const view = getActiveView()!
+    act(() => view.focus())
+    resizeViewport(480)
+    const dispatch = vi.spyOn(view, 'dispatch')
+    resizeViewport(800)
+    expect(dispatch).not.toHaveBeenCalledWith(scroll)
+  })
+
+  it('a field outside the note bringing the keyboard up doesn’t scroll the note', () => {
+    mockViewport(800)
+    const { s } = setup()
+    act(() => void s().newNote())
+    const view = getActiveView()!
+    const field = document.body.appendChild(document.createElement('input'))
+    try {
+      act(() => field.focus())
+      const dispatch = vi.spyOn(view, 'dispatch')
+      resizeViewport(480)
+      expect(dispatch).not.toHaveBeenCalledWith(scroll)
+      // And it going away again, with the note still not focused.
+      resizeViewport(800)
+      expect(dispatch).not.toHaveBeenCalledWith(scroll)
+    } finally {
+      field.remove()
     }
   })
 })

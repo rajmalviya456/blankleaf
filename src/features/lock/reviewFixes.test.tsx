@@ -2,7 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { setSpellServiceForTests } from '../spell/spellService'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { openDb, type BlankleafDB } from '../../db/db'
@@ -113,6 +113,39 @@ describe('locked notes open in two windows', () => {
     expect((await unseal(PASSWORD, copy.locked!)).text).toContain('LOCAL')
     expect((await unseal(PASSWORD, s().notes[id].locked!)).text).toBe('FROM-A')
   })
+  it('a save already due doesn’t land over the other window’s edit', async () => {
+    const { s, id } = await lockedNote('original')
+    const { user, container } = await unlockInApp()
+    const { lock } = await unseal(PASSWORD, s().notes[id].locked!)
+    const fromA = await seal(lock, 'FROM-A')
+    // A slow device: sealing takes 250 ms, opening 100 ms.
+    const later = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    const { encrypt, decrypt } = crypto.subtle
+    vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...a) => {
+      await later(250)
+      return encrypt.apply(crypto.subtle, a)
+    })
+    vi.spyOn(crypto.subtle, 'decrypt').mockImplementation(async (...a) => {
+      await later(100)
+      return decrypt.apply(crypto.subtle, a)
+    })
+    try {
+      await user.click(container.querySelector('.cm-content')!)
+      await user.keyboard('LOCAL')
+      // A's edit arrives 250 ms after the typing: it's still being opened when this window's
+      // save, due 300 ms after the typing, starts.
+      await later(250)
+      act(() => s().applyRemoteNote({ ...s().notes[id], locked: fromA, rev: 9 }))
+      await later(1200)
+      expect((await unseal(PASSWORD, s().notes[id].locked!)).text).toBe('FROM-A')
+      const copy = Object.values(s().notes).find((n) => n.id !== id && n.locked)
+      expect(copy?.title).toContain('conflict copy')
+      expect((await unseal(PASSWORD, copy!.locked!)).text).toContain('LOCAL')
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
   it('keeps unsaved typing as a locked copy when another window removes the lock', async () => {
     const { s, id } = await lockedNote('original')
     const { user, container } = await unlockInApp()

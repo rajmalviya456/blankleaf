@@ -26,6 +26,8 @@ import {
 } from '@codemirror/state'
 import { runScopeHandlers, type EditorView, type Panel, type ViewUpdate } from '@codemirror/view'
 import { composing } from '../../lib/ime'
+import { PHONE_QUERY } from '../../lib/media'
+import { phoneStore, sameOverlay, type PhoneOverlay } from '../phone/phoneStore'
 
 const MAX_COUNT = 9999
 
@@ -189,6 +191,28 @@ function makeRoomAbove(view: EditorView, panel: HTMLElement) {
       watcher = null
       view.requestMeasure({ read: () => 0, write: apply })
     },
+  }
+}
+
+let finds = 0
+
+/**
+ * On a phone, Find sits on the overlay stack while it's open, as dialogs do (useBackStackEntry),
+ * so Back closes it instead of leaving the app. Returns what takes it off again.
+ */
+function closeOnBack(view: EditorView): () => void {
+  const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+  if (!phone) return () => {}
+  const entry: PhoneOverlay = { kind: 'layer', id: `find-${++finds}` }
+  phoneStore.getState().open(entry)
+  const unsubscribe = phoneStore.subscribe((s) => {
+    if (s.stack.some((o) => sameOverlay(o, entry))) return
+    unsubscribe()
+    closeSearchPanel(view)
+  })
+  return () => {
+    unsubscribe()
+    phoneStore.getState().remove(entry)
   }
 }
 
@@ -415,6 +439,7 @@ export function createFindPanel(view: EditorView): Panel {
   })
 
   const space = makeRoomAbove(view, dom)
+  let leaveStack = () => {}
 
   return {
     dom,
@@ -424,10 +449,12 @@ export function createFindPanel(view: EditorView): Panel {
       find.select()
       refresh(view.state)
       space.start()
+      leaveStack = closeOnBack(view)
     },
     destroy() {
       clearTimeout(counting)
       space.stop()
+      leaveStack()
     },
     update(u: ViewUpdate) {
       const query = getSearchQuery(u.state)

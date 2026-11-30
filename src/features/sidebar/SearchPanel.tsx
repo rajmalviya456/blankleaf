@@ -57,12 +57,14 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
     <>
       <PanelHeader title="Search" count={deferred.trim() ? total : undefined} />
       <div className="px-2 pb-2">
-        <label className="flex h-8 items-center gap-2 rounded-md border border-border-field bg-bg pl-2 pr-1 transition-colors focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
+        <label className="flex h-8 items-center gap-2 rounded-md border border-border-field bg-bg pl-2 pr-1 transition-colors focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-12 max-sm:pr-0.5">
           <Search size={13} className="shrink-0 text-fg-faint" />
           <input
             ref={input}
             type="search"
             aria-label="Search all notes"
+            // With text in it, Escape clears the search, and the phone Library stays open.
+            data-own-escape={query ? '' : undefined}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -84,7 +86,7 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
                 setQuery('')
                 input.current?.focus()
               }}
-              className="grid size-5 shrink-0 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
+              className="grid size-5 shrink-0 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg max-sm:size-11"
             >
               <X size={12} strokeWidth={2} />
             </button>

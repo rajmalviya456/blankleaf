@@ -2,8 +2,10 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { SaveAnnouncer } from '../../ui/SaveAnnouncer'
 import { AlertTriangle, Check, History, Loader, Share2, MoreHorizontal } from 'lucide-react'
 import { useDeferredValue, useMemo, type ReactNode } from 'react'
+import { useStore } from 'zustand'
 import { useCalmValue } from '../../lib/useCalmValue'
 import type { Note } from '../../domain/types'
+import { unlockedStore } from '../../features/lock/lockStore'
 import { tagsStore } from '../../features/tags/tagsStore'
 import {
   lineColAt,
@@ -136,7 +138,14 @@ const menuItem =
   'flex min-h-8 cursor-default items-center gap-2 rounded px-2 py-1 text-ui-12.5 text-fg outline-none data-[highlighted]:bg-bg-hover'
 
 /** On narrower windows the settings that don't fit in the bar live here (shown below 1280px). */
-function MoreSettings({ note, line, col }: { note: Note; line: number; col: number }) {
+function MoreSettings({
+  note,
+  position,
+}: {
+  note: Note
+  /** Where the cursor is, if it can be told (not while a note is locked). */
+  position: { line: number; col: number } | null
+}) {
   const s = () => getStore().getState()
   const spellcheck = useAppStore((st) => st.settings.spellcheck)
   const liveMarkdown = useAppStore((st) => st.settings.liveMarkdown)
@@ -156,9 +165,11 @@ function MoreSettings({ note, line, col }: { note: Note; line: number; col: numb
           sideOffset={4}
           className="z-50 min-w-48 rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
-          <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint md:hidden">
-            Ln {line}, Col {col}
-          </DropdownMenu.Label>
+          {position && (
+            <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint md:hidden">
+              Ln {position.line}, Col {position.col}
+            </DropdownMenu.Label>
+          )}
           <DropdownMenu.CheckboxItem
             checked={note.wrap}
             onCheckedChange={() => s().toggleWrap(note.id)}
@@ -238,6 +249,12 @@ function NoteInfo({ note }: { note: Note }) {
     () => (big ? { words: 0, chars: calm.length } : textStats(calm)),
     [calm, big],
   )
+  // A locked note's text is only in its editor, while it's unlocked: the counts come from there,
+  // and while it's locked there are none.
+  const unlocked = useStore(unlockedStore, (s) => (s.counts?.noteId === note.id ? s.counts : null))
+  const counts = note.locked
+    ? unlocked && { ...unlocked, big: false }
+    : { line, col, words, chars, selected, big }
   return (
     <>
       <Group label="Format and view">
@@ -245,19 +262,23 @@ function NoteInfo({ note }: { note: Note }) {
         {note.mode === 'markdown' && <PreviewSwitch noteId={note.id} />}
       </Group>
       <Divider />
-      <Group label="Position and counts">
-        <span className="max-md:hidden">
-          Ln {line}, Col {col}
-        </span>
-        <span className={selected ? 'max-md:hidden' : undefined}>
-          {!big && `${words.toLocaleString()} words · `}
-          {chars.toLocaleString()} chars
-          {!big && words > 0 && ` · ${readingMinutes(words)} min read`}
-        </span>
-        {!note.locked && !big && <GoalButton note={note} words={words} />}
-        {selected && <span className="text-fg">{selectionLabel(selected)}</span>}
-      </Group>
-      <Divider />
+      {counts && (
+        <>
+          <Group label="Position and counts">
+            <span className="max-md:hidden">
+              Ln {counts.line}, Col {counts.col}
+            </span>
+            <span className={counts.selected ? 'max-md:hidden' : undefined}>
+              {!counts.big && `${counts.words.toLocaleString()} words · `}
+              {counts.chars.toLocaleString()} chars
+              {!counts.big && counts.words > 0 && ` · ${readingMinutes(counts.words)} min read`}
+            </span>
+            {!note.locked && !big && <GoalButton note={note} words={words} />}
+            {counts.selected && <span className="text-fg">{selectionLabel(counts.selected)}</span>}
+          </Group>
+          <Divider />
+        </>
+      )}
       <Group label="Note settings">
         <button
           type="button"
@@ -296,7 +317,7 @@ function NoteInfo({ note }: { note: Note }) {
         >
           Spelling: {spellcheck ? 'on' : 'off'}
         </button>
-        <MoreSettings note={note} line={line} col={col} />
+        <MoreSettings note={note} position={counts} />
       </Group>
       {isLargeDoc(content.length) && (
         <span className="text-warn" title="Syntax highlighting is off to keep typing fast">
@@ -311,10 +332,11 @@ export function StatusBar() {
   const note = useAppStore(editingNote)
   return (
     // Wraps onto a second line rather than cutting text off when it runs out of room (larger
-    // text, wider letter and word spacing): the save state is always shown in full.
+    // text, wider letter and word spacing): the save state is always shown in full. On a phone
+    // held sideways it stops above the home bar, its colour carrying on under it.
     <footer
       aria-label="Status bar"
-      className="flex min-h-6 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap border-t border-border bg-bg-sunken px-3 text-ui-11 text-fg-faint tabular-nums"
+      className="flex min-h-[calc(1.5rem+env(safe-area-inset-bottom))] shrink-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap border-t border-border bg-bg-sunken px-3 pb-[env(safe-area-inset-bottom)] text-ui-11 text-fg-faint tabular-nums"
     >
       {note && <NoteInfo note={note} />}
       <div className="ml-auto flex shrink-0 items-center gap-2 bg-bg-sunken pl-2">

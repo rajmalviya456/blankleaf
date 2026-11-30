@@ -34,6 +34,20 @@ import { phoneStore } from './phoneStore'
 const LONG_PRESS_MS = 500
 const small = 'grid size-11 shrink-0 place-items-center rounded-lg text-fg-muted active:bg-bg-hover'
 
+/**
+ * Where focus goes as a row's tab closes, rather than to the sheet as a whole: the next row's
+ * Close, or the one before it, or else the sheet's first control.
+ */
+function focusAfterClose(button: HTMLElement): HTMLElement | null {
+  const row = button.closest('li')
+  const near = row?.nextElementSibling ?? row?.previousElementSibling
+  const close = near?.querySelector<HTMLElement>('[data-action="close"]')
+  if (close) return close
+  const sheet = button.closest('[role="dialog"]')
+  const controls = [...(sheet?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])]
+  return controls.find((b) => !row?.contains(b)) ?? null
+}
+
 function Row({ note, active }: { note: Note; active: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
     useSortable({ id: note.id })
@@ -52,6 +66,14 @@ function Row({ note, active }: { note: Note; active: boolean }) {
   useEffect(() => {
     if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
+  // Enter or Escape in the rename box: focus goes back to the title it stood in for.
+  const titleButton = useRef<HTMLButtonElement>(null)
+  const refocusTitle = useRef(false)
+  useEffect(() => {
+    if (renaming || !refocusTitle.current) return
+    refocusTitle.current = false
+    titleButton.current?.focus()
+  }, [renaming])
 
   return (
     <li
@@ -83,10 +105,12 @@ function Row({ note, active }: { note: Note; active: boolean }) {
               stopRenaming()
             }}
             onCancel={stopRenaming}
+            onKeyboardDone={() => (refocusTitle.current = true)}
           />
         </div>
       ) : (
         <button
+          ref={titleButton}
           type="button"
           aria-label={title}
           aria-current={active ? 'true' : undefined}
@@ -125,7 +149,13 @@ function Row({ note, active }: { note: Note; active: boolean }) {
       <button
         type="button"
         aria-label={`Close ${title}`}
-        onClick={() => requestCloseTab(note.id)}
+        data-action="close"
+        onClick={(e) => {
+          const next = focusAfterClose(e.currentTarget)
+          requestCloseTab(note.id)
+          // Closed (a pinned tab asks first): the row and this button go with it.
+          if (!s().session.openTabIds.includes(note.id)) next?.focus()
+        }}
         className={small}
       >
         <X size={17} />

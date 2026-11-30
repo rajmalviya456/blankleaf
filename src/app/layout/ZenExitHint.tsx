@@ -17,7 +17,7 @@ export function ZenExitHint() {
       <button
         type="button"
         onClick={() => getStore().getState().toggleZen()}
-        className="fixed right-3 top-[calc(env(safe-area-inset-top)+8px)] z-30 h-11 rounded-full border border-border bg-bg-elev/90 px-4 text-ui-14 text-fg-muted shadow"
+        className="fixed right-[calc(env(safe-area-inset-right)+0.75rem)] top-[calc(env(safe-area-inset-top)+8px)] z-30 h-11 rounded-full border border-border bg-bg-elev/90 px-4 text-ui-14 text-fg-muted shadow"
       >
         Exit zen
       </button>
