@@ -1,0 +1,10 @@
+import{F as e}from"./dist-Cf5BiwrY.js";import{n as t,t as n}from"./completion-DFsHIjpl.js";var r=e=>String(e).padStart(2,`0`);function i(){let e=new Date;return`${e.getFullYear()}-${r(e.getMonth()+1)}-${r(e.getDate())}`}var a=`| Column | Column |
+| ------ | ------ |
+|        |        |`,o=e=>()=>({text:e}),s=[{label:`Heading 1`,detail:`#`,text:o(`# `)},{label:`Heading 2`,detail:`##`,text:o(`## `)},{label:`Heading 3`,detail:`###`,text:o(`### `)},{label:`Bulleted list`,detail:`-`,text:o(`- `)},{label:`Numbered list`,detail:`1.`,text:o(`1. `)},{label:`Checklist`,detail:`to-do`,text:o(`- [ ] `)},{label:`Quote`,detail:`>`,text:o(`> `)},{label:`Code block`,detail:"```",text:()=>({text:"```\n\n```",cursor:4}),apart:`
+`},{label:`Table`,detail:`| |`,text:()=>({text:a,cursor:a.lastIndexOf(`
+`)+3}),apart:`
+
+`},{label:`Divider`,detail:`---`,text:(e,t)=>{let n=e.doc.lineAt(t);return{text:n.number>1&&e.doc.line(n.number-1).text.trim()!==``?`
+---
+`:`---
+`}}},{label:`Today’s date`,detail:`yyyy-mm-dd`,text:()=>({text:i()})}];function c(e){return(t,n,r,i)=>{let{text:a,cursor:o=a.length}=e.text(t.state,r-1),{doc:s}=t.state,c=s.lineAt(i),l=t.state.sliceDoc(i,c.to).trim(),u=c.number<s.lines&&s.line(c.number+1).text.trim()!==``,d=e.apart?l?e.apart:u?e.apart.slice(1):``:``;t.dispatch({changes:{from:r-1,to:i,insert:a+d},selection:{anchor:r-1+o},userEvent:`input.complete`})}}var l=s.map((e,t)=>({label:e.label,sortText:String(t).padStart(2,`0`),detail:e.detail,type:`text`,apply:c(e)})),u=new Set([`FencedCode`,`CodeBlock`,`CodeText`,`InlineCode`,`HTMLBlock`]);function d(t){if(t.state.readOnly)return null;let n=t.matchBefore(/\/[\p{L}\p{N} ’'-]*$/u);if(!n)return null;let r=t.state.doc.lineAt(n.from);if(r.text.slice(0,n.from-r.from).trim())return null;for(let r=e(t.state).resolveInner(n.from,-1);r;r=r.parent)if(u.has(r.name))return null;return{from:n.from+1,options:l,validFor:/^[\p{L}\p{N} ’'-]*$/u}}var f=[n,t.of(d)];export{s as SLASH_ITEMS,f as slashMenu,d as slashSource};
