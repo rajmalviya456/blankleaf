@@ -31,11 +31,19 @@ const peerjs = vi.hoisted(() => {
       this.emit('close')
     }
   }
+  const fake = {
+    loads: 0,
+    failNextLoad: false,
+    serverAnswers: true,
+    peers: [] as { destroyed: boolean }[],
+  }
   class Peer extends Emitter {
     destroyed = false
     constructor() {
       super()
-      queueMicrotask(() => this.emit('open'))
+      fake.peers.push(this)
+      // Registered with the signalling server straight away, if it answers at all.
+      if (fake.serverAnswers) queueMicrotask(() => this.emit('open'))
     }
     connect() {
       const dc = new Connection()
@@ -49,22 +57,54 @@ const peerjs = vi.hoisted(() => {
       this.destroyed = true
     }
   }
-  return { Peer, loads: 0 }
+  return Object.assign(fake, { Peer })
 })
 
 vi.mock('peerjs', () => {
   peerjs.loads++
-  // The first download fails, as it can on a flaky phone connection.
-  if (peerjs.loads === 1) throw new TypeError('Failed to fetch dynamically imported module')
+  // A download that fails, as it can on a flaky phone connection.
+  if (peerjs.failNextLoad) {
+    peerjs.failNextLoad = false
+    throw new TypeError('Failed to fetch dynamically imported module')
+  }
   return { Peer: peerjs.Peer }
+})
+
+afterEach(() => {
+  peerjs.serverAnswers = true
 })
 
 describe('peer transport', () => {
   it('loads PeerJS again after a failed download, so "Try again" can work', async () => {
+    peerjs.failNextLoad = true
     const t = createPeerTransport()
     await expect(t.connect('sender-peer')).rejects.toThrow()
     const conn = await t.connect('sender-peer')
     expect(peerjs.loads).toBe(2)
     expect(conn.send).toBeTypeOf('function')
+  })
+
+  it('gives up in time when the signalling server never answers, so the page offers Try again', async () => {
+    peerjs.serverAnswers = false
+    const t = createPeerTransport()
+    const outcome = await Promise.race([
+      t.connect('sender-peer', 200).catch((e: unknown) => e),
+      new Promise((r) => setTimeout(() => r('still opening a second later'), 1000)),
+    ])
+    // "Couldn’t reach the sharing service", with Try again.
+    expect(outcome).toMatchObject({ kind: 'unavailable' })
+    // And the half-made peer lets go of the signalling server.
+    expect(peerjs.peers.at(-1)?.destroyed).toBe(true)
+  })
+
+  it('sharing gives up in time too when the signalling server never answers, so it can try again', async () => {
+    peerjs.serverAnswers = false
+    const t = createPeerTransport({ hostTimeoutMs: 200 })
+    const outcome = await Promise.race([
+      t.host('sender-peer', () => {}).catch((e: unknown) => e),
+      new Promise((r) => setTimeout(() => r('still registering a second later'), 1000)),
+    ])
+    expect(outcome).toMatchObject({ kind: 'unavailable' })
+    expect(peerjs.peers.at(-1)?.destroyed).toBe(true)
   })
 })

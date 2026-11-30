@@ -1,12 +1,13 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DB_NAME, openDb, type BlankleafDB } from '../../db/db'
-import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
+import { DEFAULT_SETTINGS, editorFontStack, newNoteDraft } from '../../domain/defaults'
 import type { Note } from '../../domain/types'
 import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from './crypto'
-import { createShareHost, type ShareHost } from './host'
+import { COOL_DOWN_START_MS, createShareHost, type ShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
+import { createReceiver } from './receiver'
 import { BrokenShareLink, ShareView } from './ShareView'
 import { TransportError, type ShareTransport } from './transport'
 
@@ -190,6 +191,30 @@ describe('ShareView', () => {
     for (const name of [/download/i, /save to my notes/i, /close/i])
       expect(screen.getByRole('button', { name }).className).toContain('max-sm:h-11')
   })
+
+  it('on a phone the lock stays beside the banner’s words, not on a line of its own', async () => {
+    const t = createMemoryTransport()
+    const created = await host(t).create(note(), { expiresInMs: 300_000, password: null })
+    view(t, created.link)
+    await screen.findByRole('button', { name: /save to my notes/i })
+    const banner = document.querySelector('[data-banner]') as HTMLElement
+    // The banner takes a whole line there: anything before it in the header would be left on a
+    // line by itself, so the lock goes inside it.
+    expect(banner.querySelector('svg.lucide-lock')).not.toBeNull()
+    expect(banner.parentElement?.firstElementChild).toBe(banner)
+  })
+
+  it('the password field has an outline that stands out (3:1), not the faint divider colour', async () => {
+    const t = createMemoryTransport()
+    const created = await host(t).create(note(), {
+      expiresInMs: 300_000,
+      password: 'kq7m-x3vr-p9tz',
+    })
+    view(t, created.link)
+    const field = screen.getByLabelText(/^password$/i)
+    expect(field).toHaveClass('border-border-field')
+    expect(field).not.toHaveClass('border-border')
+  })
 })
 
 describe('screen readers and keyboards', () => {
@@ -272,6 +297,57 @@ describe('screen readers and keyboards', () => {
   })
 })
 
+describe('a cool-down after too many wrong passwords', () => {
+  /** Someone else with the link tries a wrong password, and hears back from the sender. */
+  async function someoneGuessesWrong(link: string, t: ShareTransport) {
+    const r = createReceiver({ parts: parseShareHash(new URL(link).hash)!, transport: t })
+    await new Promise<void>((resolve) => {
+      r.subscribe(() => {
+        if (r.state().s === 'wrong-password') resolve()
+      })
+      r.submitPassword('not-the-password')
+    })
+    r.dispose()
+  }
+
+  /**
+   * Five wrong tries (by anyone) start a cool-down, in which the sender's browser says to wait
+   * before it looks at a password. This recipient then types the right one.
+   */
+  async function rightPasswordDuringCoolDown() {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const t = createMemoryTransport()
+    const { link } = await host(t).create(note(), {
+      expiresInMs: 3_600_000,
+      password: 'kq7m-x3vr-p9tz',
+    })
+    for (let i = 0; i < 5; i++) await someoneGuessesWrong(link, t)
+    const { user } = view(t, link)
+    await user.type(screen.getByLabelText(/^password$/i), 'kq7mx3vrp9tz{Enter}')
+    await screen.findByText(/too many wrong attempts/i)
+    return user
+  }
+
+  it('says to wait, with the time left, and doesn’t call the password wrong', async () => {
+    await rightPasswordDuringCoolDown()
+    expect(screen.getByText(/too many wrong attempts/i)).toHaveTextContent(/try again in 0:30/i)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByLabelText(/^password$/i)).toBeValid()
+  })
+
+  it('after the cool-down, no alert: the password typed meanwhile opens the note', async () => {
+    const user = await rightPasswordDuringCoolDown()
+    await user.type(screen.getByLabelText(/^password$/i), 'kq7mx3vrp9tz')
+    act(() => void vi.advanceTimersByTime(COOL_DOWN_START_MS))
+    expect(screen.queryByText(/too many wrong attempts/i)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByLabelText(/^password$/i)).toBeValid()
+    await user.click(screen.getByRole('button', { name: 'Open note' }))
+    const editor = await screen.findByRole('textbox', { name: /shared note/i })
+    expect(editor).toHaveTextContent('const retry = 3')
+  })
+})
+
 describe('landmarks and keyboard reach (axe)', () => {
   const soon = () => (Math.ceil(Date.now() / 1000) + 300).toString(36)
 
@@ -298,6 +374,17 @@ describe('landmarks and keyboard reach (axe)', () => {
     expect(main).toHaveAttribute('tabindex', '0')
     // Read-only task boxes are named by their item.
     expect(await screen.findByRole('checkbox', { name: 'call mum' })).toBeDisabled()
+  })
+
+  it('shows the text in the editor’s font (monospace), not the page’s', async () => {
+    const t = createMemoryTransport()
+    const created = await host(t).create(note(), { expiresInMs: 300_000, password: null })
+    view(t, created.link)
+    const text = await screen.findByRole('textbox', { name: 'Shared note' })
+    const font = text.closest<HTMLElement>('[style*="--editor-font:"]')
+    expect(font?.style.getPropertyValue('--editor-font')).toBe(
+      editorFontStack(DEFAULT_SETTINGS.editorFont),
+    )
   })
 
   it('the source view’s text takes focus, and Tab moves on (it doesn’t indent)', async () => {
@@ -347,6 +434,17 @@ describe('a way out of every state', () => {
     view(pending, link('n'))
     await screen.findByRole('heading', { name: /connecting|opening/i })
     expect(out()).toBeInTheDocument()
+  })
+
+  it('even when the card is taller than the screen (400% zoom, a phone on its side)', async () => {
+    view(createMemoryTransport(), link('p'))
+    await screen.findByRole('heading', { name: /password/i })
+    // The page itself never scrolls (src/styles/index.css): the card's area has to.
+    const main = screen.getByRole('main')
+    expect(main).toHaveClass('h-dvh', 'overflow-y-auto')
+    expect(main).toContainElement(out())
+    // Where it fits, it stays where it was: centred, a little way down.
+    expect(main.firstElementChild).toHaveClass('mx-auto', 'mt-[14vh]')
   })
 })
 

@@ -1,6 +1,8 @@
-import { act, render, screen, within } from '@testing-library/react'
+import type { EditorView } from '@codemirror/view'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ShareRow } from '../../db/db'
+import { setActiveView } from '../editor/activeView'
 import { toastStore } from '../../ui/toast'
 import type { ShareHost } from './host'
 import { SharesIndicator } from './SharesIndicator'
@@ -30,9 +32,15 @@ const row = (patch: Partial<ShareRow>): ShareRow => ({
 
 function fakeHost(initial: ShareRow[]) {
   let rows = initial
+  let reconnecting: readonly string[] = []
   const listeners = new Set<() => void>()
   const host = {
     active: () => rows,
+    reconnecting: () => reconnecting,
+    setReconnecting(ids: string[]) {
+      reconnecting = ids
+      listeners.forEach((cb) => cb())
+    },
     subscribe: (cb: () => void) => {
       listeners.add(cb)
       return () => listeners.delete(cb)
@@ -120,5 +128,41 @@ describe('SharesIndicator', () => {
     await user.click(within(pop).getByRole('button', { name: /stop sharing/i }))
     expect(host.stop).toHaveBeenCalled()
     expect(toastStore.getState().toasts.at(-1)?.msg).toMatch(/share ended/i)
+  })
+
+  it('Stop sharing hands focus to the next share, then to the note once none are left', async () => {
+    fakeHost([row({ title: 'plans' }), row({ title: 'logs' })])
+    const note = document.createElement('textarea')
+    document.body.append(note)
+    setActiveView({ focus: () => note.focus() } as unknown as EditorView)
+    try {
+      render(<SharesIndicator />)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: /sharing 2 notes/i }))
+      const pop = await screen.findByRole('dialog', { name: /active shares/i })
+      await user.click(within(pop).getAllByRole('button', { name: /stop sharing/i })[0])
+      const left = within(pop).getByRole('button', { name: /stop sharing/i })
+      await waitFor(() => expect(document.activeElement).not.toBe(document.body))
+      expect(left).toHaveFocus()
+      await user.click(left)
+      await waitFor(() => expect(note).toHaveFocus())
+    } finally {
+      setActiveView(null)
+      note.remove()
+    }
+  })
+
+  it('says when a share can’t be reached because this window is reconnecting', async () => {
+    const r = row({ title: 'plans' })
+    const host = fakeHost([r])
+    render(<SharesIndicator />)
+    act(() => host.setReconnecting([r.id]))
+    const button = screen.getByRole('button', { name: 'Sharing 1 note · reconnecting…' })
+    await userEvent.setup().click(button)
+    const pop = await screen.findByRole('dialog', { name: /active shares/i })
+    expect(within(pop).getByText(/reconnecting/i)).toBeInTheDocument()
+    act(() => host.setReconnecting([]))
+    expect(screen.getByRole('button', { name: /sharing 1 note · 4:0\d left/i })).toBeInTheDocument()
+    expect(within(pop).queryByText(/reconnecting/i)).toBeNull()
   })
 })

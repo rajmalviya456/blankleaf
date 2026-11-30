@@ -167,10 +167,22 @@ export const unnestListItem = ({ state, dispatch }: EditorView): boolean => {
   return true
 }
 
+/**
+ * A key's command that writes into the note. In a read-only view (a shared note's source) it
+ * does nothing and returns false: the text stays as the sender wrote it, and Tab moves on.
+ */
+export function unlessReadOnly<T extends { state: EditorState }>(run: (target: T) => boolean) {
+  return (target: T): boolean => !target.state.readOnly && run(target)
+}
+
 export const markdownKeys = Prec.high(
   keymap.of([
-    ...MARKDOWN_SHORTCUTS.map(({ key, run }) => ({ key, run, preventDefault: true })),
+    ...MARKDOWN_SHORTCUTS.map(({ key, run }) => ({
+      key,
+      run: unlessReadOnly(run),
+      preventDefault: true,
+    })),
     // Off a list item these return false, and Tab indents (or tidies a table) as usual.
-    { key: 'Tab', run: nestListItem, shift: unnestListItem },
+    { key: 'Tab', run: unlessReadOnly(nestListItem), shift: unlessReadOnly(unnestListItem) },
   ]),
 )

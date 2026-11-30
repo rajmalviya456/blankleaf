@@ -1,11 +1,11 @@
 import { openDb, type BlankleafDB } from '../../db/db'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
-import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from './crypto'
+import { __setPbkdf2Iterations, deriveSecrets, PBKDF2_ITERATIONS } from './crypto'
 import { createShareHost, type ShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
 import { createReceiver, type ReceiveState } from './receiver'
-import type { ShareTransport } from './transport'
+import { TransportError, type Conn, type ShareTransport } from './transport'
 
 beforeAll(() => __setPbkdf2Iterations(1000))
 afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
@@ -147,5 +147,65 @@ describe('receiver', () => {
     })
     cleanups.push(() => r.dispose())
     await vi.waitFor(() => expect(r.state().s).toBe('waiting'), { timeout: 2000 })
+  })
+})
+
+describe('after the share page is left', () => {
+  // "Go to my notes" (or StrictMode's discarded first mount) disposes the receiver, and the tab
+  // goes on to run the app: from then on nothing may reach the signalling server.
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  /** A link good for five more minutes, to a sender who isn't online. */
+  const link = (flag: 'n' | 'p') =>
+    `https://x.dev/#/s/${'A'.repeat(43)}.${Math.ceil(Date.now() / 1000 + 300).toString(36)}.${flag}`
+
+  it('a connection still being made ends quietly: no retry, no new connection', async () => {
+    const t = createMemoryTransport()
+    let fail: (e: unknown) => void = () => {}
+    const connect = vi
+      .spyOn(t, 'connect')
+      .mockImplementation(() => new Promise<Conn>((_, reject) => (fail = reject)))
+    const { r } = receive(t, link('n'), { retryMs: 10 })
+    await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(1))
+    r.dispose()
+    fail(new TransportError('offline'))
+    await pause(100)
+    expect(connect).toHaveBeenCalledTimes(1)
+    expect(r.state().s).toBe('connecting')
+  })
+
+  it('a reply still awaited ends quietly: no retry, no new connection', async () => {
+    const t = createMemoryTransport()
+    const url = link('n')
+    const parts = parseShareHash(new URL(url).hash)!
+    const { peerId } = await deriveSecrets(parts.key, parts.exp, null)
+    // A sender that takes the connection and hasn't answered yet.
+    const hello = vi.fn()
+    const sender = await t.host(peerId, (c) => c.onMessage(hello))
+    cleanups.push(() => sender.stop())
+    const connect = vi.spyOn(t, 'connect')
+    const { r } = receive(t, url, { retryMs: 10 })
+    await vi.waitFor(() => expect(hello).toHaveBeenCalled())
+    r.dispose()
+    await pause(100)
+    expect(connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('a password still being worked out connects to no one', async () => {
+    const t = createMemoryTransport()
+    const connect = vi.spyOn(t, 'connect')
+    const { r } = receive(t, link('p'), { retryMs: 10 })
+    r.submitPassword('kq7m-x3vr-p9tz')
+    r.dispose()
+    await pause(100)
+    expect(connect).not.toHaveBeenCalled()
+  })
+
+  it('a receiver dropped straight away (StrictMode’s first mount) connects to no one', async () => {
+    const t = createMemoryTransport()
+    const connect = vi.spyOn(t, 'connect')
+    const { r } = receive(t, link('n'), { retryMs: 10 })
+    r.dispose()
+    await pause(100)
+    expect(connect).not.toHaveBeenCalled()
   })
 })

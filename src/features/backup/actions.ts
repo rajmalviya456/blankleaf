@@ -3,6 +3,7 @@ import { OPENABLE_EXTENSIONS } from '../../domain/languages'
 import { deleteVersions, importVersions } from '../../db/versionsRepo'
 import { scrubJournals } from '../../store/journal'
 import { forgetState } from '../editor/historyCache'
+import { getShareHost } from '../share/shareStore'
 import { getActiveDb } from '../../store/dataReset'
 import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
@@ -224,6 +225,17 @@ export async function applyImport(plan: ImportPlan, restoreDeleted: boolean): Pr
   for (const n of newlyLocked) {
     forgetState(n.id)
     scrubJournals(n.id)
+  }
+  // Their links stop too, and the copies stored for them go (as locking here does).
+  const host = getShareHost()
+  if (host && newlyLocked.length) {
+    const ids = new Set(newlyLocked.map((n) => n.id))
+    await Promise.all(
+      host
+        .active()
+        .filter((s) => ids.has(s.noteId))
+        .map((s) => host.stop(s.id)),
+    )
   }
   if (restoreDeleted && plan.deletedRestorable.length) {
     await getActiveDb()?.tombstones.bulkDelete(plan.deletedRestorable.map((n) => n.id))

@@ -97,6 +97,9 @@ export function createReceiver(o: {
     })
 
   const attempt = async () => {
+    // The page was left (Go to my notes, or StrictMode's first mount), maybe while the password
+    // was still being worked out: this tab runs the app now, so connect to no one.
+    if (disposed) return
     const id = ++attemptId
     clearTimeout(retryTimer)
     if (isExpired()) return set({ s: 'expired' })
@@ -135,7 +138,9 @@ export function createReceiver(o: {
           return set({ s: 'stopped' })
       }
     } catch (e) {
-      if (id !== attemptId) return
+      // A newer attempt took over, or the page was left mid-way: this one ends quietly, with
+      // no retry.
+      if (id !== attemptId || disposed) return
       const kind = e instanceof TransportError ? e.kind : 'unavailable'
       if (kind === 'offline') {
         if (isExpired()) return set({ s: 'expired' })

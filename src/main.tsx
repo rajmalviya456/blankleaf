@@ -17,6 +17,7 @@ import { createShareHost } from './features/share/host'
 import { SHARE_HASH_PREFIX } from './features/share/link'
 import { pickTransport } from './features/share/pickTransport'
 import { takeShareEntry } from './features/share/shareEntry'
+import { showShareLoadFailed } from './features/share/shareLoadFailed'
 import { setShareHost } from './features/share/shareStore'
 import { stopSharesOfDeletedNotes } from './features/share/stopSharesOfDeletedNotes'
 import { setPersistentStorageStatus } from './lib/storageStatus'
@@ -115,8 +116,14 @@ async function main() {
     systemPrefersDark(),
     false,
   )
-  const { showSharePage } = await import('./features/share/sharePage')
-  showSharePage(rootEl(), share, (addNote) => void bootApp({ addNote }))
+  const page = await import('./features/share/sharePage').catch((e: unknown) => {
+    console.error('Blankleaf: the share page failed to load', e)
+    return null
+  })
+  // Its code didn't download (a flaky connection, or a deploy since the link was opened): say
+  // so, rather than leave the first paint up with the link already out of the address bar.
+  if (!page) return showShareLoadFailed(rootEl(), () => void bootApp())
+  page.showSharePage(rootEl(), share, (addNote) => void bootApp({ addNote }))
 }
 
 // A share link pasted into an already-open Blankleaf tab only changes the hash; reload so it

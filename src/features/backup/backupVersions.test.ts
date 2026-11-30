@@ -5,6 +5,14 @@ import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import { registerStorage } from '../../store/dataReset'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
+import { toB64url } from '../share/b64'
+import { deriveSecrets } from '../share/crypto'
+import { createShareHost } from '../share/host'
+import { parseShareHash } from '../share/link'
+import { createMemoryTransport } from '../share/memoryTransport'
+import { isReply, type Reply } from '../share/protocol'
+import { setShareHost } from '../share/shareStore'
+import type { ShareTransport } from '../share/transport'
 import { applyImport, exportAll } from './actions'
 import { backupText, buildBackup, parseBackup, planImport } from './backup'
 import * as download from './download'
@@ -137,4 +145,53 @@ describe('importing a locked copy of a note', () => {
     expect(store.getState().notes[id].locked).toBeTruthy()
     expect(await listVersions(db, id)).toEqual([])
   })
+
+  it('stops its shares, and their stored copies go, as locking it here does', async () => {
+    const store = initStore(createAppStore())
+    const id = store.getState().newNote({ content: 'secret plans' })
+    const t = createMemoryTransport()
+    const host = createShareHost({
+      db,
+      transport: t,
+      appUrl: 'https://x.dev/blankleaf/',
+      channel: null,
+      closeAfterReplyMs: 10,
+    })
+    setShareHost(host)
+    try {
+      const shared = await host.create(store.getState().notes[id], {
+        expiresInMs: 300_000,
+        password: null,
+      })
+      const lockedCopy = {
+        ...store.getState().notes[id],
+        content: '',
+        updatedAt: Date.now() + 60_000,
+        locked: { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: id },
+      }
+      const plan = planImport(store.getState().notes, new Set(), {
+        schemaVersion: 1,
+        exportedAt: lockedCopy.updatedAt,
+        notes: [lockedCopy],
+        settings: DEFAULT_SETTINGS,
+      } as never)
+      await applyImport(plan, false)
+      expect(host.active()).toEqual([])
+      expect(await db.shares.get(shared.id)).toBeUndefined()
+      expect(await ask(t, shared.link)).toEqual({ type: 'stopped' })
+    } finally {
+      host.dispose()
+      setShareHost(null)
+    }
+  })
 })
+
+/** What a share link answers someone opening it now (a link without a password). */
+async function ask(t: ShareTransport, link: string): Promise<Reply> {
+  const parts = parseShareHash(new URL(link).hash)!
+  const s = await deriveSecrets(parts.key, parts.exp, null)
+  const conn = await t.connect(s.peerId, 500)
+  const reply = new Promise<Reply>((resolve) => conn.onMessage((m) => isReply(m) && resolve(m)))
+  conn.send({ type: 'hello', v: 1, readToken: toB64url(s.readToken) })
+  return reply
+}

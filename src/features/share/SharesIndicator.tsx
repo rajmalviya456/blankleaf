@@ -1,18 +1,33 @@
 import * as Popover from '@radix-ui/react-popover'
 import { Share2 } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { ShareRow } from '../../db/db'
+import { refocus } from '../../ui/refocus'
 import { toast } from '../../ui/toast'
+import { getActiveView } from '../editor/activeView'
 import { useCountdown } from './countdown'
+import { getShareHost } from './shareStore'
 import { useActiveShares } from './useActiveShares'
 import { ActiveSharesList } from './ActiveSharesList'
+
+const NONE: readonly string[] = []
+
+/** Shares this window can't register with the sharing service yet (it keeps trying). */
+function useReconnecting(): readonly string[] {
+  return useSyncExternalStore(
+    (cb) => getShareHost()?.subscribe(cb) ?? (() => {}),
+    () => getShareHost()?.reconnecting() ?? NONE,
+  )
+}
 
 /** Status-bar "Sharing N notes" indicator with a popover of every active share (spec §5.2). */
 export function SharesIndicator() {
   const shares = useActiveShares()
+  const reconnecting = useReconnecting()
   const soonest = shares[0]
   const { label } = useCountdown(soonest?.expiresAt ?? 0)
   const previous = useRef<ShareRow[]>(shares)
+  const trigger = useRef<HTMLButtonElement>(null)
 
   // A share that disappears has ended (expired or stopped, here or in another window).
   useEffect(() => {
@@ -28,14 +43,17 @@ export function SharesIndicator() {
   }, [shares])
 
   if (!soonest) return null
+  // While this window can't get through to the sharing service, its links can't be opened.
+  const down = shares.filter((r) => reconnecting.includes(r.id)).length
   const text =
     shares.length === 1
-      ? `Sharing 1 note · ${label} left`
-      : `Sharing ${shares.length} notes · next ends in ${label}`
+      ? `Sharing 1 note · ${down ? 'reconnecting…' : `${label} left`}`
+      : `Sharing ${shares.length} notes · ${down ? `${down} reconnecting…` : `next ends in ${label}`}`
 
   return (
     <Popover.Root>
       <Popover.Trigger
+        ref={trigger}
         aria-label={text}
         className="flex items-center gap-1 rounded px-1.5 py-0.5 text-accent tabular-nums hover:bg-bg-hover"
       >
@@ -51,10 +69,18 @@ export function SharesIndicator() {
           role="dialog"
           className="z-50 w-80 overflow-hidden rounded-lg border border-border bg-bg-elev shadow-xl outline-none"
         >
-          <div className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-fg-faint">
+          <div className="border-b border-border px-3 py-2 text-ui-11 font-semibold uppercase tracking-wider text-fg-faint">
             Active shares
           </div>
-          <ActiveSharesList shares={shares} />
+          <ActiveSharesList
+            shares={shares}
+            reconnecting={reconnecting}
+            onLastStopped={() => {
+              // Back to the indicator; with no shares left it's gone too, so to the note.
+              if (getShareHost()?.active().length && refocus(trigger.current)) return
+              getActiveView()?.focus()
+            }}
+          />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

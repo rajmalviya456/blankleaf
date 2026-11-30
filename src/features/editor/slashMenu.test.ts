@@ -45,6 +45,19 @@ function pick(v: EditorView, label: string) {
 }
 
 describe('slash menu', () => {
+  it('stays shut in a read-only view, like a shared note’s source', () => {
+    const v = new EditorView({
+      state: EditorState.create({
+        doc: '/',
+        selection: { anchor: 1 },
+        extensions: [markdown({ base: markdownLanguage }), EditorState.readOnly.of(true)],
+      }),
+      parent: document.body,
+    })
+    expect(suggest(v)).toBeNull()
+    v.destroy()
+  })
+
   it('opens for / at the start of a line, and only there', () => {
     expect(suggest(editor('/'))?.options.length).toBe(SLASH_ITEMS.length)
     expect(suggest(editor('  /he'))).not.toBeNull()
