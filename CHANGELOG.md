@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.7](https://github.com/rajmalviya456/blankleaf/compare/v1.25.6...v1.25.7) (2026-11-30)
+
+
+### Bug Fixes
+
+* rounds 29–36 — counts, spell, print, toolbar, shortcuts, tags, titles, drag and drop ([#149](https://github.com/rajmalviya456/blankleaf/issues/149)) ([9db83f9](https://github.com/rajmalviya456/blankleaf/commit/9db83f97085f4bddcfc571e27bbfc44a0d67ecc5))
+
 ## [1.25.6](https://github.com/rajmalviya456/blankleaf/compare/v1.25.5...v1.25.6) (2026-11-30)
 
 
