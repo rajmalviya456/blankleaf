@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { App } from '../../app/App'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
@@ -29,6 +31,56 @@ describe('MarkdownPreview', () => {
     expect(screen.queryByText('[ ]')).toBeNull()
     fireEvent.click(boxes[0])
     expect(ticked).toEqual([0])
+  })
+
+  it('shows a tick at once, then follows the text: undone, the box is empty again', () => {
+    const tick = vi.fn()
+    const { rerender } = render(<MarkdownPreview source="- [ ] a" onToggleTask={tick} />)
+    const box = screen.getByRole('checkbox', { name: 'a' })
+    fireEvent.click(box)
+    expect(tick).toHaveBeenCalledWith(0)
+    expect(box).toBeChecked()
+    rerender(<MarkdownPreview source="- [x] a" onToggleTask={tick} />)
+    expect(box).toBeChecked()
+    // Cmd+Z in the editor beside it.
+    rerender(<MarkdownPreview source="- [ ] a" onToggleTask={tick} />)
+    expect(box).not.toBeChecked()
+  })
+
+  it('doesn’t pass a tick on to the next item when a line above goes', () => {
+    const tick = vi.fn()
+    const { rerender } = render(
+      <MarkdownPreview source={'- [ ] milk\n- [ ] eggs'} onToggleTask={tick} />,
+    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'milk' }))
+    rerender(<MarkdownPreview source={'- [x] milk\n- [ ] eggs'} onToggleTask={tick} />)
+    rerender(<MarkdownPreview source="- [ ] eggs" onToggleTask={tick} />)
+    const eggs = screen.getByRole('checkbox', { name: 'eggs' })
+    expect(eggs).not.toBeChecked()
+    fireEvent.click(eggs)
+    expect(eggs).toBeChecked()
+  })
+
+  it('shows checklists with blank lines between items as boxes, without bullets', () => {
+    // The stylesheet's list rules (the test setup leaves CSS out).
+    const css = readFileSync(join(process.cwd(), 'src/styles/index.css'), 'utf8')
+    const style = document.createElement('style')
+    style.textContent = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*\}/g)]
+      .filter(([rule, selector]) => selector.includes('.md-preview') && rule.includes('list-style'))
+      .map(([rule]) => rule)
+      .join('\n')
+    document.head.append(style)
+    const { container } = render(
+      <MarkdownPreview
+        source={'- [ ] tight\n- [x] list\n\nAnd:\n\n- [ ] loose\n\n- [ ]\n\n- plain'}
+      />,
+    )
+    const items = [...container.querySelectorAll('li')]
+    const bullet = (li: Element) => getComputedStyle(li).listStyleType
+    expect(items.slice(0, 4).map(bullet)).toEqual(['none', 'none', 'none', 'none'])
+    // An item without a box keeps its bullet.
+    expect(bullet(items[4])).not.toBe('none')
+    style.remove()
   })
 
   it('names read-only task boxes by their item too (shared, printed and exported notes)', async () => {
@@ -87,6 +139,32 @@ describe('MarkdownPreview', () => {
     )
     expect(container.querySelectorAll('[class*="hljs-"]')).toHaveLength(0)
     expect(container.textContent).toContain('plain words')
+  })
+
+  it('breaks a line at <br>, in table cells too, and keeps other HTML out', () => {
+    const { container } = render(
+      <MarkdownPreview
+        source={
+          'one<br>two<BR/>three<br />four\n\n| a |\n|---|\n| x<br>y |\n\nno<br onclick="alert(1)">way'
+        }
+      />,
+    )
+    const [first, last] = container.querySelectorAll('p')
+    expect(first.innerHTML).toBe('one<br>two<br>three<br>four')
+    expect(container.querySelector('td')?.innerHTML).toBe('x<br>y')
+    expect(last.innerHTML).toBe('noway')
+  })
+
+  it('lets the keyboard scroll code blocks and tables sideways', () => {
+    render(
+      <MarkdownPreview source={'```js\nconst x = 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |'} />,
+    )
+    const code = screen.getByRole('group', { name: 'Code' })
+    expect(code.tagName).toBe('PRE')
+    expect(code).toHaveAttribute('tabindex', '0')
+    const table = screen.getByRole('group', { name: 'Table' })
+    expect(table).toHaveAttribute('tabindex', '0')
+    expect(within(table).getByRole('table')).toBeInTheDocument()
   })
 
   it('opens links in a new tab safely', () => {
@@ -149,6 +227,43 @@ describe('footnotes and other in-page links', () => {
     const ids = [...container.querySelectorAll('[id]')].map((e) => e.id)
     expect(ids.length).toBeGreaterThan(0)
     for (const id of ids) expect(id).toMatch(/^user-content-(?!user-content-)/)
+  })
+
+  it('go to a heading, and take the focus there', () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const { container } = render(
+      <MarkdownPreview
+        source={'[Go](#setup) or [Café](#café-au-lait)\n\n# Setup\n\n## Café au lait'}
+      />,
+    )
+    const go = screen.getByRole('link', { name: 'Go' })
+    fireEvent.click(go)
+    const setup = screen.getByRole('heading', { name: 'Setup' })
+    expect(container.querySelector(go.getAttribute('href')!)).toBe(setup)
+    expect(scroll.mock.contexts).toContain(setup)
+    expect(setup).toHaveFocus()
+    // Spelled with accents, the link comes encoded (#caf%C3%A9-au-lait), as in the address bar.
+    fireEvent.click(screen.getByRole('link', { name: 'Café' }))
+    expect(screen.getByRole('heading', { name: 'Café au lait' })).toHaveFocus()
+    expect(location.hash).toBe('')
+    scroll.mockRestore()
+  })
+
+  it('name headings the way GitHub does', () => {
+    const { container } = render(
+      <MarkdownPreview
+        source={
+          '# Hello, World!\n\n## Hello, World!\n\n### What’s new? (v2.0)\n\n## Notes\n\n## Notes'
+        }
+      />,
+    )
+    expect([...container.querySelectorAll('h1, h2, h3')].map((h) => h.id)).toEqual([
+      'user-content-hello-world',
+      'user-content-hello-world-1',
+      'user-content-whats-new-v20',
+      'user-content-notes',
+      'user-content-notes-1',
+    ])
   })
 
   it('work as plain anchors in an exported page', async () => {

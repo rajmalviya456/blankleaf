@@ -13,7 +13,10 @@ export function calmDelay(length: number): number {
   return Math.min(MAX_DELAY_MS, 150 + Math.round(length / 1000))
 }
 
-/** `value`, but for large text only once it has stopped changing for a moment. */
+/**
+ * `value`, but for large text only once it has stopped changing for a moment. Until then it's
+ * the text last shown, also when the text has only just grown large.
+ */
 export function useCalmValue(value: string): string {
   const delay = calmDelay(value.length)
   const [calm, setCalm] = useState(value)
@@ -23,6 +26,8 @@ export function useCalmValue(value: string): string {
     const t = setTimeout(() => startTransition(() => setCalm(value)), delay)
     return () => clearTimeout(t)
   }, [value, delay])
-  const deferred = useDeferredValue(value)
-  return delay ? calm : deferred
+  const shown = useDeferredValue(delay ? calm : value)
+  // Small text is shown as it's typed: kept, for when it grows large.
+  if (!delay && calm !== shown) setCalm(shown)
+  return shown
 }

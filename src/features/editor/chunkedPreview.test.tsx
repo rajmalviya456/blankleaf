@@ -38,6 +38,30 @@ describe('preview of a big note', () => {
     expect(after.replace('- [x] task 150\n', '- [ ] task 150\n')).toBe(content)
   })
 
+  it('keeps its place when the note grows big enough to be drawn in chunks', async () => {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    let text = '# Big\n\n'
+    for (let i = 0; text.length < 19_800; i++) text += `Paragraph ${i} has some words.\n\n`
+    const id = s().newNote({ content: text, mode: 'markdown', language: 'markdown' })
+    s().setViewState(id, { previewMode: 'split' })
+    render(<App />)
+    const pane = await screen.findByRole('region', { name: /^Preview:/ })
+    await within(pane).findByText('Paragraph 10 has some words.')
+    pane.scrollTop = 5000
+    // As in a browser: once the page is shorter than where it was scrolled to, the scroll follows.
+    const layout = new MutationObserver(() => {
+      pane.scrollTop = Math.min(pane.scrollTop, pane.textContent!.length)
+    })
+    layout.observe(pane, { childList: true, subtree: true, characterData: true })
+    act(() => s().updateContent(id, text + 'More words.\n\n'.repeat(40)))
+    await waitFor(() =>
+      expect(pane.querySelectorAll('.md-preview-chunked > .md-preview').length).toBeGreaterThan(1),
+    )
+    layout.disconnect()
+    expect(pane.scrollTop).toBe(5000)
+  })
+
   it('is drawn whole when it uses footnotes', async () => {
     const store = initStore(createAppStore())
     const id = store.getState().newNote({
