@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import * as backupKey from './backupKey'
 import { BackupPasswordDialog } from './BackupPasswordDialog'
 import { backupPasswordStore } from './backupPasswordStore'
 
@@ -64,4 +65,21 @@ it('takes the mistake away as soon as it’s fixed, and can then save', async ()
   expect(repeat).toHaveAttribute('aria-invalid', 'false')
   expect(repeat).not.toHaveAccessibleDescription('The passwords don’t match.')
   expect(save).toBeEnabled()
+})
+
+it('keeps focus on its button while the password is saved, and after that fails', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  // Fails once the page has redrawn, when a button that has focus may lose it.
+  vi.spyOn(backupKey, 'setBackupPassword').mockImplementation(async () => {
+    await new Promise((r) => setTimeout(r, 50))
+    throw new Error('no room')
+  })
+  const user = userEvent.setup()
+  const { d, password, repeat, save } = await openDialog()
+  await user.type(password, 'correct horse')
+  await user.type(repeat, 'correct horse')
+  await user.click(save)
+  expect(await within(d).findByRole('alert')).toHaveTextContent('couldn’t be saved')
+  expect(save).toHaveFocus()
+  vi.restoreAllMocks()
 })

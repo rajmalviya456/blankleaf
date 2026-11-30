@@ -49,7 +49,7 @@ import { Fragment, useRef, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 import { isVoiceSupported, toggleVoice, voiceStore } from '../voice/voice'
 import { EDITOR_FONT_MAX, EDITOR_FONT_MIN } from '../../domain/defaults'
-import { exportNote } from '../backup/actions'
+import { exportNote } from '../backup/backupActions'
 import { exportNoteAs } from '../export/exportNote'
 import { getActiveView, noteForView, useActiveView, useActiveViewValue } from '../editor/activeView'
 import { printStore } from '../print/printStore'
@@ -106,6 +106,7 @@ function Btn({
   focusableWhenDisabled,
   pressed,
   keys,
+  tip,
   danger,
 }: {
   icon: LucideIcon
@@ -120,6 +121,8 @@ function Btn({
   pressed?: boolean
   /** Keyboard shortcut shown in the tooltip. */
   keys?: string
+  /** A tooltip other than the name: what a toggle does next. */
+  tip?: string
   /** Destructive: turns red on hover and focus. */
   danger?: boolean
 }) {
@@ -131,7 +134,7 @@ function Btn({
     <button
       type="button"
       aria-label={label}
-      title={keys ? `${label} (${keys})` : label}
+      title={tip ?? (keys ? `${label} (${keys})` : label)}
       aria-pressed={pressed}
       aria-disabled={off || undefined}
       disabled={disabled && !off}
@@ -468,12 +471,22 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
       />
       <SymbolPicker className={btn} view={view} />
       {!compact && fold < 3 && (
-        <Btn icon={Maximize2} label="Zen mode" onClick={() => getStore().getState().toggleZen()} />
+        <Btn
+          icon={Maximize2}
+          label="Zen mode"
+          onClick={() => {
+            getStore().getState().toggleZen()
+            // Zen hides the toolbar, this button with it: back to the note to keep writing.
+            setTimeout(() => getActiveView()?.focus())
+          }}
+        />
       )}
       {!compact && fold < 3 && isVoiceSupported() && (
         <Btn
           icon={Mic}
-          label={listening ? 'Stop voice typing' : 'Start voice typing'}
+          // One name, on or off: pressed says which.
+          label="Voice typing"
+          tip={listening ? 'Stop voice typing' : 'Start voice typing'}
           pressed={listening}
           disabled={off}
           onClick={() => toggleVoice(view)}

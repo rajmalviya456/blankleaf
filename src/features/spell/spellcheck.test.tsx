@@ -60,6 +60,12 @@ describe('spell check', () => {
     expect(container.querySelector('.cm-content')).toHaveAttribute('spellcheck', 'false')
   })
 
+  it('says a word is misspelled to someone reading word by word, not only with a red line', async () => {
+    const { container } = setup('I saw teh cat')
+    await waitFor(() => expect(marked(container)).toEqual(['teh']))
+    expect(container.querySelector('.np-misspelled')).toHaveAttribute('aria-invalid', 'spelling')
+  })
+
   it('does nothing while it’s off', async () => {
     const { container } = setup('I saw teh cat', false)
     await new Promise((r) => setTimeout(r, 400))

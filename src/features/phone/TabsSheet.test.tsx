@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
+import { tabMoveNews } from '../tabs/tabDragA11y'
 import { phoneStore } from './phoneStore'
 
 let media: ReturnType<typeof stubMedia>
@@ -64,6 +65,16 @@ describe('Tabs sheet', () => {
       'aria-current',
       'true',
     )
+  })
+
+  it('says which tabs are pinned, as the pin by their title shows', async () => {
+    const { s, ids } = setup(['alpha', 'beta'])
+    act(() => s().togglePin(ids[1]))
+    const sheet = await openSheet()
+    expect(within(sheet).getByRole('button', { name: 'beta' })).toHaveAccessibleDescription(
+      'Pinned',
+    )
+    expect(within(sheet).getByRole('button', { name: 'alpha' })).not.toHaveAccessibleDescription()
   })
 
   it('every laptop tab-menu action is reachable from the row actions', async () => {
@@ -179,6 +190,25 @@ describe('Tabs sheet', () => {
       }),
     )
     expect(s().session.openTabIds).toEqual([ids[1], ids[0]])
+  })
+
+  it('Move down and Move up say where the tab is now, as Move right and left do on a laptop', async () => {
+    tabMoveNews.setState({ said: '' })
+    const { s, ids, user } = setup(['alpha', 'beta'])
+    const sheet = await openSheet()
+    const move = async (name: string) => {
+      await user.click(within(sheet).getByRole('button', { name: 'Actions for alpha' }))
+      const actions = await screen.findByRole('dialog', { name: 'alpha' })
+      await user.click(within(actions).getByRole('button', { name }))
+    }
+    await move('Move down')
+    expect(s().session.openTabIds).toEqual([ids[1], ids[0]])
+    expect(within(sheet).getByText('alpha moved to position 2 of 2.')).toHaveAttribute(
+      'aria-live',
+      'polite',
+    )
+    await move('Move up')
+    expect(within(sheet).getByText('alpha moved to position 1 of 2.')).toBeInTheDocument()
   })
 
   it('Move up and Move down are off where the tab can’t go: pinned tabs stay before the rest', async () => {

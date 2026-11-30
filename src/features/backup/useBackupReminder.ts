@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
-import { exportAll } from './actions'
+import { exportAll } from './backupActions'
 import { folderBackupStore } from './folderBackupStore'
 import { getLastBackupAt } from './meta'
 import { hasWrittenNotes, shouldRemindBackup } from './reminder'

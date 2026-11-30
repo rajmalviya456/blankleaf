@@ -1,6 +1,16 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest'
 import { fillDisk } from '../../../tests/fullDisk'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
@@ -17,7 +27,7 @@ import {
   type PersistenceOptions,
 } from '../../store/persistence'
 import { createAppStore, initStore } from '../../store/store'
-import { toastStore } from '../../ui/toast'
+import { savingWorksAgain, toastStore } from '../../ui/toast'
 import { backupText, parseBackup } from '../backup/backup'
 import { searchNotes } from '../sidebar/search'
 import { phoneStore } from '../phone/phoneStore'
@@ -31,9 +41,14 @@ import {
   unseal,
   WrongPasswordError,
 } from './lockCrypto'
+import * as lockCrypto from './lockCrypto'
 import { LockDialog } from './LockDialog'
+import * as locking from './lockNote'
 import { LOCKED_TITLE, lockNote } from './lockNote'
 import { lockStore } from './lockStore'
+
+/** Long enough for the page to redraw, when a button that has focus may lose it. */
+const redrawn = () => new Promise((r) => setTimeout(r, 50))
 
 const SECRET = 'my bank pin is 4921'
 const PASSWORD = 'correct horse'
@@ -316,6 +331,33 @@ describe('focus on a locked note', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(field).toHaveAttribute('aria-invalid', 'false')
   })
+
+  it('stays on Unlock while a wrong password is checked', async () => {
+    await locked()
+    // Checked only once the page has redrawn, as a real key derivation takes that long.
+    const real = lockCrypto.unseal
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    vi.spyOn(lockCrypto, 'unseal').mockImplementation(async (...args) => {
+      await held
+      return real(...args)
+    })
+    onTestFinished(() => void vi.restoreAllMocks())
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(await screen.findByLabelText('Password'), 'not it')
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Unlock' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: 'Unlocking…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    await redrawn()
+    release()
+    await screen.findByRole('alert')
+    expect(screen.getByRole('button', { name: 'Unlock' })).toHaveFocus()
+  })
 })
 
 it('removing the lock gives the note back as normal text', async () => {
@@ -488,6 +530,11 @@ describe('a storage problem while locking', () => {
     const said = toastStore.getState().toasts.at(-1)!
     expect(said.msg).toMatch(/readable text .* this browser’s storage until there’s space/)
     expect(said.msg).not.toMatch(/^Note locked\.$/)
+    // Once saving works again the locked copy is stored: the message goes with it.
+    act(() => savingWorksAgain())
+    expect(toastStore.getState().toasts.map((t) => t.msg)).not.toContainEqual(
+      expect.stringMatching(/locked copy isn’t saved yet/),
+    )
   })
 
   it('a locked note that still has versions (from before a restart) loses them when shown', async () => {
@@ -511,6 +558,26 @@ it('the lock warning says a tagged note’s tags stay readable, as its title doe
   act(() => s().setNoteTags(id, []))
   expect(dialog).toHaveAccessibleDescription(/A title you chose stays visible\./)
   expect(dialog).not.toHaveAccessibleDescription(/tags/)
+})
+
+it('Lock note keeps focus while it works, and after it fails', async () => {
+  const { id } = setup()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(locking, 'lockNote').mockImplementation(async () => {
+    await redrawn()
+    throw new Error('no room')
+  })
+  const user = userEvent.setup()
+  render(<LockDialog />)
+  act(() => lockStore.getState().open(id))
+  const dialog = await screen.findByRole('dialog', { name: 'Lock with password' })
+  await user.type(within(dialog).getByLabelText('Password'), PASSWORD)
+  await user.type(within(dialog).getByLabelText('Repeat password'), PASSWORD)
+  await user.click(within(dialog).getByRole('checkbox'))
+  await user.click(within(dialog).getByRole('button', { name: 'Lock note' }))
+  await waitFor(() => expect(toastStore.getState().toasts.at(-1)?.msg).toMatch(/^Couldn’t lock/))
+  expect(within(dialog).getByRole('button', { name: 'Lock note' })).toHaveFocus()
+  vi.restoreAllMocks()
 })
 
 it('the lock dialog insists on a matching password and the warning', async () => {

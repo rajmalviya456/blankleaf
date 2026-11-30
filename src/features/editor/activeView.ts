@@ -38,11 +38,26 @@ export const getActiveView = (): EditorView | null => current
  * cursor in it, ready to type.
  */
 let arrowedTab: Element | null = null
+let letGo: (() => void) | null = null
 
 export function keepFocusOnTab(tab: Element | null): void {
+  letGo?.()
   arrowedTab = tab
-  // Only for the note this switch opens.
-  if (tab) requestAnimationFrame(() => (arrowedTab = null))
+  if (!tab) return
+  // Only for the note this switch opens, however late it draws (a locked note's lock screen
+  // loads the first time one is shown): until the next key or click, or focus leaves the tab.
+  // This key has already passed the window, so only the next one ends it.
+  const done = () => {
+    window.removeEventListener('keydown', done, true)
+    window.removeEventListener('pointerdown', done, true)
+    tab.removeEventListener('focusout', done)
+    if (arrowedTab === tab) arrowedTab = null
+    letGo = null
+  }
+  window.addEventListener('keydown', done, true)
+  window.addEventListener('pointerdown', done, true)
+  tab.addEventListener('focusout', done)
+  letGo = done
 }
 
 export const focusStaysOnTab = (): boolean =>

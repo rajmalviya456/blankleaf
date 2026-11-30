@@ -324,6 +324,27 @@ describe.each([
     expect(s().notes[none].tags).toEqual(['a', 'b', 'c', 'd'])
   })
 
+  it('says which tag Backspace took off, each time', async () => {
+    media = stubMedia({ phone, touch: phone })
+    const { s, none } = setup()
+    act(() => s().setNoteTags(none, ['a', 'b']))
+    const user = userEvent.setup()
+    render(<App />)
+    act(() => tagsStore.getState().open(none))
+    const dialog = await screen.findByRole('dialog', { name: 'Tags' })
+    const input = within(dialog).getByRole('textbox', { name: 'Add a tag' })
+    const status = within(dialog).getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+    await user.type(input, '{Backspace}')
+    expect(s().notes[none].tags).toEqual(['a'])
+    expect(status).toHaveTextContent('Removed tag b')
+    // Put back and taken off again: said again.
+    await user.type(input, 'b{Enter}')
+    expect(status).toBeEmptyDOMElement()
+    await user.keyboard('{Backspace}')
+    expect(status).toHaveTextContent('Removed tag b')
+  })
+
   it('keeps focus in the dialog’s controls as tags come and go', async () => {
     media = stubMedia({ phone, touch: phone })
     const { s, none } = setup()

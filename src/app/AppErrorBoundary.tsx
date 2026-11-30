@@ -3,7 +3,7 @@
  * out instead: save a backup of the notes (still in memory) and reload.
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { exportAll } from '../features/backup/actions'
+import { exportAll } from '../features/backup/backupActions'
 
 export class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }

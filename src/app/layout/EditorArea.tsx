@@ -42,6 +42,11 @@ const ChunkedPreview = lazy(() =>
 )
 /** Above this size the preview is drawn in chunks (see previewChunks). */
 const CHUNKED_CHARS = 20_000
+/**
+ * Below this size the preview keeps up with every keystroke. A longer note takes long enough to
+ * draw that typing would stutter: it's drawn again once typing pauses.
+ */
+const INSTANT_PREVIEW_CHARS = 4_000
 
 function Preview({ source, noteId }: { source: string; noteId: string }) {
   // A tick applies to the note's latest text, so quick ticks in a row all count. If typing has
@@ -326,8 +331,8 @@ function OpenNote({
   // Zen shows the text alone, not beside its preview.
   const view = zen && chosen === 'split' ? 'edit' : chosen
   const content = useAppStore((s) => s.notes[noteId]?.content ?? '')
-  // A big note's preview is rebuilt when typing pauses, not on every keystroke.
-  const deferred = useCalmValue(content)
+  // A long note's preview is rebuilt when typing pauses, not on every keystroke.
+  const deferred = useCalmValue(content, INSTANT_PREVIEW_CHARS)
 
   if (view === 'preview')
     return (
@@ -388,10 +393,15 @@ function SideNote({ activeId }: { activeId: string }) {
   const shown = wide && !zen && !!note && note.deletedAt === null
   // Commands follow the side note while it has the cursor, even through a switch to preview;
   // once it's gone from the screen (closed, zen, a narrow window) they go back to the main one,
-  // and so does the cursor, which would otherwise be lost to the page.
+  // and so does the cursor, which would otherwise be lost to the page. That's so too when only
+  // its Close button had the focus, tabbed to from the main note.
+  const wasShown = useRef(false)
   useEffect(() => {
-    if (shown || !getStore().getState().ui.sideFocused) return
-    getStore().getState().setUi({ sideFocused: false })
+    const went = wasShown.current && !shown
+    wasShown.current = shown
+    const { ui, setUi } = getStore().getState()
+    if (shown || (!went && !ui.sideFocused)) return
+    if (ui.sideFocused) setUi({ sideFocused: false })
     const now = document.activeElement
     if (!now || now === document.body)
       document
@@ -439,6 +449,30 @@ function SideNote({ activeId }: { activeId: string }) {
   )
 }
 
+/** In place of a note while no tab is open. */
+function NoNoteOpen() {
+  const button = useRef<HTMLButtonElement>(null)
+  // The last tab went (to Trash, or closed) and took the focus with it: it comes here, not to
+  // the page. Focus anywhere else stays put.
+  useEffect(() => {
+    const at = document.activeElement
+    if (!at || at === document.body) button.current?.focus()
+  }, [])
+  return (
+    <div className="grid flex-1 place-items-center">
+      <button
+        ref={button}
+        type="button"
+        onClick={() => getStore().getState().newNote()}
+        className="flex items-center gap-2 rounded-md px-3 py-2 text-fg-muted hover:bg-bg-hover hover:text-fg"
+      >
+        <Plus size={15} />
+        New note
+      </button>
+    </div>
+  )
+}
+
 /**
  * Fills all remaining space with the active note's editor, or an empty state. Phones render
  * the toolbar themselves (above the keyboard) and pass their own Edit/Preview view.
@@ -475,16 +509,7 @@ export function EditorArea({
           {!viewOverride && <SideNote activeId={activeId} />}
         </div>
       ) : (
-        <div className="grid flex-1 place-items-center">
-          <button
-            type="button"
-            onClick={() => getStore().getState().newNote()}
-            className="flex items-center gap-2 rounded-md px-3 py-2 text-fg-muted hover:bg-bg-hover hover:text-fg"
-          >
-            <Plus size={15} />
-            New note
-          </button>
-        </div>
+        <NoNoteOpen />
       )}
     </main>
   )

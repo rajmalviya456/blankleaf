@@ -33,6 +33,9 @@ function TagsForm({ noteId }: { noteId: string }) {
   const [draft, setDraft] = useState('')
   const tags = note?.tags ?? []
   const field = useRef<HTMLInputElement>(null)
+  // The tag Backspace took off, said as focus stays in the field. Cleared as one is added, so
+  // the same one taken off again is said again.
+  const [removed, setRemoved] = useState('')
   const typed = useRef('')
   useEffect(() => {
     typed.current = draft
@@ -59,6 +62,7 @@ function TagsForm({ noteId }: { noteId: string }) {
       return addTag(all, raw)
     }, tags)
     getStore().getState().setNoteTags(noteId, next)
+    setRemoved('')
     if (left.size)
       toast(
         `A note can have ${TAGS_PER_NOTE} tags at most, so ${left.size} ${left.size === 1 ? 'wasn’t' : 'weren’t'} added.`,
@@ -96,7 +100,9 @@ function TagsForm({ noteId }: { noteId: string }) {
     } else if (e.key === 'Backspace' && !draft && tags.length) {
       // Held down, the key repeats: once the field is empty, it takes no tags off. A fresh
       // press takes off the last one.
-      if (!e.repeat) getStore().getState().setNoteTags(noteId, tags.slice(0, -1))
+      if (e.repeat) return
+      getStore().getState().setNoteTags(noteId, tags.slice(0, -1))
+      setRemoved(`Removed tag ${tags.at(-1)}`)
     }
   }
   /** Focus on a button that's about to go moves to `to` instead of being lost to the dialog. */
@@ -160,6 +166,9 @@ function TagsForm({ noteId }: { noteId: string }) {
         onKeyDown={onKeyDown}
         className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11"
       />
+      <p role="status" className="sr-only">
+        {removed}
+      </p>
       {suggestions.length > 0 && (
         <div>
           <p className="mb-1 text-ui-11.5 text-fg-muted">Your tags</p>

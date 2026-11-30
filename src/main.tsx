@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { AppErrorBoundary } from './app/AppErrorBoundary'
-import { exportAll } from './features/backup/actions'
+import { exportAll, preloadBackupActions } from './features/backup/backupActions'
 import { initMeta } from './features/backup/meta'
 import {
   openLaunchedFiles,
@@ -81,6 +81,8 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
     // Its code loads after the app: the first save comes later anyway.
     const db = boot.db
     void import('./features/backup/folderBackup').then((m) => m.startFolderBackup(store, db))
+    // Export and import load after the app is up, so a click on them doesn't wait.
+    preloadBackupActions()
   } else {
     store.getState().setSaveStatus('error', boot.error)
     registerMemoryJournal(startMemoryJournal(store))

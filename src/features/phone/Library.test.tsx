@@ -60,6 +60,16 @@ describe('Library', () => {
     expect(phoneStore.getState().stack).toEqual([])
   })
 
+  it('its section tabs are tied to the panel they show, which is named after the chosen one', async () => {
+    const { user } = setup(['alpha'])
+    const lib = await openLibrary()
+    const panel = within(lib).getByRole('tabpanel', { name: 'Notes' })
+    for (const tab of within(lib).getAllByRole('tab'))
+      expect(tab).toHaveAttribute('aria-controls', panel.id)
+    await user.click(within(lib).getByRole('tab', { name: 'Trash' }))
+    expect(within(lib).getByRole('tabpanel', { name: 'Trash' })).toBe(panel)
+  })
+
   it('Search: the box takes focus and a result opens at the match', async () => {
     const { s, ids, user } = setup(['alpha', 'needle in here'])
     act(() => s().setActive(ids[0]))
@@ -262,7 +272,7 @@ describe('focus around the Library', () => {
     const lib = await openLibrary()
     await user.click(within(lib).getByRole('button', { name: /^Sharing 1 note/ }))
     const sheet = await screen.findByRole('dialog', { name: 'Active shares' })
-    await user.click(within(sheet).getByRole('button', { name: 'Stop sharing' }))
+    await user.click(within(sheet).getByRole('button', { name: /^Stop sharing/ }))
     await waitFor(() => expect(sheet).not.toBeInTheDocument())
     await act(() => new Promise((r) => setTimeout(r, 20)))
     expect(phoneStore.getState().stack).toEqual(['library'])
@@ -273,6 +283,14 @@ describe('focus around the Library', () => {
 })
 
 describe('touch targets in the Library', () => {
+  // The open section's fill is barely lighter than the track: its edge shows it (3:1).
+  it('the open section’s tab shows an edge (3:1), not only a lighter fill', async () => {
+    setup(['alpha'])
+    const lib = await openLibrary()
+    for (const tab of within(lib).getAllByRole('tab'))
+      expect(tab).toHaveClass('aria-selected:ring-1', 'aria-selected:ring-border-field')
+  })
+
   it('section tabs, tag chips, Clear search and Empty Trash are 44px on phones', async () => {
     const { s, ids, user } = setup(['alpha', 'beta'])
     act(() => s().setNoteTags(ids[0], ['a']))

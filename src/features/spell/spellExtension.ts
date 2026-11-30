@@ -23,7 +23,11 @@ const DELAY_MS = 300
 const TYPING_MS = 1000
 /** Past this size only the part on screen is checked (it's re-checked as you scroll). */
 const WHOLE_DOC_CHARS = 30_000
-const mark = Decoration.mark({ class: 'np-misspelled' })
+/** The browser's own spell check is off, so screen readers hear "misspelled" from this. */
+const mark = Decoration.mark({
+  class: 'np-misspelled',
+  attributes: { 'aria-invalid': 'spelling' },
+})
 
 interface Suggesting {
   word: Word

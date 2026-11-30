@@ -9,6 +9,7 @@ import {
   seal,
 } from '../../features/lock/lockCrypto'
 import { LockedNote } from '../../features/lock/LockedNote'
+import * as counting from '../../lib/textStats'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { stubMedia } from '../../../tests/media'
@@ -66,6 +67,21 @@ describe('StatusBar', () => {
     expect(toastStore.getState().toasts.map((t) => t.msg)).toEqual(['Storage is full'])
     await user.click(button)
     expect(toastStore.getState().toasts.at(-1)?.msg).toBe('Storage is full')
+  })
+
+  it('pressing “Not saved” again says why again, in the same one toast', async () => {
+    const { s } = setup()
+    toastStore.getState().clear()
+    act(() => s().setSaveStatus('error', 'Storage is full'))
+    const user = userEvent.setup()
+    const button = screen.getByRole('button', { name: 'Not saved' })
+    await user.click(button)
+    const first = toastStore.getState().toasts[0]
+    await user.click(button)
+    await user.click(button)
+    expect(toastStore.getState().toasts.map((t) => t.msg)).toEqual(['Storage is full'])
+    // Shown again: said again, and its time starts again.
+    expect(toastStore.getState().toasts[0]).not.toBe(first)
   })
 
   it('is empty of note info when no tab is open', () => {
@@ -129,6 +145,26 @@ describe('StatusBar counts', () => {
     initStore(createAppStore()).getState().newNote({ content: 'a' })
     render(<StatusBar />)
     expect(counts()).toHaveTextContent('1 word · 1 char · 1 min read')
+  })
+
+  // Selecting all of a long note and counting it again at every redraw would slow everything.
+  it('counts a selection once, not again each time the bar redraws', () => {
+    const { id, s } = setup()
+    const selection = vi.spyOn(counting, 'selectionStats')
+    try {
+      act(() => s().setViewState(id, { anchor: 0, head: 7 }))
+      expect(counts()).toHaveTextContent('2 words, 7 chars selected')
+      selection.mockClear()
+      // Something else in the bar changes.
+      const spelling = screen.getByRole('button', { name: /^Spelling/ })
+      const was = spelling.textContent
+      act(() => s().toggleSpellcheck())
+      expect(spelling.textContent).not.toBe(was)
+      expect(counts()).toHaveTextContent('2 words, 7 chars selected')
+      expect(selection).not.toHaveBeenCalled()
+    } finally {
+      selection.mockRestore()
+    }
   })
 
   it('puts thousands separators in every number', () => {
@@ -347,6 +383,17 @@ describe('StatusBar: the Edit/Split/Preview switch', () => {
       within(screen.getByRole('radiogroup', { name: 'View' })).getAllByRole('radio')
     return { id, s, radio, radios }
   }
+
+  // The chosen view's fill is barely lighter than the track: its edge shows it (3:1), as in
+  // Settings.
+  it('the chosen view shows an edge (3:1), not only a lighter fill', () => {
+    const { radios } = markdown()
+    for (const r of radios()) {
+      if (r.getAttribute('aria-checked') === 'true')
+        expect(r).toHaveClass('ring-1', 'ring-border-field')
+      else expect(r).not.toHaveClass('ring-border-field')
+    }
+  })
 
   it('is one Tab stop: the view chosen', () => {
     const { id, s, radios } = markdown()

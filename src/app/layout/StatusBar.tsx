@@ -28,7 +28,7 @@ import { shareStore } from '../../features/share/shareStore'
 import { historyStore } from '../../features/history/historyStore'
 import { SharesIndicator } from '../../features/share/SharesIndicator'
 import { isLargeDoc } from '../../domain/languages'
-import { toast } from '../../ui/toast'
+import { toastUntilSaved } from '../../ui/toast'
 
 /** A named set of status bar items: screen readers announce the name, and it lays out as one. */
 function Group({ label, children }: { label: string; children: ReactNode }) {
@@ -73,12 +73,17 @@ function SaveStateText() {
       </span>
     )
   // Pressed to see why, as on phones: a hover title alone leaves out keyboards and touch.
+  // Pressed again, the same toast says it again.
   if (status === 'error')
     return (
       <button
         type="button"
         title={error ?? undefined}
-        onClick={() => toast(error ?? 'Your latest changes could not be saved.', { tone: 'error' })}
+        onClick={() =>
+          toastUntilSaved('not-saved', error ?? 'Your latest changes could not be saved.', {
+            tone: 'error',
+          })
+        }
         className={`flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover ${tap(touch)}`}
       >
         <AlertTriangle size={11} aria-hidden />
@@ -123,8 +128,9 @@ function PreviewSwitch({ noteId }: { noteId: string }) {
           className={[
             'rounded px-1.5 leading-[18px]',
             tap(touch),
+            // The chosen view's edge, not only its slightly lighter fill, shows it (3:1).
             view === o.value
-              ? 'bg-bg font-medium text-fg shadow-sm ring-1 ring-border'
+              ? 'bg-bg font-medium text-fg shadow-sm ring-1 ring-border-field'
               : 'hover:text-fg',
           ].join(' ')}
         >
@@ -302,7 +308,8 @@ function NoteInfo({ note }: { note: Note }) {
   const head = useAppStore((s) => s.session.perTab[note.id]?.head ?? 0)
   const ranges = useSelectedRanges(note.id)
   const content = useDeferredValue(note.content)
-  const selected = selectionStats(content, ranges)
+  // Counted again only when the text or the selection changes, not each time the bar redraws.
+  const selected = useMemo(() => selectionStats(content, ranges), [content, ranges])
   const { line, col } = lineColAt(content, head)
   // Counting every word of a big note on each keystroke slows typing: count when typing pauses.
   const calm = useCalmValue(note.content)

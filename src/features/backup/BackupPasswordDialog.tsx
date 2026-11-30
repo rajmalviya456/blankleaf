@@ -56,8 +56,9 @@ export function BackupPasswordDialog() {
   const checked = repeated && !typing
   const tooShort = checked && pw.length < PASSWORD_MIN
   const mismatch = checked && again.length > 0 && pw !== again
-  const ready = pw.length >= PASSWORD_MIN && pw === again && !busy
+  const ready = pw.length >= PASSWORD_MIN && pw === again
   const save = async () => {
+    if (busy) return
     if (!ready) {
       // Enter with a mistake in it: pointed out now.
       setRepeated(true)
@@ -194,7 +195,9 @@ export function BackupPasswordDialog() {
               <button
                 type="submit"
                 disabled={!ready}
-                className="rounded-md bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 max-sm:min-h-11"
+                // While it saves it's only marked unavailable: `disabled` would throw focus off it.
+                aria-disabled={busy || undefined}
+                className="rounded-md bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 aria-disabled:opacity-40 max-sm:min-h-11"
               >
                 {busy ? 'Encrypting…' : SAVE[asking ?? 'set']}
               </button>

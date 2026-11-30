@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { DEFAULT_SETTINGS } from '../../domain/defaults'
 import { getStore, useAppStore } from '../../store/store'
@@ -26,6 +26,16 @@ function importedMessage(
   const tabs = closed ? ` ${closed} open ${plural(closed, 'tab')} closed.` : ''
   const restored = settings ? ' Settings restored.' : ''
   return `Imported ${count} ${plural(count, 'note')}${where}.${restored}${tabs}`
+}
+
+/** Whether a write failed because the disk is full: Dexie wraps the browser's own error. */
+function storageFull(e: unknown): boolean {
+  for (let x = e, depth = 0; x && typeof x === 'object' && depth < 5; depth++) {
+    const err = x as { name?: unknown; inner?: unknown }
+    if (err.name === 'QuotaExceededError') return true
+    x = err.inner
+  }
+  return false
 }
 
 /**
@@ -71,6 +81,7 @@ function Contents() {
   const settingsToo = offerSettings && restoreSettings
   const [password, setPassword] = useState('')
   const [wrong, setWrong] = useState(false)
+  const wrongId = useId()
   const [opening, setOpening] = useState(false)
   const unlock = async () => {
     if (!password || opening) return
@@ -87,19 +98,34 @@ function Contents() {
     if (busy.current) return
     busy.current = true
     setImporting(true)
-    try {
-      const before = getStore().getState()
-      const count = await applyImport(plan, restoreDeleted, settingsToo)
-      // Closed while it ran, the next backup may be showing now: that one stays open.
-      if (importStore.getState().plan === plan) close()
-      // What went to Trash with it, and the tabs that closed as it did.
+    const before = getStore().getState()
+    const ids = [...plan.add, ...plan.update, ...(restoreDeleted ? plan.deletedRestorable : [])]
+    /** What came in, what went to Trash with it, and the tabs that closed as it did. */
+    const imported = (count: number) => {
       const { notes } = getStore().getState()
-      const ids = [...plan.add, ...plan.update, ...(restoreDeleted ? plan.deletedRestorable : [])]
       const trashed = ids.filter(
         (n) => notes[n.id]?.deletedAt != null && before.notes[n.id]?.deletedAt == null,
       )
       const closed = trashed.filter((n) => before.session.openTabIds.includes(n.id))
-      toast(importedMessage(count, trashed.length, closed.length, settingsToo))
+      return importedMessage(count, trashed.length, closed.length, settingsToo)
+    }
+    try {
+      const count = await applyImport(plan, restoreDeleted, settingsToo)
+      // Closed while it ran, the next backup may be showing now: that one stays open.
+      if (importStore.getState().plan === plan) close()
+      toast(imported(count))
+    } catch (e) {
+      // The notes come in first, then the backup's earlier versions are saved: that's what a
+      // full disk stops. The notes are here, so it closes, saying what wasn't kept.
+      console.error('Blankleaf: could not finish importing the backup', e)
+      if (importStore.getState().plan === plan) close()
+      const { notes } = getStore().getState()
+      const count = ids.filter((n) => notes[n.id] !== before.notes[n.id]).length
+      const done = count || settingsToo ? `${imported(count)} ` : ''
+      const rest = storageFull(e)
+        ? 'Earlier versions from the backup weren’t kept: this browser’s storage is full.'
+        : 'Some of it couldn’t be saved.'
+      toast(done + rest, { tone: 'warn', durationMs: 0 })
     } finally {
       busy.current = false
       setImporting(false)
@@ -135,6 +161,9 @@ function Contents() {
               autoComplete="current-password"
               autoFocus
               value={password}
+              // Read out with the field, where it's typed again.
+              aria-invalid={wrong}
+              aria-describedby={wrong ? wrongId : undefined}
               onChange={(e) => {
                 setPassword(e.target.value)
                 setWrong(false)
@@ -143,7 +172,7 @@ function Contents() {
             />
           </label>
           {wrong && (
-            <p role="alert" className="text-danger">
+            <p id={wrongId} role="alert" className="text-danger">
               Wrong password. Try again.
             </p>
           )}
@@ -153,8 +182,10 @@ function Contents() {
             </Dialog.Close>
             <button
               type="submit"
-              disabled={!password || opening}
-              className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 max-sm:min-h-11"
+              disabled={!password}
+              // While it checks it's only marked unavailable: `disabled` would throw focus off it.
+              aria-disabled={opening || undefined}
+              className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 aria-disabled:opacity-40 max-sm:min-h-11"
             >
               {opening ? 'Opening…' : 'Open backup'}
             </button>

@@ -7,7 +7,7 @@ import {
   Share2,
   Sparkles,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useCountdown } from '../share/countdown'
 import { useActiveShares } from '../share/useActiveShares'
 import { NotesList } from '../sidebar/NotesList'
@@ -65,6 +65,9 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
     s().setUi(ui)
   }
   const opened = () => phoneStore.getState().closeAll()
+  // Each tab shows its section in the one panel below, named after the tab chosen.
+  const tabs = useId()
+  const panel = `${tabs}-panel`
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
@@ -94,18 +97,23 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
             {SECTIONS.map(({ id, label }) => (
               <button
                 key={id}
+                id={`${tabs}-${id}`}
                 type="button"
                 role="tab"
                 aria-selected={section === id}
+                aria-controls={panel}
                 onClick={() => phoneStore.getState().setLibrarySection(id)}
-                className="h-11 rounded-md text-ui-14 text-fg-muted aria-selected:bg-bg-elev aria-selected:font-medium aria-selected:text-fg aria-selected:shadow-sm"
+                // The open section's edge, not only its slightly lighter fill, shows it (3:1).
+                className="h-11 rounded-md text-ui-14 text-fg-muted aria-selected:bg-bg-elev aria-selected:font-medium aria-selected:text-fg aria-selected:shadow-sm aria-selected:ring-1 aria-selected:ring-border-field"
               >
                 {label}
               </button>
             ))}
           </div>
           <div
+            id={panel}
             role="tabpanel"
+            aria-labelledby={`${tabs}-${section}`}
             className="np-library-panel flex min-h-0 flex-1 flex-col [@media(max-height:520px)]:min-h-[min(60dvh,24rem)]"
           >
             {section === 'notes' && <NotesList onOpened={opened} />}

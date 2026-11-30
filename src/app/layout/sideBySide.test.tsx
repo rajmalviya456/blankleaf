@@ -52,6 +52,22 @@ describe('two notes side by side', () => {
     expect(pane()).toBeNull()
   })
 
+  // Tabbed to from the main note, the button goes with the side note: the cursor goes back into
+  // the main note rather than to the page.
+  it('closes from the keyboard with the cursor back in the main note', async () => {
+    const { s, a } = setup()
+    act(() => s().setSplitNote(a))
+    render(<App />)
+    const close = screen.getByRole('button', { name: 'Close side note' })
+    act(() => close.focus())
+    expect(s().ui.sideFocused).toBe(false)
+    await userEvent.keyboard('{Enter}')
+    expect(pane()).toBeNull()
+    const main = document.querySelector('main .cm-content')
+    expect(main).not.toBeNull()
+    expect(main).toHaveFocus()
+  })
+
   it('goes away when its note is trashed', () => {
     const { s, a } = setup()
     act(() => s().setSplitNote(a))

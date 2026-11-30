@@ -16,6 +16,7 @@ import { exportNote } from '../backup/actions'
 import { shareStore } from '../share/shareStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { requestCloseTab } from '../tabs/requestCloseTab'
+import { moveTabBy } from '../tabs/tabDragA11y'
 import { canCloseOthers, canCloseToRight, tabMoveRange } from '../../store/selectors'
 import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
@@ -82,21 +83,15 @@ export function tabActionItems(noteId: string): ActionItem[] {
     {
       label: 'Move up',
       icon: ArrowUp,
-      // Pinned tabs stay before the rest.
+      // Pinned tabs stay before the rest. Where it is now is said, as on a laptop.
       disabled: at <= first,
-      onSelect: () =>
-        getStore()
-          .getState()
-          .moveTab(at, at - 1),
+      onSelect: () => moveTabBy(noteId, -1),
     },
     {
       label: 'Move down',
       icon: ArrowDown,
       disabled: at >= last,
-      onSelect: () =>
-        getStore()
-          .getState()
-          .moveTab(at, at + 1),
+      onSelect: () => moveTabBy(noteId, 1),
     },
     {
       label: 'Move to Trash',

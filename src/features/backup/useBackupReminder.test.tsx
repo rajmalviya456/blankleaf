@@ -1,8 +1,10 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SCHEMA_VERSION } from '../../db/db'
+import { WELCOME_CONTENT } from '../../domain/defaults'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
+import { toggleTaskAt } from '../checklist/taskToggle'
 import { folderBackupStore } from './folderBackup'
 import { initMeta } from './meta'
 import { useBackupReminder } from './useBackupReminder'
@@ -76,4 +78,18 @@ it('asks after all when automatic backup is on but none of its saves work', () =
   expect(reminders()).toHaveLength(0)
   act(() => void vi.advanceTimersByTime(HOUR))
   expect(reminders()).toHaveLength(1)
+})
+
+it('doesn’t ask when the only note is the welcome note with its boxes ticked, as its tour says', () => {
+  const store = initStore(createAppStore())
+  const s = () => store.getState()
+  const id = s().newNote({ title: 'Welcome', content: WELCOME_CONTENT, mode: 'markdown' })
+  const tick = (text: string, item: string) => toggleTaskAt(text, text.indexOf(item))
+  // "Write something" ticked, "Open Blankleaf" unticked.
+  const toured = tick(tick(WELCOME_CONTENT, '- [ ] Write something'), '- [x] Open Blankleaf')
+  expect(toured).not.toBe(WELCOME_CONTENT)
+  s().updateContent(id, toured)
+  renderHook(() => useBackupReminder())
+  act(() => void vi.advanceTimersByTime(6000))
+  expect(reminders()).toHaveLength(0)
 })

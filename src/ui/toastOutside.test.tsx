@@ -72,7 +72,9 @@ describe.each([
     expect(paintsOver(toaster, screen.getByTestId('overlay'))).toBe(true)
     // A modal dialog turns pointer events off for the rest of the page: toasts turn them back on.
     expect(document.body.style.pointerEvents).toBe('none')
-    expect(screen.getByRole('status')).toHaveClass('pointer-events-auto')
+    expect(screen.getByText('Moved “alpha” to Trash').parentElement).toHaveClass(
+      'pointer-events-auto',
+    )
     const undo = screen.getByRole('button', { name: 'Undo' })
     await act(() => new Promise((r) => setTimeout(r, 0))) // Radix listens from the next tick
     fireEvent.pointerDown(undo)

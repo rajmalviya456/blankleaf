@@ -524,3 +524,24 @@ describe('toolbar menus and Back on phones', () => {
     expect(history.state).toEqual({ page: 'notes' })
   })
 })
+
+// Zen hides the toolbar, the Zen button with it: the cursor goes back into the note, as it does
+// from the menu and the shortcut, rather than to the page.
+it('the toolbar’s Zen button leaves focus in the note', async () => {
+  initStore(createAppStore()).getState().newNote({ content: 'x' })
+  render(<App />)
+  const zen = await screen.findByRole('button', { name: 'Zen mode' })
+  zen.focus()
+  await userEvent.setup().keyboard('{Enter}')
+  await waitFor(() => expect(document.activeElement).toHaveClass('cm-content'))
+})
+
+// Wrap long lines and Voice typing show "on" with an edge (3:1), not by the accent's faint tint
+// and colour alone, as the find options do.
+it('a toolbar toggle that’s on shows an edge, not only a tint', () => {
+  setup('x', false)
+  expect(screen.getByRole('button', { name: 'Wrap long lines' })).toHaveClass(
+    'aria-pressed:ring-1',
+    'aria-pressed:ring-accent',
+  )
+})

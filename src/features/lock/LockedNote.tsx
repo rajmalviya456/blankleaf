@@ -385,8 +385,10 @@ export function LockedNote({ noteId }: { noteId: string }) {
         )}
         <button
           type="submit"
-          disabled={!password || busy}
-          className="h-10 rounded-md bg-accent text-ui-13 font-medium text-accent-fg disabled:opacity-40 max-sm:h-11"
+          disabled={!password}
+          // While it checks it's only marked unavailable: `disabled` would throw focus off it.
+          aria-disabled={busy || undefined}
+          className="h-10 rounded-md bg-accent text-ui-13 font-medium text-accent-fg disabled:opacity-40 aria-disabled:opacity-40 max-sm:h-11"
         >
           {busy ? 'Unlocking…' : 'Unlock'}
         </button>
