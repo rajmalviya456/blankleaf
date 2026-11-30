@@ -93,10 +93,23 @@ function workerService(lang: SpellLanguage): SpellService {
 
 const services = new Map<SpellLanguage, SpellService>()
 let override: ((lang: SpellLanguage) => SpellService) | null = null
+const listeners = new Set<() => void>()
+
+/** Hear when words are added to the dictionary (an open note, to look again); returns "stop". */
+export function onWordsAdded(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
+/** Words were just added: every open note looks again, so they're unmarked everywhere at once. */
+export function wordsAdded(): void {
+  for (const listener of listeners) listener()
+}
 
 /** Words added from elsewhere (a restored backup): the checkers already running learn them too. */
 export function teachWords(words: string[]): void {
   for (const service of services.values()) for (const w of words) service.add(w)
+  wordsAdded()
 }
 
 /** The checker for a language: one background worker per language used. */

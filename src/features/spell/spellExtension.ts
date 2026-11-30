@@ -15,16 +15,15 @@ import {
   type Tooltip,
   type ViewUpdate,
 } from '@codemirror/view'
-import { getSpellService, type SpellService } from './spellService'
+import { getSpellService, onWordsAdded, wordsAdded, type SpellService } from './spellService'
 import { startsInFence, wordsToCheck, type Word } from './words'
 
 const DELAY_MS = 300
+/** A word typed in the last second, the cursor still at its end, is still being typed. */
+const TYPING_MS = 1000
 /** Past this size only the part on screen is checked (it's re-checked as you scroll). */
 const WHOLE_DOC_CHARS = 30_000
 const mark = Decoration.mark({ class: 'np-misspelled' })
-
-/** Ask the plugin to look again (after a fix, or a word added to the dictionary). */
-const recheck = StateEffect.define<null>()
 
 interface Suggesting {
   word: Word
@@ -40,9 +39,16 @@ class SpellPlugin {
   decorations: DecorationSet = Decoration.none
   private timer: ReturnType<typeof setTimeout> | undefined
   private known = new Map<string, boolean>()
+  /** When the person last typed (or deleted), and where the cursor was then. */
+  private typed = { at: 0, head: -1 }
   private destroyed = false
   /** Turned on offline, the dictionary couldn't download: start once the connection is back. */
   private onOnline = () => this.schedule(0)
+  /** A word added to the dictionary, in this note or another: look at every word again. */
+  private stopListening = onWordsAdded(() => {
+    this.known.clear()
+    this.schedule(0)
+  })
 
   private view: EditorView
   private service: SpellService
@@ -55,11 +61,11 @@ class SpellPlugin {
   }
 
   update(u: ViewUpdate) {
-    if (u.transactions.some((t) => t.effects.some((e) => e.is(recheck)))) this.known.clear()
+    if (u.transactions.some((t) => t.isUserEvent('input.type') || t.isUserEvent('delete')))
+      this.typed = { at: Date.now(), head: u.state.selection.main.head }
     if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged)
       this.decorations = this.decorations.map(u.changes)
     if (u.docChanged || u.viewportChanged || u.focusChanged || u.selectionSet) this.schedule()
-    if (u.transactions.some((t) => t.effects.some((e) => e.is(recheck)))) this.schedule(0)
   }
 
   private schedule(delay = DELAY_MS) {
@@ -67,10 +73,19 @@ class SpellPlugin {
     this.timer = setTimeout(() => void this.run(), delay)
   }
 
-  /** The word the cursor is at the end of or inside, while typing: not judged yet. */
+  /**
+   * The word just typed, the cursor still at its end: not judged yet. A word the cursor only
+   * rests in keeps its mark, so Shift+F10 can open its fixes.
+   */
   private beingTyped(w: Word): boolean {
     const sel = this.view.state.selection.main
-    return this.view.hasFocus && sel.empty && sel.head >= w.from && sel.head <= w.to
+    return (
+      this.view.hasFocus &&
+      sel.empty &&
+      sel.head === w.to &&
+      sel.head === this.typed.head &&
+      Date.now() - this.typed.at < TYPING_MS
+    )
   }
 
   private words(): Word[] {
@@ -112,6 +127,7 @@ class SpellPlugin {
     this.destroyed = true
     clearTimeout(this.timer)
     window.removeEventListener('online', this.onOnline)
+    this.stopListening()
   }
 }
 
@@ -164,7 +180,9 @@ function suggestionTooltip(service: SpellService, s: Suggesting): Tooltip {
           'Add to dictionary',
           () => {
             service.add(s.word.word)
-            view.dispatch({ effects: [openSuggestions.of(null), recheck.of(null)] })
+            // Unmarked in every open note, this one too.
+            wordsAdded()
+            view.dispatch({ effects: openSuggestions.of(null) })
             view.focus()
           },
           'np-spell-add',

@@ -2,20 +2,23 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Note } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
 import { Editor } from '../editor/Editor'
-import { setSpellServiceForTests, type SpellService } from './spellService'
+import { setSpellServiceForTests, teachWords, type SpellService } from './spellService'
 
-const KNOWN = new Set(['i', 'saw', 'the', 'cat', 'sat', 'on', 'mat', 'hello'])
+const KNOWN = ['i', 'saw', 'the', 'cat', 'sat', 'on', 'mat', 'hello']
 let added: string[]
+/** A stand-in dictionary: it knows KNOWN, and the words added to it. */
 function fakeService(): SpellService {
   added = []
+  const known = new Set(KNOWN)
   return {
-    check: async (words) => new Set(words.filter((w) => !KNOWN.has(w.toLowerCase()))),
+    check: async (words) => new Set(words.filter((w) => !known.has(w.toLowerCase()))),
     suggest: async (word) => (word === 'teh' ? ['the', 'ten'] : []),
     add: (word) => {
       added.push(word)
-      KNOWN.add(word.toLowerCase())
+      known.add(word.toLowerCase())
     },
   }
 }
@@ -23,15 +26,25 @@ function fakeService(): SpellService {
 beforeEach(() => setSpellServiceForTests(fakeService()))
 afterEach(() => setSpellServiceForTests(null))
 
-function setup(content: string, spellcheck = true) {
+function setup(content: string, spellcheck = true, note: Partial<Note> = {}) {
   const store = initStore(createAppStore())
   const s = () => store.getState()
   s().updateSettings({ spellcheck })
-  const id = s().newNote({ content })
+  const id = s().newNote({ content, ...note })
   const { container } = render(<Editor noteId={id} />)
   const view = EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!
   return { s, id, view, container }
 }
+
+const shiftF10 = (view: EditorView) =>
+  act(
+    () =>
+      void runScopeHandlers(
+        view,
+        new KeyboardEvent('keydown', { key: 'F10', shiftKey: true }),
+        'editor',
+      ),
+  )
 
 const marked = (container: HTMLElement) =>
   [...container.querySelectorAll('.np-misspelled')].map((e) => e.textContent)
@@ -54,15 +67,47 @@ describe('spell check', () => {
   })
 
   it('leaves the word being typed alone until the cursor moves on', async () => {
-    const { view, container } = setup('I saw the cat', true)
+    const { view, container } = setup('I saw teh cat', true)
+    await waitFor(() => expect(marked(container)).toEqual(['teh']))
+    const type = (from: number, insert: string) =>
+      view.dispatch({
+        changes: { from, insert },
+        selection: { anchor: from + insert.length },
+        userEvent: 'input.type',
+      })
     act(() => {
       view.focus()
-      view.dispatch({ changes: { from: 13, insert: ' helo' }, selection: { anchor: 18 } })
+      type(13, ' helo')
     })
     await new Promise((r) => setTimeout(r, 400))
+    expect(marked(container)).toEqual(['teh'])
+    act(() => type(18, ' '))
+    await waitFor(() => expect(marked(container)).toEqual(['teh', 'helo']))
+  })
+
+  it('keeps the mark on a word the cursor rests in, and Shift+F10 opens its fixes', async () => {
+    const { view, container } = setup('I saw teh cat')
+    await waitFor(() => expect(marked(container)).toEqual(['teh']))
+    act(() => {
+      view.focus()
+      view.dispatch({ selection: { anchor: 7 } })
+    })
+    // Long enough for the next check: a word you're only in isn't one being typed.
+    await new Promise((r) => setTimeout(r, 400))
+    expect(marked(container)).toEqual(['teh'])
+    shiftF10(view)
+    expect(await screen.findByRole('button', { name: 'the' })).toBeInTheDocument()
+  })
+
+  it('leaves code notes alone: their words are spelled that way on purpose', async () => {
+    const service = fakeService()
+    const check = vi.spyOn(service, 'check')
+    setSpellServiceForTests(service)
+    const code = 'import os\n\ndef main(*args, **kwargs):\n    return len(str(args))\n'
+    const { container } = setup(code, true, { language: 'python' })
+    await new Promise((r) => setTimeout(r, 400))
     expect(marked(container)).toEqual([])
-    act(() => view.dispatch({ changes: { from: 18, insert: ' ' }, selection: { anchor: 19 } }))
-    await waitFor(() => expect(marked(container)).toEqual(['helo']))
+    expect(check).not.toHaveBeenCalled()
   })
 
   it('offers fixes for a misspelled word and applies one', async () => {
@@ -80,6 +125,33 @@ describe('spell check', () => {
     clickInside(view, 8)
     await userEvent.click(await screen.findByRole('button', { name: 'Add to dictionary' }))
     expect(added).toEqual(['Zorbex'])
+    await waitFor(() => expect(marked(container)).toEqual([]))
+  })
+
+  it('clears an added word in every open note at once', async () => {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    s().updateSettings({ spellcheck: true })
+    const a = s().newNote({ content: 'I saw Zorbex' })
+    const b = s().newNote({ content: 'Zorbex sat on the mat' })
+    const first = render(<Editor noteId={a} />).container
+    const second = render(<Editor noteId={b} side />).container
+    await waitFor(() => expect(marked(first)).toEqual(['Zorbex']))
+    await waitFor(() => expect(marked(second)).toEqual(['Zorbex']))
+    clickInside(EditorView.findFromDOM(first.querySelector('.cm-editor') as HTMLElement)!, 8)
+    await userEvent.click(await screen.findByRole('button', { name: 'Add to dictionary' }))
+    await waitFor(() => expect(marked(second)).toEqual([]))
+    expect(marked(first)).toEqual([])
+  })
+
+  it('clears the words a restored backup adds, in the notes already open', async () => {
+    const service = fakeService()
+    setSpellServiceForTests(service)
+    const { container } = setup('I saw Zorbex')
+    await waitFor(() => expect(marked(container)).toEqual(['Zorbex']))
+    // teachWords gives the backup's words to each running dictionary: here, the stand-in.
+    service.add('Zorbex')
+    act(() => teachWords(['Zorbex']))
     await waitFor(() => expect(marked(container)).toEqual([]))
   })
 

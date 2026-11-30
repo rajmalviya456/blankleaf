@@ -39,6 +39,37 @@ describe('wordsToCheck', () => {
   it('skips one-letter words', () => {
     expect(words('a I x go')).toEqual(['go'])
   })
+
+  it('skips math, like code, but not prices', () => {
+    expect(wordsToCheck('$$\\frac{a}{b}$$', 0)).toEqual([])
+    expect(words('Area $\\pi r^2$ and\n$$\n\\sqrt{xy}\n$$\ndone')).toEqual(['Area', 'and', 'done'])
+    expect(words('It costs $5, not teh $10')).toEqual(['It', 'costs', 'not', 'teh'])
+    // Dollars in code are code.
+    expect(words('`$$` and teh $$xyz$$')).toEqual(['and', 'teh'])
+  })
+
+  it('leaves alone words in scripts no dictionary here is written in', () => {
+    expect(wordsToCheck('Привет мир', 0)).toEqual([])
+    expect(wordsToCheck('Καλημέρα', 0)).toEqual([])
+    expect(words('გამარჯობა 你好 Hello wrld')).toEqual(['Hello', 'wrld'])
+    // English among Japanese, with no spaces, is still checked.
+    expect(words('これはHeloです')).toEqual(['Helo'])
+  })
+
+  it('checks _emphasis_ and __strong__, but not names joined by underscores', () => {
+    expect(words('_recieve_')).toEqual(['recieve'])
+    expect(words('I _recieve_ it, __definately__')).toEqual(['recieve', 'it', 'definately'])
+    expect(words('user_name snake_case_id')).toEqual([])
+  })
+
+  it('takes pre-, de- and un- before a hyphen as part of the word, and checks the rest', () => {
+    expect(words('pre-war de-icing un-American pre-exsiting')).toEqual([
+      'war',
+      'icing',
+      'American',
+      'exsiting',
+    ])
+  })
 })
 
 describe('wordsToCheck on part of a note', () => {
