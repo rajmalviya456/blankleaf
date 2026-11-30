@@ -76,6 +76,28 @@ describe('importing files', () => {
       'Skipped Holiday photos — couldn’t be read (a folder, or a file that was moved or deleted).',
     ])
   })
+
+  it('says why each file was left out: too big for its kind (backups may be bigger), or not text', async () => {
+    const MB = 1024 * 1024
+    /** A file said to be this big: its size is all that's read before it's left out. */
+    const sized = (name: string, text: string, bytes: number) =>
+      Object.defineProperty(new File([text], name), 'size', { value: bytes })
+    initStore(createAppStore())
+    await importFileList([sized('server.log', 'GET / 200', 60 * MB)])
+    expect(messages()).toEqual(['Skipped server.log — larger than 50 MB.'])
+
+    toastStore.getState().clear()
+    await importFileList([
+      sized('server.log', 'GET / 200', 60 * MB),
+      sized('blankleaf-backup.json', '{"app":"blankleaf","schemaVersion":1,"notes":[]}', 600 * MB),
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0x0d])], 'photo.png'),
+      sized('old.log', 'GET / 404', 51 * MB),
+    ])
+    // One sentence for the files left out for the same reason.
+    expect(messages()).toEqual([
+      'Skipped server.log, old.log — larger than 50 MB; blankleaf-backup.json — larger than 500 MB; photo.png — not a text file.',
+    ])
+  })
 })
 
 describe('restoring a backup’s settings', () => {

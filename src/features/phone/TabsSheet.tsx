@@ -7,6 +7,7 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type UniqueIdentifier,
 } from '@dnd-kit/core'
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import {
@@ -19,7 +20,7 @@ import { CSS } from '@dnd-kit/utilities'
 import * as Dialog from '@radix-ui/react-dialog'
 import { GripVertical, LayoutTemplate, MoreHorizontal, Pin, Plus, RotateCcw, X } from 'lucide-react'
 import { TemplateMenu } from '../templates/TemplateMenu'
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { displayTitle } from '../../domain/title'
 import type { Note } from '../../domain/types'
@@ -28,7 +29,7 @@ import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { RenameInput } from '../tabs/RenameInput'
 import { requestCloseTab } from '../tabs/requestCloseTab'
-import { tabAnnouncements, tabKeyboardCodes } from '../tabs/tabDragA11y'
+import { canDropOn, tabAnnouncements, tabKeyboardCodes } from '../tabs/tabDragA11y'
 import { phoneStore } from './phoneStore'
 
 const LONG_PRESS_MS = 500
@@ -51,9 +52,24 @@ function focusAfterClose(button: HTMLElement): HTMLElement | null {
 /** The long-press under way on the sheet's rows, if any: there's one at a time. */
 type Press = RefObject<ReturnType<typeof setTimeout> | undefined>
 
-function Row({ note, active, pressRef }: { note: Note; active: boolean; pressRef: Press }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
-    useSortable({ id: note.id })
+interface RowProps {
+  note: Note
+  active: boolean
+  /** Whether the tab being moved can be dropped here (canDropOn). */
+  droppable: boolean
+  pressRef: Press
+}
+
+function Row({ note, active, droppable, pressRef }: RowProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: note.id, disabled: { droppable: !droppable } })
   const renaming = useAppStore((s) => s.ui.renamingId === note.id)
   const title = displayTitle(note)
   const s = () => getStore().getState()
@@ -88,9 +104,16 @@ function Row({ note, active, pressRef }: { note: Note; active: boolean; pressRef
         row.current = el
       }}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={['flex items-center gap-0.5 rounded-xl pr-1', active ? 'bg-accent-soft' : ''].join(
-        ' ',
-      )}
+      className={[
+        'flex items-center gap-0.5 rounded-xl pr-1',
+        // Lifted while it's moved: over the rows making way for it, on a background of its own.
+        isDragging ? 'relative z-10 bg-bg-elev shadow-lg ring-1 ring-border' : '',
+        // The current tab's tint, laid over that background rather than in place of it.
+        active && isDragging
+          ? 'bg-[image:linear-gradient(var(--accent-soft),var(--accent-soft))]'
+          : '',
+        active && !isDragging ? 'bg-accent-soft' : '',
+      ].join(' ')}
     >
       <button
         type="button"
@@ -189,11 +212,12 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
       keyboardCodes: tabKeyboardCodes,
     }),
   )
-  // While a tab is being moved, Escape puts it back: it doesn't close the sheet as well.
-  const moving = useRef(false)
+  // The tab being moved: it can go only to a place on its own side of the pinned tabs, and
+  // Escape puts it back without closing the sheet as well.
+  const [dragged, setDragged] = useState<UniqueIdentifier | null>(null)
   const pressRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    moving.current = false
+    setDragged(null)
     if (!over || active.id === over.id) return
     const ids = s().session.openTabIds
     s().moveTab(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))
@@ -207,7 +231,7 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
         <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
         <DialogSurface
           aria-describedby={undefined}
-          onEscapeKeyDown={(e) => moving.current && e.preventDefault()}
+          onEscapeKeyDown={(e) => dragged !== null && e.preventDefault()}
           className="fixed left-1/2 top-[10vh] flex w-96 -translate-x-1/2 flex-col px-2"
         >
           <Dialog.Title className="px-3 pb-1 text-ui-12 font-semibold uppercase tracking-wider text-fg-faint">
@@ -218,14 +242,20 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
             collisionDetection={closestCenter}
             modifiers={[restrictToVerticalAxis]}
             accessibility={{ announcements: tabAnnouncements }}
-            onDragStart={() => (moving.current = true)}
+            onDragStart={({ active }) => setDragged(active.id)}
             onDragEnd={onDragEnd}
-            onDragCancel={() => (moving.current = false)}
+            onDragCancel={() => setDragged(null)}
           >
             <SortableContext items={tabs.map((t) => t.id)} strategy={verticalListSortingStrategy}>
               <ul aria-label="Open tabs" className="max-h-[60dvh] space-y-0.5 overflow-y-auto">
                 {tabs.map((n) => (
-                  <Row key={n.id} note={n} active={n.id === activeId} pressRef={pressRef} />
+                  <Row
+                    key={n.id}
+                    note={n}
+                    active={n.id === activeId}
+                    droppable={canDropOn(dragged, n.id)}
+                    pressRef={pressRef}
+                  />
                 ))}
               </ul>
             </SortableContext>

@@ -151,8 +151,9 @@ export async function importFileList(
 ): Promise<void> {
   const s = getStore().getState()
   const opened: string[] = []
-  const skipped: string[] = []
-  const unreadable: string[] = []
+  // The files left out, by why: those left out for the same reason are named together.
+  const skipped = new Map<string, string[]>()
+  const skip = (name: string, why: string) => skipped.set(why, [...(skipped.get(why) ?? []), name])
 
   for (const source of files) {
     let file: File
@@ -164,7 +165,7 @@ export async function importFileList(
         ? BACKUP_IMPORT_MAX_BYTES
         : MAX_FILE_BYTES
       if (file.size > limit) {
-        skipped.push(file.name)
+        skip(file.name, `larger than ${limit / 1024 / 1024} MB`)
         continue
       }
       // Decoded first: UTF-16 text is full of NUL bytes, but not NUL characters.
@@ -172,11 +173,11 @@ export async function importFileList(
     } catch (e) {
       // A folder dropped along with the files, or a file moved since it was chosen.
       console.error(`Blankleaf: could not read ${source.name}`, e)
-      unreadable.push(source.name)
+      skip(source.name, 'couldn’t be read (a folder, or a file that was moved or deleted)')
       continue
     }
     if (isProbablyBinary(text)) {
-      skipped.push(file.name)
+      skip(file.name, 'not a text file')
       continue
     }
     // A backup is recognised by its content, so renamed or extension-less files still work.
@@ -189,12 +190,7 @@ export async function importFileList(
   }
 
   // One message for all the files left out, each with why.
-  const left: string[] = []
-  if (skipped.length) left.push(`${skipped.join(', ')} — not a text file (or larger than 50 MB)`)
-  if (unreadable.length)
-    left.push(
-      `${unreadable.join(', ')} — couldn’t be read (a folder, or a file that was moved or deleted)`,
-    )
+  const left = [...skipped].map(([why, names]) => `${names.join(', ')} — ${why}`)
   if (left.length) toast(`Skipped ${left.join('; ')}.`, { tone: 'warn' })
   if (opened.length > 1) toast(`Opened ${opened.length} files as notes.`)
 }

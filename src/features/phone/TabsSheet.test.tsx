@@ -231,6 +231,50 @@ describe('Tabs sheet', () => {
     expect(phoneStore.getState().stack).toEqual(['tabs'])
   })
 
+  /** jsdom has no layout: stack the sheet's rows 48px apart so the arrow keys can move one. */
+  const stackRows = (sheet: HTMLElement) =>
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const i = [...sheet.querySelectorAll('li')].findIndex((row) => row.contains(this))
+      return i < 0 ? new DOMRect() : new DOMRect(0, i * 48, 320, 48)
+    })
+
+  it('reorder by keyboard keeps a tab on its own side of the pinned tabs, and says only where it can go', async () => {
+    const { s, ids, user } = setup(['todo', 'alpha', 'beta'])
+    act(() => s().togglePin(ids[0]))
+    const sheet = await openSheet()
+    stackRows(sheet)
+    const live = within(sheet).getByRole('status')
+    /** How far a row has moved aside, making way for the one being moved. */
+    const shift = (name: string) => {
+      const row = within(sheet).getByRole('button', { name }).closest('li')!
+      return Number(/translate3d\([-\d.]+px, (-?[\d.]+)px/.exec(row.style.transform)?.[1] ?? 0)
+    }
+    within(sheet).getByRole('button', { name: 'Reorder beta' }).focus()
+    await user.keyboard(' ')
+    await user.keyboard('{ArrowUp}')
+    expect(live).toHaveTextContent('beta moved to position 2 of 3.')
+    await user.keyboard('{ArrowUp}')
+    expect(live).toHaveTextContent('beta moved to position 2 of 3.')
+    expect(shift('todo')).toBe(0)
+    await user.keyboard('{Enter}')
+    expect(s().session.openTabIds).toEqual([ids[0], ids[2], ids[1]])
+  })
+
+  it('the row being moved is lifted over the rows making way for it', async () => {
+    const { user } = setup(['groceries', 'work'])
+    const sheet = await openSheet()
+    stackRows(sheet)
+    const handle = within(sheet).getByRole('button', { name: 'Reorder groceries' })
+    handle.focus()
+    await user.keyboard(' ')
+    await user.keyboard('{ArrowDown}')
+    expect(handle.closest('li')).toHaveClass('relative', 'z-10', 'bg-bg-elev', 'shadow-lg')
+    await user.keyboard('{Enter}')
+    expect(handle.closest('li')).not.toHaveClass('z-10')
+  })
+
   it('30 tabs and a very long title: the list scrolls and titles truncate', async () => {
     setup(['x'.repeat(200), ...Array.from({ length: 29 }, (_, i) => `note ${i}`)])
     const sheet = await openSheet()

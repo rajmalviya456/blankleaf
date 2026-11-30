@@ -2,7 +2,7 @@ import { useDndMonitor } from '@dnd-kit/core'
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { useRef, useState, type ReactNode } from 'react'
 import type { Note } from '../../domain/types'
-import { canCloseOthers, canCloseToRight } from '../../store/selectors'
+import { canCloseOthers, canCloseToRight, tabMoveRange } from '../../store/selectors'
 import { getStore } from '../../store/store'
 import { useIsWide } from '../../lib/media'
 import { exportNote } from '../backup/actions'
@@ -16,6 +16,7 @@ import { shareStore } from '../share/shareStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { copyAllText, keepMovedFocus } from '../toolbar/toolbarStyles'
 import { refocus } from '../../ui/refocus'
+import { moveTabBy } from './tabDragA11y'
 
 interface Props {
   note: Note
@@ -52,11 +53,24 @@ export function TabContextMenu({ note, onClose, children }: Props) {
    */
   const afterClose = useRef<(() => void) | null>(null)
 
+  // Moving it without a drag: as far as it can go, among the pinned tabs or after them.
+  const at = s().session.openTabIds.indexOf(note.id)
+  const [first, last] = tabMoveRange(s(), note.id)
+
   /** Back where the menu was opened from, else the tab, else the note now showing. */
   const returnFocus = () => {
     const tab = trigger.current?.querySelector('[role="tab"]') ?? null
     if (refocus(opener.current) || refocus(tab)) return
     getActiveView()?.focus()
+  }
+
+  /** Move the tab one place, and keep it in view where the strip scrolls. */
+  const move = (by: -1 | 1) => {
+    moveTabBy(note.id, by)
+    afterClose.current = () => {
+      returnFocus()
+      trigger.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    }
   }
 
   return (
@@ -138,6 +152,13 @@ export function TabContextMenu({ note, onClose, children }: Props) {
             onSelect={() => s().setSplitNote(note.id)}
           >
             Open beside
+          </ContextMenu.Item>
+          <ContextMenu.Separator className="my-1 h-px bg-border" />
+          <ContextMenu.Item className={itemClass} disabled={at <= first} onSelect={() => move(-1)}>
+            Move left
+          </ContextMenu.Item>
+          <ContextMenu.Item className={itemClass} disabled={at >= last} onSelect={() => move(1)}>
+            Move right
           </ContextMenu.Item>
           <ContextMenu.Separator className="my-1 h-px bg-border" />
           <ContextMenu.Item className={itemClass} onSelect={() => onClose(note.id)}>
