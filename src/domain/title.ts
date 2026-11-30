@@ -33,7 +33,8 @@ const derived = new WeakMap<object, string>()
  */
 export function displayTitle(note: Titled): string {
   const explicit = note.title?.trim()
-  if (explicit) return explicit
+  // A name of invisible marks only (a zero-width space) is no name.
+  if (explicit && explicit.replace(/\p{Cf}/gu, '').trim()) return explicit
   let title = derived.get(note)
   if (title === undefined) derived.set(note, (title = fromText(note)))
   return title
