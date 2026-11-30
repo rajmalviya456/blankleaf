@@ -20,7 +20,12 @@ describe('the page’s Content-Security-Policy', () => {
   })
 
   it('runs only Blankleaf’s own scripts, and the inline one before first paint, as it is now', () => {
-    const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
+    // Parsed as the browser parses it, so the script's text is exactly what it hashes.
+    const page = new DOMParser().parseFromString(html, 'text/html')
+    // Scripts the browser runs: not a src one, not data (the search engines' JSON-LD).
+    const inline = [...page.querySelectorAll('script:not([src])')]
+      .filter((s) => !s.getAttribute('type') || s.getAttribute('type') === 'module')
+      .map((s) => s.textContent ?? '')
     expect(inline).toHaveLength(1)
     const hash = `'sha256-${createHash('sha256').update(inline[0], 'utf8').digest('base64')}'`
     // Changed the inline script? Put this hash in index.html's policy in place of the old one.
