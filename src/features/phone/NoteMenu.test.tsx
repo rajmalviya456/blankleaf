@@ -4,12 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
+import { unlockedStore } from '../lock/lockStore'
 import { shareStore } from '../share/shareStore'
 import { phoneStore } from './phoneStore'
 
 let media: ReturnType<typeof stubMedia>
 beforeEach(() => phoneStore.setState({ stack: [], previewByTab: {} }))
-afterEach(() => media?.restore())
+afterEach(() => {
+  media?.restore()
+  unlockedStore.setState({ counts: null })
+})
 
 function setup(content = 'one two three\nfour') {
   media = stubMedia({ phone: true })
@@ -177,6 +181,29 @@ describe('Note menu', () => {
     act(() => s().setViewState(id, { anchor: 0, head: 7 }))
     const menu = await openMenu()
     expect(menu).toHaveTextContent('2 words, 7 chars selected')
+  })
+
+  it('footer counts a locked note from its unlocked text, and shows none while it’s locked', async () => {
+    const { s, id } = setup('secret words here')
+    act(() =>
+      s().applyLock(id, { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: id }, 'L'),
+    )
+    const menu = await openMenu()
+    expect(menu).not.toHaveTextContent(/Ln \d|\d+ words?\b|\d+ chars?\b/)
+    act(() =>
+      unlockedStore.setState({
+        counts: {
+          noteId: id,
+          line: 2,
+          col: 4,
+          words: 3,
+          chars: 17,
+          selected: { words: 1, chars: 6 },
+        },
+      }),
+    )
+    expect(menu).toHaveTextContent('Ln 2, Col 4 · 3 words · 17 chars · 1 min read')
+    expect(menu).toHaveTextContent('1 word, 6 chars selected')
   })
 
   it('format sheet filters by typing and sets the language', async () => {
