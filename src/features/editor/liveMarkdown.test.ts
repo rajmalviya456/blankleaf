@@ -152,4 +152,24 @@ describe('formatted while you type', () => {
     const v = editor('```js\nconst a = `x`\n```\n\nend')
     expect(text(v, 1)).toBe('const a = `x`')
   })
+
+  it('leaves formulas as typed: a * or _ in them is math, not emphasis', () => {
+    expect(text(editor('$$a*b*c$$\n\nend'), 0)).toBe('$$a*b*c$$')
+    const v = editor('$$a*b*c$$ and $$f^*(x) = g^*(y)$$ but *this* is\n\nend')
+    expect(text(v, 0)).toBe('$$a*b*c$$ and $$f^*(x) = g^*(y)$$ but this is')
+  })
+
+  it('leaves $$ blocks as typed, blank lines and all', () => {
+    const v = editor('$$\nx *y* _z_\n\n- w*v*\n$$\n\n_done_\n\n> $$\n> a*b*c\n> $$\n\nend')
+    expect(text(v, 1)).toBe('x *y* _z_')
+    expect(text(v, 3)).toBe('- w*v*')
+    expect(text(v, 6)).toBe('done')
+    // In a quote, the quote's own marks still go.
+    expect(text(v, 9)).toBe('a*b*c')
+  })
+
+  it('takes single dollars, and $$ in code, as plain text, like the preview', () => {
+    expect(text(editor('$5 and *x* $10\n\nend'), 0)).toBe('$5 and x $10')
+    expect(text(editor('`$$` and *x* and $$y$$\n\nend'), 0)).toBe('$$ and x and $$y$$')
+  })
 })

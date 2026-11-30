@@ -5,7 +5,7 @@
  * Only the lines on screen are decorated. Loaded lazily with the Markdown language.
  */
 import { syntaxTree } from '@codemirror/language'
-import { Prec, type EditorState, type Range } from '@codemirror/state'
+import { Prec, type EditorState, type Range, type Text } from '@codemirror/state'
 import {
   Decoration,
   type DecorationSet,
@@ -90,6 +90,110 @@ function activeLines(state: EditorState): Set<number> {
   return out
 }
 
+const CODE_FENCE = /^[ \t]*(`{3,}|~{3,})/
+/** `$$` (or more) with no other `$` after it opens a `$$` block; as many or more, alone, close it. */
+const MATH_FENCE = /^[ \t]*(\${2,})(.*)/
+/** One `>` of a quote, at the start of a line. */
+const QUOTE = / {0,3}>[ \t]?/y
+const TICKS = /`+/g
+
+/** Where a line's text starts, past up to `max` quote marks, and how many it had. */
+function pastQuotes(line: string, max: number): [number, number] {
+  let at = 0
+  let n = 0
+  QUOTE.lastIndex = 0
+  while (n < max && QUOTE.exec(line)) {
+    at = QUOTE.lastIndex
+    n++
+  }
+  return [at, n]
+}
+
+const runOf = (s: string, i: number, ch: string) => {
+  let j = i
+  while (s[j] === ch) j++
+  return j - i
+}
+
+const formulaCache = new WeakMap<Text, number[]>()
+
+/**
+ * The note's formulas, as from/to pairs in order, a pair for each line: `$$…$$` in a paragraph,
+ * and `$$` blocks. The Markdown grammar here has no math, so they're found the way the preview
+ * finds them (where a single `$` is plain text, for prices). Once for each version of the text.
+ */
+function formulas(doc: Text): number[] {
+  const cached = formulaCache.get(doc)
+  if (cached) return cached
+  const out: number[] = []
+  let pos = 0
+  let code: string | null = null // the open code block's fence
+  let block = 0 // the open $$ block's fence length
+  let depth = 0 // and how many quotes deep it is
+  let open: number[] | null = null // a `$$` not closed yet in this paragraph: its lines so far
+  let size = 0 // its number of `$`
+  for (const line of doc.iterLines()) {
+    const end = pos + line.length
+    const [at, quotes] = pastQuotes(line, block ? depth : Infinity)
+    const text = line.slice(at)
+    const fence = MATH_FENCE.exec(text)
+    const codeFence = CODE_FENCE.exec(text)
+    if (code) {
+      if (codeFence && codeFence[1][0] === code[0] && codeFence[1].length >= code.length)
+        code = null
+    } else if (block) {
+      out.push(pos + at, end)
+      if (fence && fence[1].length >= block && !fence[2].trim()) block = 0
+    } else if (codeFence) {
+      code = codeFence[1]
+      open = null
+    } else if (fence && !fence[2].includes('$')) {
+      block = fence[1].length
+      depth = quotes
+      open = null
+      out.push(pos + at, end)
+    } else if (!text.trim()) {
+      open = null
+    } else {
+      let from = pos + at
+      for (let i = at; i < line.length; i++) {
+        const ch = line[i]
+        if (open) {
+          // It ends at the same number of `$` (a backslash doesn't stop that, in math).
+          if (ch !== '$') continue
+          const n = runOf(line, i, '$')
+          if (n === size) {
+            out.push(...open, from, pos + i + n)
+            open = null
+          }
+          i += n - 1
+        } else if (ch === '\\') {
+          i++
+        } else if (ch === '`') {
+          // Code, whose `$` are plain text: up to the same number of backticks.
+          const n = runOf(line, i, '`')
+          TICKS.lastIndex = i + n
+          let close = TICKS.exec(line)
+          while (close && close[0].length !== n) close = TICKS.exec(line)
+          i = (close ? close.index + n : i + n) - 1
+        } else if (ch === '$') {
+          const n = runOf(line, i, '$')
+          if (n >= 2) {
+            open = []
+            size = n
+            from = pos + i
+          }
+          i += n - 1
+        }
+      }
+      if (open) open.push(from, end)
+    }
+    pos = end + 1
+  }
+  formulaCache.set(doc, out)
+  return out
+}
+
 /** What the plugin draws, and the task boxes in it. */
 interface Built {
   decorations: DecorationSet
@@ -119,6 +223,18 @@ function build(view: EditorView): Built {
     to = Math.min(to, doc.lineAt(from).to)
     if (to > from) marks.push(hide.range(from, to))
   }
+  const math = formulas(doc)
+  /** Whether `from..to` is within a formula (on one line of it). */
+  const inMath = (from: number, to: number) => {
+    let lo = 0
+    let hi = math.length / 2
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (math[mid * 2] <= from) lo = mid + 1
+      else hi = mid
+    }
+    return lo > 0 && to <= math[lo * 2 - 1]
+  }
 
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(state).iterate({
@@ -127,6 +243,8 @@ function build(view: EditorView): Built {
       enter: (node) => {
         const name = node.name
         if (name === 'FencedCode' || name === 'CodeBlock' || name === 'HTMLBlock') return false
+        // A formula stays as typed: a `*` or `_` in it is math, not emphasis.
+        if (inMath(node.from, node.to)) return false
         const heading = /^ATXHeading([1-6])$/.exec(name)
         if (heading) {
           addLine(node.from, `cm-md-h${heading[1]}`)

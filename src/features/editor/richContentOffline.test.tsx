@@ -35,8 +35,8 @@ it('says the diagram tools didn’t load, not that a valid diagram is wrong, and
   const retry = screen.getByRole('button', { name: 'Try again' })
   retry.focus()
   fireEvent.click(retry)
-  const diagram = await screen.findByRole('img', { name: 'Diagram' })
+  await screen.findByRole('img', { name: 'Diagram' })
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   // The button went with the message: the focus moves to the drawing instead of being lost.
-  expect(diagram).toHaveFocus()
+  expect(screen.getByRole('group', { name: 'Diagram' })).toHaveFocus()
 })
