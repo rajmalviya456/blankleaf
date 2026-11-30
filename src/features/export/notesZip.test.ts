@@ -69,6 +69,13 @@ describe('download all notes as a zip', () => {
     expect(zip.file('a.txt')!.date.getTime()).toBe(edited)
   })
 
+  it('a pin or a trip to Trash since then doesn’t change that time', async () => {
+    const edited = Date.UTC(2026, 0, 2, 3, 4)
+    const n = note({ title: 'a', content: 'x', editedAt: edited, updatedAt: NOW })
+    const { zip } = await open((await buildNotesZip([n])).blob)
+    expect(zip.file('a.txt')!.date.getTime()).toBe(edited)
+  })
+
   it('is named by date', () => {
     expect(zipFileName(NOW)).toBe('blankleaf-notes-2026-11-19.zip')
   })

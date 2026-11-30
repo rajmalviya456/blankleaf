@@ -10,6 +10,7 @@ import {
   Tag,
   Trash2,
 } from 'lucide-react'
+import { useRef } from 'react'
 import type { Note } from '../../domain/types'
 import { exportNote } from '../backup/actions'
 import { tagsStore } from '../tags/tagsStore'
@@ -19,7 +20,7 @@ import { getStore } from '../../store/store'
 
 /** A menu row; its text colour is added where it's used (normal or danger). */
 const itemBase =
-  'flex min-h-11 cursor-default select-none items-center gap-3 rounded-md px-3 text-[14px] outline-none data-[highlighted]:bg-accent-soft'
+  'flex min-h-11 cursor-default select-none items-center gap-3 rounded-md px-3 text-ui-14 outline-none data-[highlighted]:bg-accent-soft'
 const item = `${itemBase} text-fg`
 
 /** ⋯ button (and long-press on the row) with a note's actions — for touch screens. */
@@ -28,6 +29,7 @@ export function NoteRowMenu({
   title,
   onOpen,
   onTrash,
+  focusAfterTrash,
   open,
   onOpenChange,
 }: {
@@ -35,9 +37,12 @@ export function NoteRowMenu({
   title: string
   onOpen(): void
   onTrash(): void
+  /** What takes focus once Move to Trash closes the menu: the ⋯ button goes with its row. */
+  focusAfterTrash(): HTMLElement | null
   open: boolean
   onOpenChange(open: boolean): void
 }) {
+  const afterTrash = useRef<HTMLElement | null>(null)
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenu.Trigger
@@ -50,6 +55,13 @@ export function NoteRowMenu({
         <DropdownMenu.Content
           align="end"
           sideOffset={4}
+          onCloseAutoFocus={(e) => {
+            const target = afterTrash.current
+            afterTrash.current = null
+            if (!target) return
+            e.preventDefault()
+            target.focus()
+          }}
           className="z-50 min-w-52 rounded-lg border border-border bg-bg-elev p-1 shadow-xl"
         >
           <DropdownMenu.Item className={item} onSelect={onOpen}>
@@ -85,7 +97,13 @@ export function NoteRowMenu({
             </>
           )}
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
-          <DropdownMenu.Item className={`${itemBase} text-danger`} onSelect={onTrash}>
+          <DropdownMenu.Item
+            className={`${itemBase} text-danger`}
+            onSelect={() => {
+              afterTrash.current = focusAfterTrash()
+              onTrash()
+            }}
+          >
             <Trash2 size={16} aria-hidden /> Move to Trash
           </DropdownMenu.Item>
         </DropdownMenu.Content>

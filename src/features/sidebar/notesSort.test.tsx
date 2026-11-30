@@ -1,10 +1,13 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { mergeSettings } from '../../domain/defaults'
+import { relativeTime } from '../../lib/relativeTime'
 import { liveNotesSorted } from '../../store/selectors'
 import { createAppStore, initStore } from '../../store/store'
+import { toastStore } from '../../ui/toast'
 import { NotesList } from './NotesList'
+import { trashWithUndo } from './trashWithUndo'
 
 function setup() {
   const store = initStore(createAppStore())
@@ -55,5 +58,60 @@ describe('sorting the notes list', () => {
     expect(s().settings.notesSort).toBe('title')
     const rows = within(screen.getByRole('list', { name: 'Notes' })).getAllByRole('listitem')
     expect(rows[1]).toHaveTextContent('Apple')
+  })
+})
+
+describe('“Last edited” only follows changes to a note’s words', () => {
+  afterEach(() => toastStore.getState().clear())
+  const DAY = 86_400_000
+
+  /** A month-old note under two newer ones, and the list's rows as [title, time]. */
+  function setupOld() {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    const ago = (days: number) => Date.now() - days * DAY
+    const month = ago(30)
+    const old = s().newNote({ content: 'Old plans', createdAt: month, updatedAt: month })
+    s().newNote({ content: 'Last week', createdAt: ago(7), updatedAt: ago(7) })
+    s().newNote({ content: 'Yesterday', createdAt: ago(1), updatedAt: ago(1) })
+    render(<NotesList />)
+    const rows = () =>
+      within(screen.getByRole('list', { name: 'Notes' }))
+        .getAllByRole('listitem')
+        .map((li) => [
+          li.querySelector('.text-fg')?.textContent,
+          li.querySelector('.tabular-nums')?.textContent,
+        ])
+    return { s, old, month, rows }
+  }
+
+  it('Trash then Undo puts the note back in its place, with its old time', () => {
+    const { s, old, month, rows } = setupOld()
+    const before = rows()
+    expect(before.map(([title]) => title)).toEqual(['Yesterday', 'Last week', 'Old plans'])
+    expect(before[2]).toEqual(['Old plans', relativeTime(month)])
+    act(() => trashWithUndo(old))
+    act(() => toastStore.getState().toasts.at(-1)!.action!.run())
+    expect(s().notes[old].deletedAt).toBeNull()
+    expect(rows()).toEqual(before)
+  })
+
+  it('so do Restore from Trash, and a pin then unpin', () => {
+    const { s, old, month, rows } = setupOld()
+    const before = rows()
+    act(() => s().trashNote(old))
+    act(() => s().restoreNote(old))
+    expect(rows()).toEqual(before)
+    act(() => s().togglePin(old))
+    // Pinned notes come first, still showing when they were last edited.
+    expect(rows()[0]).toEqual(['Old plans', relativeTime(month)])
+    act(() => s().togglePin(old))
+    expect(rows()).toEqual(before)
+  })
+
+  it('typing in a note moves it to the top, edited just now', () => {
+    const { s, old, rows } = setupOld()
+    act(() => s().updateContent(old, 'Old plans, and a new idea'))
+    expect(rows()[0]).toEqual(['Old plans, and a new idea', 'just now'])
   })
 })

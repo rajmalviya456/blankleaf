@@ -3,7 +3,9 @@
  * case, extra spaces and a leading Markdown heading mark, so `[[project plan]]` finds a note
  * that starts with "# Project Plan".
  */
-import { documentTitle } from './title'
+import { lastEdited } from './edited'
+import { clip } from './plainText'
+import { documentTitle, TITLE_MAX, titleLine } from './title'
 import type { Note } from './types'
 
 export interface NoteLink {
@@ -46,16 +48,30 @@ export const linkKey = (title: string) =>
     .trim()
     .toLowerCase()
 
+/** Each note's own keys, worked out once per version of it. */
+const ownKeysCache = new WeakMap<Note, string[]>()
+
 /**
  * The keys a note answers to: its title and, for an untitled note whose first line was cut short
- * for display, that whole line too.
+ * for display, that whole line too. Titles once kept the line's Markdown (`**Plan** B`), so the
+ * title as it read then, and the first line as typed, still count: links written then still work.
  */
-function ownKeys(n: Pick<Note, 'title' | 'content'>): string[] {
-  const shown = linkKey(documentTitle(n))
-  if (n.title?.trim()) return [shown]
-  const first = n.content.split('\n', 50).find((l) => l.trim())
-  const whole = first ? linkKey(first) : shown
-  return whole === shown ? [shown] : [shown, whole]
+function ownKeys(n: Note): string[] {
+  let keys = ownKeysCache.get(n)
+  if (keys) return keys
+  const all = new Set([linkKey(documentTitle(n))])
+  if (!n.title?.trim()) {
+    const line = titleLine(n)
+    if (line) {
+      const typed = line.raw.trim()
+      all.add(linkKey(line.text))
+      all.add(linkKey(clip(typed.replace(/^#{1,6}\s+/, '') || typed, TITLE_MAX)))
+    }
+    const first = n.content.split('\n', 50).find((l) => l.trim())
+    if (first) all.add(linkKey(first))
+  }
+  ownKeysCache.set(n, (keys = [...all]))
+  return keys
 }
 
 /** The note a link points at: same title, not in the trash, the latest edited if several. */
@@ -64,7 +80,7 @@ export function noteForLink(notes: Record<string, Note>, title: string): Note | 
   let best: Note | undefined
   for (const n of Object.values(notes)) {
     if (n.deletedAt !== null || !ownKeys(n).includes(key)) continue
-    if (!best || n.updatedAt > best.updatedAt) best = n
+    if (!best || lastEdited(n) > lastEdited(best)) best = n
   }
   return best
 }
@@ -97,5 +113,5 @@ export function backlinks(notes: Record<string, Note>, noteId: string): Note[] {
         !n.locked &&
         keys.some((k) => linkKeys(n).has(k)),
     )
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .sort((a, b) => lastEdited(b) - lastEdited(a))
 }

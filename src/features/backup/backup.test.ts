@@ -17,6 +17,18 @@ describe('backup round-trip', () => {
     expect(parseBackup(JSON.stringify(b))).toEqual(b)
   })
 
+  it('keeps when each note was last edited, and drops a damaged time', () => {
+    const notes = [note({ editedAt: 1500, updatedAt: 2000 }), note()]
+    const back = parseBackup(JSON.stringify(buildBackup(notes, DEFAULT_SETTINGS, 99))).notes
+    expect(back.map((n) => n.editedAt)).toEqual([1500, undefined])
+    const damaged = JSON.stringify({
+      app: 'blankleaf',
+      schemaVersion: 1,
+      notes: [{ id: 'a', content: 'x', editedAt: 'yesterday' }],
+    })
+    expect(parseBackup(damaged).notes[0]).not.toHaveProperty('editedAt')
+  })
+
   it('names the file by local date', () => {
     expect(backupFileName(new Date(2026, 10, 16, 23, 30).getTime())).toBe(
       'blankleaf-backup-2026-11-16.json',

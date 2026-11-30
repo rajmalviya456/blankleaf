@@ -18,6 +18,7 @@ import {
   PHONE_FONT_MAX,
   PHONE_FONT_MIN,
 } from '../domain/defaults'
+import { lastEdited } from '../domain/edited'
 import { languageMeta } from '../domain/languages'
 import { plainLineBreaks } from '../domain/lineEndings'
 import { displayTitle } from '../domain/title'
@@ -55,6 +56,8 @@ export interface UiState {
   unpinPromptId: string | null
   /** Bumped to ask the search box to take focus. */
   focusSearch: number
+  /** What's typed in Search: kept while the panel is closed, until it's cleared. */
+  searchQuery: string
   /** Asks the Trash list to take focus as it shows (Show Trash); cleared once it has. */
   focusTrash: boolean
   /** The tag the notes list is filtered by, if any. */
@@ -146,6 +149,7 @@ const initialUi = (): UiState => ({
   whatsNewOpen: false,
   unpinPromptId: null,
   focusSearch: 0,
+  searchQuery: '',
   focusTrash: false,
   tagFilter: null,
   sideFocused: false,
@@ -175,12 +179,18 @@ export function createAppStore(
   now: () => number = Date.now,
 ): StoreApi<AppStore> {
   return createStore<AppStore>()((set, get) => {
-    const patchNote = (id: string, patch: Partial<Note>, bump = true) => {
+    /**
+     * Every change moves `updatedAt`, so the newer copy wins between windows. Only a change to
+     * the text or title (`edited`) moves `editedAt`, so a pin, Trash or Undo leaves the note
+     * where it was in "Last edited". A note saved before `editedAt` existed keeps its last
+     * change as its last edit.
+     */
+    const patchNote = (id: string, patch: Partial<Note>, edited = false) => {
       const note = get().notes[id]
       if (!note) return
-      set({
-        notes: { ...get().notes, [id]: { ...note, ...patch, ...(bump && { updatedAt: now() }) } },
-      })
+      const at = now()
+      const editedAt = edited ? at : lastEdited(note)
+      set({ notes: { ...get().notes, [id]: { ...note, ...patch, updatedAt: at, editedAt } } })
     }
 
     /** The note beside the active one closes with its note, even if it had no tab. */
@@ -260,6 +270,8 @@ export function createAppStore(
       newNote(partial) {
         const draft: Note = { ...newNoteDraft(now(), get().settings), ...partial }
         draft.content = plainLineBreaks(draft.content)
+        // Made just now (templates, copies, opened files): edited when it was made.
+        draft.editedAt ??= draft.updatedAt
         const notes = { ...get().notes, [draft.id]: draft }
         const session = get().session
         set({
@@ -346,7 +358,7 @@ export function createAppStore(
 
       renameNote(id, title) {
         const trimmed = title.trim()
-        patchNote(id, { title: trimmed || null })
+        patchNote(id, { title: trimmed || null }, true)
       },
 
       togglePin(id) {
@@ -384,7 +396,7 @@ export function createAppStore(
         const note = get().notes[id]
         // A locked note's text lives only in its encrypted data.
         if (!note || note.locked || note.content === content) return
-        patchNote(id, { content })
+        patchNote(id, { content }, true)
       },
 
       setNoteMode: (id, mode) => patchNote(id, { mode }),
@@ -410,7 +422,8 @@ export function createAppStore(
         patchNote(id, { content: '', locked, title })
       },
       updateLocked(id, locked) {
-        if (get().notes[id]?.locked) patchNote(id, { locked })
+        // Text typed in the unlocked note, sealed again.
+        if (get().notes[id]?.locked) patchNote(id, { locked }, true)
       },
       removeLock(id, content) {
         const note = get().notes[id]

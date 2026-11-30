@@ -2,6 +2,7 @@
  * Every note as a normal file (.md, .py, .json, ...) in one .zip, so notes can be opened by any
  * other app. Unlike the JSON backup it can't be imported back with settings and history.
  */
+import { lastEdited } from '../../domain/edited'
 import type { Note } from '../../domain/types'
 import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
@@ -34,7 +35,7 @@ export async function buildNotesZip(
     }
     if (!note.content) continue
     const file = noteExportFile(note)
-    zip.file(uniqueName(file.name, taken), file.text, { date: new Date(note.updatedAt) })
+    zip.file(uniqueName(file.name, taken), file.text, { date: new Date(lastEdited(note)) })
     count++
   }
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })

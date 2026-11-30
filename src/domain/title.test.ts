@@ -52,4 +52,39 @@ describe('displayTitle cut', () => {
     expect(t).toBe('a'.repeat(TITLE_MAX - 1))
     expect(t.isWellFormed()).toBe(true)
   })
+
+  it('cuts after the Markdown is gone, so the title is 40 characters of words', () => {
+    expect(displayTitle({ title: null, content: `**${'a'.repeat(50)}**` })).toBe('a'.repeat(40))
+  })
+})
+
+describe('displayTitle reads Markdown as the preview shows it', () => {
+  const title = (content: string) => displayTitle({ title: null, content })
+
+  it('drops list markers, task boxes, quotes, emphasis, code and link marks', () => {
+    expect(title('- [ ] fake')).toBe('fake')
+    expect(title('> **Quote** me')).toBe('Quote me')
+    expect(title('This is a **sample note**.')).toBe('This is a sample note.')
+    expect(title('1. [Docs](https://example.com) and `code`')).toBe('Docs and code')
+    expect(title('~~draft~~ Final plan')).toBe('draft Final plan')
+  })
+
+  it('skips lines with no words', () => {
+    expect(title('- [ ]\n| --- |\n***\n\nReal title')).toBe('Real title')
+    // A note of marks alone is still named by them.
+    expect(title('- [ ]')).toBe('- [ ]')
+  })
+
+  it('keeps snake_case and other text that isn’t Markdown', () => {
+    expect(title('my_snake_case_var = 2 * 3')).toBe('my_snake_case_var = 2 * 3')
+    expect(title('#hashtag and C:\\Users')).toBe('#hashtag and C:\\Users')
+  })
+
+  it('leaves code as typed: a code note, or the code in a fence', () => {
+    const code = (content: string) => displayTitle({ title: null, content, language: 'python' })
+    expect(code('def __init__(self):')).toBe('def __init__(self):')
+    // As before, a comment that looks like a heading loses its #.
+    expect(code('# Fetch the weather\nimport requests')).toBe('Fetch the weather')
+    expect(title('```py\nx = a*b*c\n```')).toBe('x = a*b*c')
+  })
 })

@@ -158,6 +158,10 @@ function cleanNote(raw: unknown, now: number): Note | null {
     pinned: r.pinned === true,
     createdAt,
     updatedAt: num(r.updatedAt, createdAt),
+    // Backups from before it was kept have none: updatedAt stands in.
+    ...(typeof r.editedAt === 'number' && Number.isFinite(r.editedAt)
+      ? { editedAt: r.editedAt }
+      : {}),
     deletedAt: typeof r.deletedAt === 'number' ? r.deletedAt : null,
     // Revisions are per-database; an imported note starts fresh here.
     rev: 0,
