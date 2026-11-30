@@ -15,6 +15,7 @@ import { OutlinePanel } from '../../features/outline/OutlinePanel'
 import { SampleHint } from '../../features/sample/SampleHint'
 import { VoiceStatus } from '../../features/voice/VoiceStatus'
 import { useNoteFontSize } from '../../features/editor/useNoteFontSize'
+import { countMatches, findMatches, fold } from '../../features/sidebar/search'
 import { getStore, useAppStore } from '../../store/store'
 
 // Markdown rendering is only needed for markdown notes in split/preview, so load it on demand.
@@ -45,7 +46,7 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
   )
   const fontSize = useNoteFontSize(noteId)
   return (
-    <Suspense fallback={<div className="p-6 text-[12px] text-fg-faint">Rendering…</div>}>
+    <Suspense fallback={<div className="p-6 text-ui-12 text-fg-faint">Rendering…</div>}>
       <div style={{ '--editor-font-size': `${fontSize}px` } as React.CSSProperties}>
         <PreviewBoundary source={source}>
           {source.length > CHUNKED_CHARS && canChunk(source) ? (
@@ -57,6 +58,31 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
       </div>
     </Suspense>
   )
+}
+
+/** Where the folded words `q` show in the rendered note under `root` (the `nth` time). */
+function rangeInPreview(root: HTMLElement, q: string, nth: number): Range | null {
+  // The note itself, not the "Rendering…" shown while it loads.
+  const preview = root.querySelector('article')
+  if (!preview) return null
+  const nodes: Text[] = []
+  const walker = document.createTreeWalker(preview, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text)
+  const hits = findMatches(nodes.map((t) => t.data).join(''), q, nth + 1)
+  const hit = hits[Math.min(nth, hits.length - 1)]
+  if (!hit) return null
+  const range = document.createRange()
+  let at = 0
+  for (const node of nodes) {
+    const end = at + node.data.length
+    if (hit[0] >= at && hit[0] < end) range.setStart(node, hit[0] - at)
+    if (hit[1] > at && hit[1] <= end) {
+      range.setEnd(node, hit[1] - at)
+      break
+    }
+    at = end
+  }
+  return range
 }
 
 /**
@@ -92,6 +118,50 @@ function PreviewPane({
     if (free && (!side || getStore().getState().ui.sideFocused))
       pane.current?.focus({ preventScroll: true })
   }, [replacesEditor, side])
+
+  // A search result opened in a note shown as Preview: there's no editor to take the request,
+  // so the preview scrolls the match to the middle and selects it, once it's drawn. This comes
+  // after the focus moves in (above), which would drop the selection.
+  const reveal = useAppStore((s) =>
+    replacesEditor && s.ui.reveal?.noteId === noteId ? s.ui.reveal : null,
+  )
+  useEffect(() => {
+    const root = pane.current
+    if (!root || !reveal) return
+    const content = getStore().getState().notes[noteId]?.content ?? ''
+    const q = fold(content.slice(reveal.from, reveal.to))
+    if (!q) return
+    // The same words can be in the note more than once: show them where they were found.
+    const nth = countMatches(fold(content.slice(0, reveal.from)), q)
+    const show = () => {
+      const range = rangeInPreview(root, q, nth)
+      if (!range) return
+      const box = range.getBoundingClientRect()
+      const top = box.top - root.getBoundingClientRect().top
+      root.scrollTop += top - (root.clientHeight - box.height) / 2
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      finish()
+    }
+    // Used up, shown or not: left behind, it would jump there again the next time.
+    const finish = () => {
+      watcher.disconnect()
+      clearTimeout(giveUp)
+      const s = getStore().getState()
+      if (s.ui.reveal === reveal) s.setUi({ reveal: null })
+    }
+    // The preview may still be loading or drawing: look again as it changes, for a while.
+    const watcher = new MutationObserver(show)
+    const giveUp = setTimeout(finish, 5000)
+    watcher.observe(root, { childList: true, subtree: true, characterData: true })
+    show()
+    return () => {
+      watcher.disconnect()
+      clearTimeout(giveUp)
+    }
+  }, [noteId, reveal])
+
   return (
     <section
       ref={pane}
@@ -208,7 +278,7 @@ function SideNote({ activeId }: { activeId: string }) {
       className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-border"
     >
       <div
-        className={`flex h-8 shrink-0 items-center gap-2 border-b bg-bg-sunken pl-3 pr-1 text-[12.5px] ${
+        className={`flex h-8 shrink-0 items-center gap-2 border-b bg-bg-sunken pl-3 pr-1 text-ui-12.5 ${
           editing ? 'border-b-accent text-fg' : 'border-border text-fg-muted'
         }`}
       >
@@ -224,7 +294,7 @@ function SideNote({ activeId }: { activeId: string }) {
         </button>
       </div>
       {note.locked ? (
-        <p className="grid flex-1 place-items-center p-4 text-center text-[12.5px] text-fg-muted">
+        <p className="grid flex-1 place-items-center p-4 text-center text-ui-12.5 text-fg-muted">
           This note is locked. Open its tab to unlock it.
         </p>
       ) : (
