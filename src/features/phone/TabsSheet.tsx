@@ -111,7 +111,7 @@ function Row({ note, active }: { note: Note; active: boolean }) {
           }}
           onPointerUp={() => clearTimeout(press.current)}
           onPointerLeave={() => clearTimeout(press.current)}
-          className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left text-[15px] select-none"
+          className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left text-ui-15 select-none"
         >
           {note.pinned && <Pin size={13} className="shrink-0 text-warn" aria-hidden />}
           <span className={['truncate', active ? 'font-semibold text-fg' : 'text-fg'].join(' ')}>
@@ -157,7 +157,7 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
     s().moveTab(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))
   }
   const footerBtn =
-    'flex h-12 flex-1 items-center justify-center gap-2 rounded-xl text-[15px] active:bg-bg-hover disabled:opacity-40'
+    'flex h-12 flex-1 items-center justify-center gap-2 rounded-xl text-ui-15 active:bg-bg-hover disabled:opacity-40'
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
@@ -168,7 +168,7 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
           onEscapeKeyDown={(e) => moving.current && e.preventDefault()}
           className="fixed left-1/2 top-[10vh] flex w-96 -translate-x-1/2 flex-col px-2"
         >
-          <Dialog.Title className="px-3 pb-1 text-[12px] font-semibold uppercase tracking-wider text-fg-faint">
+          <Dialog.Title className="px-3 pb-1 text-ui-12 font-semibold uppercase tracking-wider text-fg-faint">
             Open tabs
           </Dialog.Title>
           <DndContext

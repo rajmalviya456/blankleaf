@@ -12,6 +12,39 @@ import {
 } from './defaults'
 
 describe('mergeSettings', () => {
+  it('drops sizes and choices a damaged backup could carry, which would make the app unusable', () => {
+    const bad = mergeSettings({
+      uiFontSize: 0,
+      editorFontSize: 1000,
+      phoneEditorFontSize: 4,
+      lineHeight: Number.NaN,
+      tabSize: 3,
+      backupReminderDays: -1,
+    })
+    expect(bad.uiFontSize).toBe(DEFAULT_SETTINGS.uiFontSize)
+    expect(bad.editorFontSize).toBe(DEFAULT_SETTINGS.editorFontSize)
+    expect(bad.phoneEditorFontSize).toBe(DEFAULT_SETTINGS.phoneEditorFontSize)
+    expect(bad.lineHeight).toBe(DEFAULT_SETTINGS.lineHeight)
+    expect(bad.tabSize).toBe(DEFAULT_SETTINGS.tabSize)
+    expect(bad.backupReminderDays).toBe(DEFAULT_SETTINGS.backupReminderDays)
+    const good = mergeSettings({
+      uiFontSize: 15,
+      editorFontSize: EDITOR_FONT_MAX,
+      phoneEditorFontSize: PHONE_FONT_MIN,
+      lineHeight: 2.2,
+      tabSize: 8,
+      backupReminderDays: 0,
+    })
+    expect(good).toMatchObject({
+      uiFontSize: 15,
+      editorFontSize: EDITOR_FONT_MAX,
+      phoneEditorFontSize: PHONE_FONT_MIN,
+      lineHeight: 2.2,
+      tabSize: 8,
+      backupReminderDays: 0,
+    })
+  })
+
   it('returns defaults when nothing is stored', () => {
     expect(mergeSettings(undefined)).toEqual(DEFAULT_SETTINGS)
   })

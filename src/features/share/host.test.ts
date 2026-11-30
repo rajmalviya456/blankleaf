@@ -22,7 +22,7 @@ import { isReply, type Reply } from './protocol'
 import { listActiveShares } from './sharesRepo'
 import { stopSharesOfDeletedNotes } from './stopSharesOfDeletedNotes'
 import { createAppStore } from '../../store/store'
-import type { ShareTransport } from './transport'
+import { TransportError, type ShareTransport } from './transport'
 
 beforeAll(() => __setPbkdf2Iterations(1000))
 afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
@@ -75,6 +75,7 @@ function makeHost(transport: ShareTransport, locks = fakeLocks()) {
     now,
     locks,
     closeAfterReplyMs: 10,
+    retryMs: 20,
   })
   hosts.push(h)
   return h
@@ -210,6 +211,43 @@ describe('share host', () => {
     expect(reply.type).toBe('share')
   })
 
+  it('keeps trying to serve a share it couldn’t register at startup (offline, id still held)', async () => {
+    const t = createMemoryTransport()
+    const first = makeHost(t)
+    const created = await first.create(note(), { expiresInMs: 300_000, password: null })
+    first.dispose()
+    const hostSpy = vi
+      .spyOn(t, 'host')
+      .mockRejectedValueOnce(new TransportError('unavailable'))
+      .mockRejectedValueOnce(new TransportError('taken'))
+    const second = makeHost(t)
+    await second.resume()
+    const reply = await vi.waitFor(() => ask(t, created.link, null), {
+      timeout: 2000,
+      interval: 20,
+    })
+    expect(reply.type).toBe('share')
+    expect(hostSpy).toHaveBeenCalledTimes(3)
+    expect(second.reconnecting()).toEqual([])
+  })
+
+  it('says a share is reconnecting while it can’t register, and stops trying once it ends', async () => {
+    const t = createMemoryTransport()
+    const first = makeHost(t)
+    const created = await first.create(note(), { expiresInMs: 300_000, password: null })
+    first.dispose()
+    const hostSpy = vi.spyOn(t, 'host').mockRejectedValue(new TransportError('unavailable'))
+    const second = makeHost(t)
+    await second.resume()
+    await vi.waitFor(() => expect(second.reconnecting()).toEqual([created.id]))
+    await vi.waitFor(() => expect(hostSpy.mock.calls.length).toBeGreaterThan(1))
+    await second.stop(created.id)
+    expect(second.reconnecting()).toEqual([])
+    const tries = hostSpy.mock.calls.length
+    await new Promise((r) => setTimeout(r, 150))
+    expect(hostSpy).toHaveBeenCalledTimes(tries)
+  })
+
   it('only one host serves a share (lock)', async () => {
     const t = createMemoryTransport()
     const locks = fakeLocks()
@@ -242,6 +280,25 @@ describe('share host', () => {
     ).rejects.toMatchObject({ kind: 'invalid-password' })
     expect(await listActiveShares(db, clock)).toEqual([])
   }, 20_000)
+
+  it('a link cancelled while it’s being made is neither kept nor served', async () => {
+    const t = createMemoryTransport()
+    const host = makeHost(t)
+    const cancel = new AbortController()
+    const register = t.host.bind(t)
+    // Cancelled (the dialog closed) while the peer id was being registered.
+    const hostSpy = vi.spyOn(t, 'host').mockImplementation(async (id, onConn) => {
+      const h = await register(id, onConn)
+      cancel.abort()
+      return h
+    })
+    await expect(
+      host.create(note(), { expiresInMs: 300_000, password: null, signal: cancel.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await db.shares.count()).toBe(0)
+    expect(host.active()).toEqual([])
+    await expect(t.connect(hostSpy.mock.calls[0][0])).rejects.toMatchObject({ kind: 'offline' })
+  })
 
   it('fails cleanly when the sharing service is unreachable', async () => {
     const t = createMemoryTransport()
@@ -310,6 +367,39 @@ describe('share host across windows', () => {
     await b.stop(created.id)
     await vi.waitFor(() => expect(a.active()).toEqual([]))
     expect(await ask(t, created.link, null)).toEqual({ type: 'stopped' })
+  })
+
+  it('a window already open takes over a share made in another one when that one closes', async () => {
+    const t = createMemoryTransport()
+    const locks = fakeLocks()
+    const channel = hub()
+    const open = () =>
+      createShareHost({
+        db,
+        transport: t,
+        appUrl: 'https://x.dev/blankleaf/',
+        now,
+        locks,
+        channel: channel(),
+        closeAfterReplyMs: 10,
+      })
+    const a = open()
+    const b = open()
+    hosts.push(a, b)
+    await b.resume()
+    const created = await a.create(note(), { expiresInMs: 300_000, password: null })
+    await vi.waitFor(() => expect(b.active().map((r) => r.id)).toEqual([created.id]))
+    // While A serves it, B only waits for the lock: it doesn't fight A for the peer id.
+    const hostSpy = vi.spyOn(t, 'host')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(hostSpy).not.toHaveBeenCalled()
+    a.dispose()
+    const reply = await vi.waitFor(() => ask(t, created.link, null), {
+      timeout: 2000,
+      interval: 20,
+    })
+    expect(reply.type).toBe('share')
+    expect(hostSpy).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -1,16 +1,19 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Switch from '@radix-ui/react-switch'
 import { Check, Copy, Loader, RefreshCw, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useStore } from 'zustand'
 import { displayTitle } from '../../domain/title'
 import { formatBytes } from '../../lib/storageInfo'
 import { useAppStore } from '../../store/store'
+import { onRadioKey } from '../settings/radioKeys'
 import { useCountdown } from './countdown'
 import { packSnapshot } from './crypto'
 import { MAX_SNAPSHOT_BYTES, type CreatedShare } from './host'
 import { generatePassword, isPasswordValid } from './password'
 import { getShareHost, shareStore } from './shareStore'
+import { useActiveShares } from './useActiveShares'
 import { DialogSurface } from '../../ui/DialogSurface'
 
 const EXPIRIES = [
@@ -21,9 +24,9 @@ const EXPIRIES = [
 ]
 
 const field =
-  'h-8 min-w-0 flex-1 rounded-md border border-border-field bg-bg-sunken px-2.5 font-mono text-[12px] text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)]'
+  'h-8 min-w-0 flex-1 rounded-md border border-border-field bg-bg-sunken px-2.5 font-mono text-ui-12 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] aria-[invalid=true]:border-danger'
 const ghost =
-  'flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-[12px] text-fg hover:bg-bg-hover'
+  'flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-ui-12 text-fg hover:bg-bg-hover'
 
 async function copy(text: string): Promise<boolean> {
   try {
@@ -51,14 +54,25 @@ function copyLater(text: Promise<string>): Promise<boolean> {
   }
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+/** Copies `text`, telling `onCopied` whether that worked (the dialog's status line says so). */
+function CopyButton({
+  text,
+  label,
+  onCopied,
+}: {
+  text: string
+  label: string
+  onCopied(ok: boolean): void
+}) {
   const [done, setDone] = useState(false)
   return (
     <button
       type="button"
       className={ghost}
       onClick={async () => {
-        if (await copy(text)) {
+        const ok = await copy(text)
+        onCopied(ok)
+        if (ok) {
           setDone(true)
           setTimeout(() => setDone(false), 1500)
         }
@@ -70,90 +84,159 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   )
 }
 
+/** What the status line says about the latest copy. */
+type Said = { text: string; ok: boolean }
+
+const copiedSaid = (what: 'link' | 'password', ok: boolean): Said =>
+  ok
+    ? { text: what === 'link' ? 'Link copied' : 'Password copied', ok }
+    : { text: `Couldn’t copy — select the ${what} and copy it yourself`, ok }
+
 function Created({
   share,
   createdAt,
   copied,
+  canShareAgain,
+  onNew,
 }: {
   share: CreatedShare
   createdAt: number
   copied: boolean
+  /** The note can be shared again once this link ends (it isn't locked). */
+  canShareAgain: boolean
+  onNew(): void
 }) {
-  const { msLeft, label } = useCountdown(share.expiresAt)
+  const { msLeft, label, expired } = useCountdown(share.expiresAt)
+  // No longer an active share: stopped here or in another window (or its note locked there),
+  // or it expired a moment before the countdown's next tick.
+  const gone = !useActiveShares().some((r) => r.id === share.id)
+  const ended =
+    expired || (gone && msLeft <= 1000)
+      ? 'This link has expired — it no longer opens.'
+      : gone
+        ? 'Sharing stopped — this link no longer opens.'
+        : null
+  const [said, setSaid] = useState<Said | null>(null)
+  // Said a moment after this view appears: screen readers read out what changes in a status
+  // line, not the text it starts with.
+  useEffect(() => {
+    const t = setTimeout(
+      () =>
+        setSaid(
+          copied
+            ? { text: 'Message copied', ok: true }
+            : { text: 'Couldn’t copy automatically — use the buttons', ok: false },
+        ),
+      100,
+    )
+    return () => clearTimeout(t)
+  }, [copied])
   const total = Math.max(1, share.expiresAt - createdAt)
   const pct = Math.max(0, Math.min(100, (msLeft / total) * 100))
   const close = () => shareStore.getState().close()
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
-        <input
-          aria-label="Link"
-          readOnly
-          value={share.link}
-          className={field}
-          onFocus={(e) => e.target.select()}
-        />
-        <CopyButton text={share.link} label="Copy link" />
-      </div>
-      {share.password && (
-        <div className="flex gap-2">
-          <input
-            aria-label="Password"
-            readOnly
-            value={share.password}
-            className={field}
-            onFocus={(e) => e.target.select()}
-          />
-          <CopyButton text={share.password} label="Copy password" />
-        </div>
+      {!ended && (
+        <>
+          <div className="flex gap-2">
+            <input
+              aria-label="Link"
+              readOnly
+              value={share.link}
+              className={field}
+              onFocus={(e) => e.target.select()}
+            />
+            <CopyButton
+              text={share.link}
+              label="Copy link"
+              onCopied={(ok) => setSaid(copiedSaid('link', ok))}
+            />
+          </div>
+          {share.password && (
+            <div className="flex gap-2">
+              <input
+                aria-label="Password"
+                readOnly
+                value={share.password}
+                className={field}
+                onFocus={(e) => e.target.select()}
+              />
+              <CopyButton
+                text={share.password}
+                label="Copy password"
+                onCopied={(ok) => setSaid(copiedSaid('password', ok))}
+              />
+            </div>
+          )}
+        </>
       )}
-      <div className="flex items-center gap-2 text-[12px]">
-        {copied ? (
-          <span className="flex items-center gap-1 text-ok">
-            <Check size={12} /> Message copied
-          </span>
-        ) : (
-          <span className="text-warn">Couldn’t copy automatically — use the buttons</span>
-        )}
-        <span className="ml-auto tabular-nums text-fg-muted">
-          Expires in <b className="text-fg">{label}</b>
-        </span>
-      </div>
-      <div className="h-1 overflow-hidden rounded-full bg-bg-hover">
-        <div
-          role="progressbar"
-          aria-label="Time left"
-          aria-valuenow={Math.round(pct)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      {share.password && (
-        <p className="text-[11.5px] leading-snug text-fg-muted">
-          For confidential notes, send the password another way (a call or a different app). Sent
-          together, it only protects against someone seeing just the link.
-        </p>
-      )}
-      <p className="text-[11.5px] leading-snug text-fg-muted">
-        Keep Blankleaf open until they’ve opened it — the note is sent straight from this browser.
-      </p>
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          type="button"
-          onClick={async () => {
-            await getShareHost()?.stop(share.id)
-            close()
-          }}
-          className="h-8 rounded-md border border-border px-3 text-[12px] text-danger hover:bg-bg-hover"
+      <div className="flex items-center gap-2 text-ui-12">
+        {/* The same line all along, so each change in it is read out. */}
+        <span
+          role="status"
+          className={`flex items-center gap-1 ${ended ? 'text-fg' : said?.ok ? 'text-ok' : 'text-warn'}`}
         >
-          Stop sharing
-        </button>
+          {ended ??
+            (said && (
+              <>
+                {said.ok && <Check size={12} />}
+                {said.text}
+              </>
+            ))}
+        </span>
+        {!ended && (
+          <span className="ml-auto tabular-nums text-fg-muted">
+            Expires in <b className="text-fg">{label}</b>
+          </span>
+        )}
+      </div>
+      {!ended && (
+        <>
+          <div className="h-1 overflow-hidden rounded-full bg-bg-hover">
+            <div
+              role="progressbar"
+              aria-label="Time left"
+              aria-valuenow={Math.round(pct)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          {share.password && (
+            <p className="text-ui-11.5 leading-snug text-fg-muted">
+              For confidential notes, send the password another way (a call or a different app).
+              Sent together, it only protects against someone seeing just the link.
+            </p>
+          )}
+          <p className="text-ui-11.5 leading-snug text-fg-muted">
+            Keep Blankleaf open until they’ve opened it — the note is sent straight from this
+            browser.
+          </p>
+        </>
+      )}
+      <div className="flex items-center gap-2 pt-1">
+        {/* One button that changes when the link ends, so focus on it stays put. */}
+        {(!ended || canShareAgain) && (
+          <button
+            type="button"
+            onClick={
+              ended
+                ? onNew
+                : async () => {
+                    await getShareHost()?.stop(share.id)
+                    close()
+                  }
+            }
+            className={`h-8 rounded-md border border-border px-3 text-ui-12 hover:bg-bg-hover ${ended ? 'text-fg' : 'text-danger'}`}
+          >
+            {ended ? 'New link' : 'Stop sharing'}
+          </button>
+        )}
         <button
           type="button"
           onClick={close}
-          className="ml-auto h-8 rounded-md border border-transparent bg-accent px-4 text-[12px] font-medium text-accent-fg"
+          className="ml-auto h-8 rounded-md border border-transparent bg-accent px-4 text-ui-12 font-medium text-accent-fg"
         >
           Done
         </button>
@@ -175,6 +258,15 @@ function Options({ noteId }: { noteId: string }) {
     at: number
     copied: boolean
   } | null>(null)
+  const createButton = useRef<HTMLButtonElement>(null)
+  const passwordError = useId()
+  // Aborted when the dialog closes: a link still being made is cancelled, and nothing copied.
+  const whileOpen = useRef<AbortSignal | null>(null)
+  useEffect(() => {
+    const open = new AbortController()
+    whileOpen.current = open.signal
+    return () => open.abort()
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -186,29 +278,52 @@ function Options({ noteId }: { noteId: string }) {
 
   if (!note) return null
   if (created)
-    return <Created share={created.share} createdAt={created.at} copied={created.copied} />
+    return (
+      <Created
+        share={created.share}
+        createdAt={created.at}
+        copied={created.copied}
+        canShareAgain={!note.locked}
+        onNew={() => {
+          // Back to the choices made last time, ready to make another link.
+          flushSync(() => setCreated(null))
+          createButton.current?.focus()
+        }}
+      />
+    )
 
   const tooBig = size !== null && size > MAX_SNAPSHOT_BYTES
   const canCreate = !busy && !tooBig && (!protect || isPasswordValid(password))
+  // Only once something's typed: an empty field isn't an error yet (Create waits for it).
+  const tooShort = protect && password !== '' && !isPasswordValid(password)
 
   const create = async () => {
     const host = getShareHost()
-    if (!host) return
+    const signal = whileOpen.current
+    if (!host || !signal) return
     setBusy(true)
     setError(null)
     const at = Date.now()
-    const sharing = host.create(note, { expiresInMs: expiry, password: protect ? password : null })
+    const sharing = host.create(note, {
+      expiresInMs: expiry,
+      password: protect ? password : null,
+      signal,
+    })
     // Safari only allows clipboard writes during the click itself, but the link takes a few
     // seconds; hand the clipboard a promise of the message now (falls back to writeText).
-    const message = sharing.then((sh) => sh.message)
+    // Closed meanwhile, the promise fails, so nothing reaches the clipboard.
+    const message = sharing.then((sh) => {
+      signal.throwIfAborted()
+      return sh.message
+    })
     message.catch(() => {}) // failure is reported below; don't leave this branch unhandled
     const viaPromise = copyLater(message)
     try {
       const share = await sharing
-      const copied = (await viaPromise) || (await copy(share.message))
-      setCreated({ share, at, copied })
+      const copied = (await viaPromise) || (!signal.aborted && (await copy(share.message)))
+      if (!signal.aborted) setCreated({ share, at, copied })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t create the link.')
+      if (!signal.aborted) setError(e instanceof Error ? e.message : 'Couldn’t create the link.')
     } finally {
       setBusy(false)
     }
@@ -217,7 +332,7 @@ function Options({ noteId }: { noteId: string }) {
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-fg-faint">
+        <div className="text-ui-11 font-semibold uppercase tracking-wider text-fg-faint">
           Link expires after
         </div>
         <div
@@ -225,15 +340,20 @@ function Options({ noteId }: { noteId: string }) {
           aria-label="Link expires after"
           className="flex rounded-md bg-bg-sunken p-0.5"
         >
-          {EXPIRIES.map((e) => (
+          {EXPIRIES.map((e, i) => (
             <button
               key={e.ms}
               type="button"
               role="radio"
               aria-checked={expiry === e.ms}
+              // One Tab stop for the group; the arrow keys move along it (as in Settings).
+              tabIndex={expiry === e.ms ? 0 : -1}
               onClick={() => setExpiry(e.ms)}
+              onKeyDown={(k) =>
+                onRadioKey(k, i, EXPIRIES.length, (to) => setExpiry(EXPIRIES[to].ms))
+              }
               className={[
-                'flex-1 rounded py-1.5 text-[12px]',
+                'flex-1 rounded py-1.5 text-ui-12',
                 // The chosen option's edge, not only its slightly lighter fill, shows it (3:1).
                 expiry === e.ms
                   ? 'bg-bg-elev text-fg shadow-sm ring-1 ring-border-field'
@@ -249,8 +369,8 @@ function Options({ noteId }: { noteId: string }) {
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-[12.5px] text-fg">Protect with password</div>
-            <div className="text-[11.5px] text-fg-muted">
+            <div className="text-ui-12.5 text-fg">Protect with password</div>
+            <div className="text-ui-11.5 text-fg-muted">
               Recommended — a leaked link alone can’t be opened
             </div>
           </div>
@@ -272,6 +392,9 @@ function Options({ noteId }: { noteId: string }) {
               onChange={(e) => setPassword(e.target.value)}
               spellCheck={false}
               autoComplete="off"
+              // Read out with the field, where the fix is typed.
+              aria-invalid={tooShort}
+              aria-describedby={tooShort ? passwordError : undefined}
               className={field}
             />
             <button
@@ -285,33 +408,36 @@ function Options({ noteId }: { noteId: string }) {
             </button>
           </div>
         )}
-        {protect && !isPasswordValid(password) && (
-          <p className="text-[11.5px] text-danger">Use at least 8 characters.</p>
+        {tooShort && (
+          <p id={passwordError} className="text-ui-11.5 text-danger">
+            Use at least 8 characters.
+          </p>
         )}
       </div>
 
-      <p className="text-[11.5px] leading-snug text-fg-muted">
+      <p className="text-ui-11.5 leading-snug text-fg-muted">
         Encrypted in your browser and sent straight to the person who opens the link — no server
         stores it. Anyone with the link{protect ? ' and password' : ''} can read it until it expires
         — and anyone who opens it before then can keep a copy.
       </p>
 
       {error && (
-        <p role="alert" className="text-[12px] text-danger">
+        <p role="alert" className="text-ui-12 text-danger">
           {error}
         </p>
       )}
 
       <div className="flex items-center gap-3">
-        <span className={`text-[11.5px] ${tooBig ? 'text-danger' : 'text-fg-faint'}`}>
+        <span className={`text-ui-11.5 ${tooBig ? 'text-danger' : 'text-fg-faint'}`}>
           {size === null ? 'Measuring…' : `Size: ${formatBytes(size)} of 5 MB`}
           {tooBig && ' — too large to share'}
         </span>
         <button
+          ref={createButton}
           type="button"
           disabled={!canCreate}
           onClick={() => void create()}
-          className="ml-auto flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-accent px-4 text-[12px] font-medium text-accent-fg disabled:opacity-40"
+          className="ml-auto flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-accent px-4 text-ui-12 font-medium text-accent-fg disabled:opacity-40"
         >
           {busy && <Loader size={12} className="animate-spin" />}
           {busy ? 'Creating link…' : 'Create link'}
@@ -325,6 +451,11 @@ function Options({ noteId }: { noteId: string }) {
 export function ShareDialog() {
   const noteId = useStore(shareStore, (s) => s.dialogNoteId)
   const title = useAppStore((s) => (noteId && s.notes[noteId] ? displayTitle(s.notes[noteId]) : ''))
+  // Deleted for good meanwhile (here or in another window): there's nothing left to share.
+  const gone = useAppStore((s) => noteId !== null && !s.notes[noteId])
+  useEffect(() => {
+    if (gone) shareStore.getState().close()
+  }, [gone])
   const host = getShareHost()
   return (
     <Dialog.Root open={noteId !== null} onOpenChange={(o) => !o && shareStore.getState().close()}>
@@ -347,7 +478,7 @@ export function ShareDialog() {
           </div>
           <div className="p-4">
             {!host ? (
-              <p className="text-[12.5px] text-fg-muted">
+              <p className="text-ui-12.5 text-fg-muted">
                 Sharing needs browser storage, which isn’t available in this window (for example in
                 some private modes).
               </p>

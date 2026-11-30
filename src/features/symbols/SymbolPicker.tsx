@@ -119,7 +119,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
             placeholder="Find a symbol: arrow, euro, check…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="h-8 rounded border border-border-field bg-bg px-2 text-[13px] text-fg outline-none focus:border-accent"
+            className="h-8 rounded border border-border-field bg-bg px-2 text-ui-13 text-fg outline-none focus:border-accent"
           />
           {!query.trim() && (
             <div role="tablist" aria-label="Symbol groups" className="flex flex-wrap gap-1">
@@ -130,7 +130,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
                   role="tab"
                   aria-selected={tab === g.id}
                   onClick={() => setTab(g.id)}
-                  className="rounded px-2 py-0.5 text-[12px] text-fg-muted hover:bg-bg-hover aria-selected:bg-accent-soft aria-selected:font-medium aria-selected:text-fg"
+                  className="rounded px-2 py-0.5 text-ui-12 text-fg-muted hover:bg-bg-hover aria-selected:bg-accent-soft aria-selected:font-medium aria-selected:text-fg"
                 >
                   {g.label}
                 </button>
@@ -140,7 +140,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
                 role="tab"
                 aria-selected={onEmojiTab}
                 onClick={() => setTab('emoji')}
-                className="rounded px-2 py-0.5 text-[12px] text-fg-muted hover:bg-bg-hover aria-selected:bg-accent-soft aria-selected:font-medium aria-selected:text-fg"
+                className="rounded px-2 py-0.5 text-ui-12 text-fg-muted hover:bg-bg-hover aria-selected:bg-accent-soft aria-selected:font-medium aria-selected:text-fg"
               >
                 Emoji
               </button>
@@ -157,7 +157,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
                   aria-label={c.label}
                   title={c.label}
                   onClick={() => setCategory(c.id)}
-                  className="grid size-8 place-items-center rounded text-[16px] hover:bg-bg-hover aria-selected:bg-accent-soft"
+                  className="grid size-8 place-items-center rounded text-ui-16 hover:bg-bg-hover aria-selected:bg-accent-soft"
                 >
                   <span aria-hidden="true">{c.icon}</span>
                 </button>
@@ -166,7 +166,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
           )}
           {showTones && (
             <div role="group" aria-label="Skin tone" className="flex items-center gap-1">
-              <span aria-hidden="true" className="mr-auto px-1 text-[12px] text-fg-muted">
+              <span aria-hidden="true" className="mr-auto px-1 text-ui-12 text-fg-muted">
                 Skin tone
               </span>
               {SKIN_TONES.map((t) => (
@@ -177,7 +177,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
                   aria-label={t.label}
                   title={t.label}
                   onClick={() => getStore().getState().updateSettings({ emojiSkinTone: t.tone })}
-                  className="grid size-7 place-items-center rounded text-[15px] hover:bg-bg-hover aria-pressed:bg-accent-soft aria-pressed:ring-1 aria-pressed:ring-accent"
+                  className="grid size-7 place-items-center rounded text-ui-15 hover:bg-bg-hover aria-pressed:bg-accent-soft aria-pressed:ring-1 aria-pressed:ring-accent"
                 >
                   <span aria-hidden="true">{t.sample}</span>
                 </button>
@@ -185,7 +185,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
             </div>
           )}
           {(onEmojiTab || query.trim()) && !emoji && (
-            <p role="status" className="px-1 text-[12px] text-fg-faint">
+            <p role="status" className="px-1 text-ui-12 text-fg-faint">
               {failed ? 'Couldn’t load emoji. Close and open again to retry.' : 'Loading emoji…'}
             </p>
           )}
@@ -197,7 +197,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
                 aria-label={s.name}
                 title={s.name}
                 onClick={() => pick(s)}
-                className="grid h-9 place-items-center rounded text-[18px] text-fg hover:bg-bg-hover"
+                className="grid h-9 place-items-center rounded text-ui-18 text-fg hover:bg-bg-hover"
               >
                 {s.char}
               </button>
@@ -207,7 +207,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
             {inserted}
           </p>
           {query.trim() && !shown.length && (
-            <p className="px-1 text-[12px] text-fg-faint">Nothing called “{query.trim()}”.</p>
+            <p className="px-1 text-ui-12 text-fg-faint">Nothing called “{query.trim()}”.</p>
           )}
         </Popover.Content>
       </Popover.Portal>

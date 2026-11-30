@@ -26,10 +26,10 @@ function Form({ noteId }: { noteId: string }) {
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
       <Dialog.Title className="text-sm font-medium text-fg">Word goal</Dialog.Title>
-      <Dialog.Description className="text-[12.5px] text-fg-muted">
+      <Dialog.Description className="text-ui-12.5 text-fg-muted">
         This note has {words.toLocaleString()} {words === 1 ? 'word' : 'words'} so far.
       </Dialog.Description>
-      <div className="flex flex-col gap-1 text-[12.5px] text-fg-muted">
+      <div className="flex flex-col gap-1 text-ui-12.5 text-fg-muted">
         <label htmlFor="word-goal">Target words</label>
         <input
           id="word-goal"
@@ -41,7 +41,7 @@ function Form({ noteId }: { noteId: string }) {
           aria-invalid={invalid}
           aria-describedby={invalid ? 'word-goal-error' : undefined}
           onChange={(e) => setValue(e.target.value)}
-          className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-[13px] text-fg outline-none focus:border-accent max-sm:h-11 max-sm:text-[16px]"
+          className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11 max-sm:text-ui-16"
           autoFocus
         />
         {invalid && (
@@ -58,7 +58,7 @@ function Form({ noteId }: { noteId: string }) {
               getStore().getState().setWordGoal(noteId, undefined)
               close()
             }}
-            className="mr-auto rounded-md px-3 py-1.5 text-[12.5px] text-fg-muted hover:bg-bg-hover max-sm:min-h-11"
+            className="mr-auto rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover max-sm:min-h-11"
           >
             Remove goal
           </button>
@@ -66,14 +66,14 @@ function Form({ noteId }: { noteId: string }) {
         <button
           type="button"
           onClick={close}
-          className="rounded-md px-3 py-1.5 text-[12.5px] text-fg-muted hover:bg-bg-hover max-sm:min-h-11"
+          className="rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover max-sm:min-h-11"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={invalid}
-          className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40 max-sm:min-h-11"
+          className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 max-sm:min-h-11"
         >
           Save
         </button>

@@ -154,7 +154,7 @@ export function MoreTools({
               <Row icon={Plus} disabled={size >= EDITOR_FONT_MAX} onSelect={step(1)}>
                 Larger text
               </Row>
-              <p className="flex px-2 pb-1 text-[11.5px] text-fg-muted">
+              <p className="flex px-2 pb-1 text-ui-11.5 text-fg-muted">
                 Text size
                 <span aria-live="polite" className="ml-auto tabular-nums">
                   {size}

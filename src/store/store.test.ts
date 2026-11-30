@@ -1,4 +1,5 @@
-import { CLOSED_STACK_MAX } from '../domain/defaults'
+import { CLOSED_STACK_MAX, DEFAULT_SETTINGS, newNoteDraft } from '../domain/defaults'
+import type { LockedContent, Note } from '../domain/types'
 import { startOnBlankLeaf } from './freshStart'
 import { activeNote, liveNotesSorted, orderedTabs, trashedNotes } from './selectors'
 import { createAppStore } from './store'
@@ -496,6 +497,80 @@ describe('closed tabs', () => {
     const blank = s().session.activeTabId
     for (let i = 0; i < 4; i++) s().reopenClosedTab()
     expect(s().session.openTabIds).toEqual([blank, a, b, c, d])
+  })
+})
+
+describe('app store: when a note was last edited', () => {
+  const LOCK: LockedContent = { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: 'x' }
+
+  it('a pin, Trash, Restore, tags, lock, format or font leave it; updatedAt still moves', () => {
+    const { store, s } = setup()
+    const id = filled(store, 'old note')
+    const edited = s().notes[id].editedAt
+    expect(edited).toBe(s().notes[id].updatedAt)
+    for (const change of [
+      () => s().togglePin(id),
+      () => s().togglePin(id),
+      () => s().trashNote(id),
+      () => s().restoreNote(id),
+      () => s().setNoteTags(id, ['work']),
+      () => s().setLanguage(id, 'python'),
+      () => s().toggleWrap(id),
+      () => s().setNoteFont(id, 'serif'),
+      () => s().setNoteFontSize(id, 20, false),
+      () => s().setWordGoal(id, 500),
+      () => s().applyLock(id, LOCK, 'Locked note'),
+      () => s().removeLock(id, 'old note'),
+    ]) {
+      const before = s().notes[id].updatedAt
+      change()
+      // Still the clock that picks the newer copy between windows and imports.
+      expect(s().notes[id].updatedAt).toBeGreaterThan(before)
+      expect(s().notes[id].editedAt).toBe(edited)
+    }
+  })
+
+  it('typing, renaming, a new note or copy, and typing in a locked note count as edits', () => {
+    const { store, s } = setup()
+    const id = filled(store, 'a')
+    const justEdited = (n: Note) => expect(n.editedAt).toBe(n.updatedAt)
+    s().togglePin(id)
+    s().updateContent(id, 'a, and more')
+    justEdited(s().notes[id])
+    s().togglePin(id)
+    s().renameNote(id, 'Plan')
+    justEdited(s().notes[id])
+    const copy = s().duplicateNote(id)
+    justEdited(s().notes[copy])
+    expect(s().notes[copy].editedAt).toBeGreaterThan(s().notes[id].editedAt!)
+    const fresh = s().newNote({ content: 'from a template' })
+    justEdited(s().notes[fresh])
+    s().applyLock(id, LOCK, 'Plan')
+    s().updateLocked(id, { ...LOCK, data: 'e' })
+    justEdited(s().notes[id])
+  })
+
+  it('a note saved before edits were timed keeps its last change as its last edit', () => {
+    // No editedAt, as saved by earlier versions.
+    const old: Note = { ...newNoteDraft(500, DEFAULT_SETTINGS), content: 'from last year' }
+    const store = createAppStore({ notes: { [old.id]: old } }, () => 1000)
+    store.getState().togglePin(old.id)
+    expect(store.getState().notes[old.id]).toMatchObject({ editedAt: 500, updatedAt: 1000 })
+  })
+
+  it('Trash and Restore, or a pin and unpin, keep a note’s place in “Last edited”', () => {
+    const { store, s } = setup()
+    const old = filled(store, 'old')
+    const recent = filled(store, 'recent')
+    const order = () => liveNotesSorted(s()).map((n) => n.id)
+    s().togglePin(old)
+    s().togglePin(old)
+    expect(order()).toEqual([recent, old])
+    s().trashNote(old)
+    s().restoreNote(old)
+    expect(order()).toEqual([recent, old])
+    s().updateContent(old, 'old, typed in again')
+    expect(order()).toEqual([old, recent])
   })
 })
 

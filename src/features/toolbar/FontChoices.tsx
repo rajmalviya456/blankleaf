@@ -2,6 +2,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Check } from 'lucide-react'
 import { EDITOR_FONTS, editorFontStack } from '../../domain/defaults'
+import { offeredEditorFonts } from '../../lib/roundedFont'
 import { getStore, useAppStore } from '../../store/store'
 import { item } from './toolbarStyles'
 
@@ -29,7 +30,7 @@ export function FontChoices({ noteId }: { noteId: string }) {
         <Tick />
         Same as Settings ({baseLabel})
       </DropdownMenu.RadioItem>
-      {EDITOR_FONTS.map((f) => (
+      {offeredEditorFonts(own).map((f) => (
         <DropdownMenu.RadioItem
           key={f.value}
           value={f.value}

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
+import { editorFontStack } from '../../domain/defaults'
 import { createAppStore, initStore } from '../../store/store'
 import { compareStore } from './compareStore'
 
@@ -58,5 +59,16 @@ describe('Compare', () => {
     await within(dialog).findByText('2 changes')
     expect(dialog.querySelectorAll('.cm-editor')).toHaveLength(1)
     expect(dialog.querySelector('.cm-deletedChunk')).not.toBeNull()
+  })
+
+  it('shows both texts in the note’s font, like the editor', async () => {
+    const { s, id } = setup()
+    act(() => s().setNoteFont(id, 'serif'))
+    act(() => compareStore.getState().open(id, { label: 'Earlier', text: 'one\ntwo\nthree\n' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Compare' })
+    await within(dialog).findByText('2 changes')
+    const editor = dialog.querySelector('.cm-editor')!
+    const font = editor.closest<HTMLElement>('[style*="--editor-font:"]')
+    expect(font?.style.getPropertyValue('--editor-font')).toBe(editorFontStack('serif'))
   })
 })

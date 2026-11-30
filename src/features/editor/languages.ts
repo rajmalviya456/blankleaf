@@ -4,12 +4,12 @@
  */
 import { StreamLanguage } from '@codemirror/language'
 import { Prec, type Extension } from '@codemirror/state'
-import { keymap } from '@codemirror/view'
+import { EditorView, keymap } from '@codemirror/view'
 import { languageMeta } from '../../domain/languages'
 import type { LanguageId } from '../../domain/types'
 import { logLanguage } from './logLanguage'
 // Small, and the toolbar and shortcuts sheet need its list anyway.
-import { markdownKeys } from './markdownKeys'
+import { markdownKeys, unlessReadOnly } from './markdownKeys'
 
 type Loader = () => Promise<Extension>
 
@@ -26,18 +26,28 @@ const LOADERS: Partial<Record<LanguageId, Loader>> = {
       import('./markdownFold'),
     ])
     // Enter carries a list or quote on to the next line; on an empty item it ends the list
-    // (as in Docs or Notion) instead of loosening it with a blank line.
+    // (as in Docs or Notion) instead of loosening it with a blank line. Neither checks for a
+    // read-only view by itself.
     const listKeys = Prec.high(
       keymap.of([
-        { key: 'Enter', run: md.insertNewlineContinueMarkupCommand({ nonTightLists: false }) },
-        { key: 'Backspace', run: md.deleteMarkupBackward },
+        {
+          key: 'Enter',
+          run: unlessReadOnly(md.insertNewlineContinueMarkupCommand({ nonTightLists: false })),
+        },
+        { key: 'Backspace', run: unlessReadOnly(md.deleteMarkupBackward) },
       ]),
+    )
+    // Pasting a web address over selected words makes them a link, read-only or not: in a
+    // read-only view (a shared note's source) a paste changes nothing.
+    const readOnlyPaste = Prec.highest(
+      EditorView.domEventHandlers({ paste: (_e, view) => view.state.readOnly }),
     )
     // GFM (tables, task lists, strikethrough) + highlighting inside ```lang fences,
     // each fence language loading on demand. Tab tidies tables; ⌘B and friends format;
     // headings, fences and lists collapse.
     return [
       listKeys,
+      readOnlyPaste,
       md.markdown({ base: md.markdownLanguage, codeLanguages: languages, addKeymap: false }),
       tableKeys,
       markdownKeys,

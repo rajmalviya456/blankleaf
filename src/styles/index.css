@@ -15,11 +15,14 @@
   --border: #e2e5ea;
   /* Text field outlines: 3:1 against every surface, so a field is visible without its text. */
   --border-field: #80878f;
-  --accent: #3d5ce6;
-  --accent-soft: #3d5ce61f;
+  /* A chosen accent colour comes in a shade for each theme, set on <html> (src/lib/theme.ts). */
+  --accent: var(--accent-light, #3d5ce6);
+  --accent-soft: var(--accent-soft-light, #3d5ce61f);
   --accent-fg: #ffffff;
   /* Status colours are text too: 4.5:1 on every surface (src/styles/contrast.test.ts). */
   --danger: #c42b3b;
+  /* A danger button's label, on --danger. */
+  --danger-fg: #ffffff;
   --warn: #8f5a0a;
   --ok: #1b7340;
   --selection: #3d5ce633;
@@ -36,15 +39,21 @@
   --syn-meta: #616673;
   --syn-punct: #616775;
 
+  /* Find: tints light enough (dark enough, in dark) for text and code on a match to read
+     (4.5:1). The match the cursor is on has an edge that stands out (3:1) from the others. */
   --find-match: #ffd23f73;
-  --find-current: #ff9a1fb3;
-  --find-current-ring: #e07b00;
+  --find-match-ring: #ffd23f73;
+  --find-current: #ff9a1f40;
+  --find-current-ring: #c25e00;
 
   --font-ui: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, Menlo, Consolas, monospace;
   --font-serif: Charter, 'Iowan Old Style', Georgia, Cambria, 'Times New Roman', serif;
   --font-rounded: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Segoe UI', system-ui, sans-serif;
   --ui-font-size: 13px;
+  /* Settings → Appearance → Interface size, as a factor of M (13px): 1 at M (src/lib/theme.ts).
+     Interface text with a size of its own is that size at M, times this (text-ui-*, below). */
+  --ui-scale: 1;
   --editor-font-size: 14px;
   --editor-line-height: 1.6;
 }
@@ -59,10 +68,11 @@
   --fg-faint: #9096a2;
   --border: #2a2f39;
   --border-field: #646b79;
-  --accent: #7c9cff;
-  --accent-soft: #7c9cff24;
+  --accent: var(--accent-dark, #7c9cff);
+  --accent-soft: var(--accent-soft-dark, #7c9cff24);
   --accent-fg: #0b0d10;
   --danger: #ff6b7a;
+  --danger-fg: #0b0d10;
   --warn: #e0b25a;
   --ok: #5fd08a;
   --selection: #7c9cff38;
@@ -77,8 +87,10 @@
   --syn-meta: #8b919c;
   --syn-punct: #8b919c;
 
-  --find-match: #e0b25a47;
-  --find-current: #f0a63ccc;
+  /* Faint, for light text to read on: so every match has an edge of its own too. */
+  --find-match: #e0b25a1f;
+  --find-match-ring: #e0b25a80;
+  --find-current: #f0a63c24;
   --find-current-ring: #ffc46b;
 }
 
@@ -96,10 +108,19 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-fg: var(--accent-fg);
   --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
   --color-warn: var(--warn);
   --color-ok: var(--ok);
   --font-ui: var(--font-ui);
   --font-mono: var(--font-mono);
+  /* Dialog titles: the same 14px at M, and they follow Interface size like the rest. */
+  --text-sm: calc(0.875rem * var(--ui-scale));
+}
+
+/* Interface text: text-ui-12.5 is 12.5px at the M interface size, larger or smaller at the
+   others (Settings → Appearance), in steps of 0.25px. The note's text has its own size. */
+@utility text-ui-* {
+  font-size: calc(--value(number) * 1px * var(--ui-scale));
 }
 
 html,
@@ -142,6 +163,12 @@ input:is([type='checkbox'], [type='radio'], [type='range'], [type='color']):focu
   outline-offset: 2px;
 }
 
+/* Filled buttons and switches (accent when on): inside them the outline would be the fill's own
+   colour. Drawn around them instead, past a gap, on the surface they sit on (3:1). */
+:is(.bg-accent, .bg-danger, [role='switch']):focus-visible {
+  outline-offset: 2px;
+}
+
 /* The item a menu, list or the command palette is on: outlined, not only the faint tint, so it
    stands out (3:1) and survives forced colours, which drop backgrounds. */
 [role^='menuitem'][data-highlighted],
@@ -173,6 +200,14 @@ input[type='search']::-webkit-search-decoration {
   appearance: none;
 }
 
+/* Placeholders in the faint text colour (4.5:1), in every field: the reset's own is the text
+   colour at half strength (about 3:1). In the base layer, so a field's own class still wins. */
+@layer base {
+  ::placeholder {
+    color: var(--fg-faint);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -194,7 +229,7 @@ input[type='search']::-webkit-search-decoration {
 }
 .md-preview.release-notes {
   /* Release notes read at UI size, not the editor's. */
-  font-size: 13px;
+  font-size: var(--ui-font-size);
   padding: 16px 20px 24px;
 }
 .release-notes h2 {
@@ -359,10 +394,15 @@ input[type='search']::-webkit-search-decoration {
   }
 }
 
-/* Find widget (src/features/editor/findPanel.ts). */
+/* Find widget (src/features/editor/findPanel.ts). Its own width, at the right of a box that
+   spans the note (theme.ts), and never wider than that box. */
 .np-find {
   display: flex;
   flex-direction: column;
+  width: max-content;
+  max-width: 100%;
+  margin-left: auto;
+  pointer-events: auto;
   gap: 6px;
   padding: 6px;
   background: var(--bg-elev);
@@ -372,7 +412,7 @@ input[type='search']::-webkit-search-decoration {
     0 8px 24px rgb(0 0 0 / 0.18),
     0 1px 2px rgb(0 0 0 / 0.12);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale));
   animation: np-pop 120ms ease-out;
 }
 .np-find-row {
@@ -422,7 +462,7 @@ input[type='search']::-webkit-search-decoration {
   border-radius: 4px;
   color: var(--fg-faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale));
 }
 @media (hover: hover) {
   .np-find-opt:hover {
@@ -430,9 +470,12 @@ input[type='search']::-webkit-search-decoration {
     background: var(--bg-hover);
   }
 }
+/* On shows as an edge too, not by colour alone: 3:1 on the field (src/styles/contrast.test.ts).
+   Drawn inside, so turning one on doesn't move anything. */
 .np-find-opt[aria-pressed='true'] {
   color: var(--accent);
   background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .np-find-count {
   min-width: 64px;
@@ -490,6 +533,38 @@ input[type='search']::-webkit-search-decoration {
   outline: none;
 }
 
+/*
+ * A narrow note (two side by side, or beside its preview), where the one-row widget (462px,
+ * a little more with a long count) doesn't fit: it takes the note's width, with the count and
+ * buttons under the fields like on phones (below, whose sizes win there).
+ *   [>] [ Find               Aa ab .* ]
+ *       3 of 12            [^] [v] [x]
+ *       [ Replace                     ]
+ *       [ Replace ]        [   All    ]
+ */
+@container (max-width: 499px) {
+  .np-find {
+    width: auto;
+  }
+  .np-find-row {
+    flex-wrap: wrap;
+  }
+  .np-find-field {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 calc(100% - 30px);
+  }
+  .np-find-count {
+    flex: 1;
+    min-width: 0;
+    margin-left: 30px;
+    text-align: left;
+  }
+  .np-find-replace .np-find-text-btn:first-of-type {
+    margin-left: 30px;
+  }
+}
+
 @keyframes np-pop {
   from {
     opacity: 0;
@@ -512,12 +587,13 @@ input[type='search']::-webkit-search-decoration {
   }
 }
 
-/* Phones: 16px fields so iOS never zooms on focus; a slimmer line-number gutter. */
+/* Phones: fields of at least 16px so iOS never zooms on focus (larger with a larger interface
+   size); a slimmer line-number gutter. */
 @media (max-width: 639px) {
   input,
   select,
   textarea {
-    font-size: 16px;
+    font-size: max(16px, calc(16px * var(--ui-scale)));
   }
   .cm-lineNumbers .cm-gutterElement {
     padding: 0 4px 0 6px;
@@ -562,7 +638,7 @@ input[type='search']::-webkit-search-decoration {
   animation: np-library-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .np-library-panel input[type='search'] {
-  font-size: 16px;
+  font-size: max(16px, calc(16px * var(--ui-scale)));
 }
 @media (prefers-reduced-motion: reduce) {
   .np-library {
@@ -596,7 +672,7 @@ input[type='search']::-webkit-search-decoration {
     height: 40px;
   }
   .np-find-input {
-    font-size: 16px;
+    font-size: max(16px, calc(16px * var(--ui-scale)));
   }
   .np-find-opt {
     min-width: 32px;
@@ -655,10 +731,11 @@ input[type='search']::-webkit-search-decoration {
     --border: #e2e5ea;
     /* Text field outlines: 3:1 against every surface, so a field is visible without its text. */
     --border-field: #80878f;
-    --accent: #3d5ce6;
-    --accent-soft: #3d5ce61f;
+    --accent: var(--accent-light, #3d5ce6);
+    --accent-soft: var(--accent-soft-light, #3d5ce61f);
     --accent-fg: #ffffff;
     --danger: #c42b3b;
+    --danger-fg: #ffffff;
     --warn: #8f5a0a;
     --ok: #1b7340;
     --selection: #3d5ce633;
@@ -672,8 +749,9 @@ input[type='search']::-webkit-search-decoration {
     --syn-meta: #616673;
     --syn-punct: #616775;
     --find-match: #ffd23f73;
-    --find-current: #ff9a1fb3;
-    --find-current-ring: #e07b00;
+    --find-match-ring: #ffd23f73;
+    --find-current: #ff9a1f40;
+    --find-current-ring: #c25e00;
   }
   html:has(#print-root),
   body:has(#print-root) {
@@ -744,7 +822,7 @@ input[type='search']::-webkit-search-decoration {
   min-height: 32px;
   border-radius: 6px;
   padding: 0 10px;
-  font: 12.5px var(--font-ui);
+  font: calc(12.5px * var(--ui-scale)) var(--font-ui);
   color: var(--accent);
 }
 .np-link-tip button:hover {
@@ -760,7 +838,7 @@ input[type='search']::-webkit-search-decoration {
   padding: 3px;
 }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
-  font: 13px var(--font-ui);
+  font: calc(13px * var(--ui-scale)) var(--font-ui);
   max-height: 16em;
   min-width: 13em;
 }
@@ -783,7 +861,7 @@ input[type='search']::-webkit-search-decoration {
 .cm-tooltip-autocomplete .cm-completionDetail {
   margin-left: auto;
   padding-left: 16px;
-  font: 11.5px var(--font-mono);
+  font: calc(11.5px * var(--ui-scale)) var(--font-mono);
   font-style: normal;
   color: var(--fg-faint);
 }
@@ -824,7 +902,7 @@ input[type='search']::-webkit-search-decoration {
   background: var(--bg-elev);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
   padding: 4px;
-  font: 13px var(--font-ui);
+  font: calc(13px * var(--ui-scale)) var(--font-ui);
   color: var(--fg-muted);
 }
 .np-spell-fixes {

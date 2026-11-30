@@ -86,6 +86,18 @@ describe('sync between windows', () => {
     expect((await loadAll(B.db)).notes.find((n) => n.id === id)?.rev).toBe(2)
   })
 
+  it('when a note was last edited is saved and reaches the other window; a pin leaves it', async () => {
+    const { A, B, id } = await shareNote(new Hub())
+    const edited = A.s().notes[id].editedAt
+    expect(edited).toEqual(expect.any(Number))
+    expect(B.s().notes[id].editedAt).toBe(edited)
+    B.s().togglePin(id)
+    await B.p.flush()
+    await vi.waitFor(() => expect(A.s().notes[id].pinned).toBe(true))
+    expect(A.s().notes[id].editedAt).toBe(edited)
+    expect((await loadAll(A.db)).notes.find((n) => n.id === id)?.editedAt).toBe(edited)
+  })
+
   it('concurrent edits produce a conflict copy and lose no text', async () => {
     const { A, B, id } = await shareNote(new Hub())
     A.s().updateContent(id, 'A wins the race')
@@ -133,6 +145,46 @@ describe('sync between windows', () => {
     await B.p.flush()
     await new Promise((r) => setTimeout(r, 20))
     expect(A.s().settings).toBe(before)
+  })
+
+  it('a setting changed here isn’t undone by an older copy saved in another window', async () => {
+    const hub = new Hub()
+    const A = openWindow(hub)
+    const B = openWindow(hub)
+    A.s().updateSettings({ theme: 'dark' })
+    await A.p.flush()
+    await vi.waitFor(() => expect(B.s().settings.theme).toBe('dark'))
+    A.s().updateSettings({ accent: '#8b5cf6' })
+    // B saves what it has (dark, default accent) before A has saved the accent.
+    await B.p.flush()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(A.s().settings.accent).toBe('#8b5cf6')
+    await A.p.flush()
+    await vi.waitFor(() => expect(B.s().settings.accent).toBe('#8b5cf6'))
+    await B.p.flush()
+    await new Promise((r) => setTimeout(r, 20))
+    expect((await A.db.kv.get('settings'))?.value).toMatchObject({
+      theme: 'dark',
+      accent: '#8b5cf6',
+    })
+    expect(A.s().settings).toMatchObject({ theme: 'dark', accent: '#8b5cf6' })
+  })
+
+  it('a window doesn’t save back settings it was sent, over a newer change', async () => {
+    const hub = new Hub()
+    const A = openWindow(hub)
+    const B = openWindow(hub)
+    A.s().updateSettings({ theme: 'dark' })
+    await A.p.flush()
+    await vi.waitFor(() => expect(B.s().settings.theme).toBe('dark'))
+    // A saves again straight away (it lost focus, say), before B's save would have run.
+    A.s().updateSettings({ accent: '#8b5cf6' })
+    await A.p.flush()
+    await vi.waitFor(() => expect(B.s().settings.accent).toBe('#8b5cf6'))
+    await B.p.flush()
+    await new Promise((r) => setTimeout(r, 20))
+    expect((await A.db.kv.get('settings'))?.value).toMatchObject({ accent: '#8b5cf6' })
+    expect(A.s().settings.accent).toBe('#8b5cf6')
   })
 
   it('only the most recently opened or focused window saves the tab session', async () => {

@@ -26,7 +26,7 @@ export function DetectChip({ noteId }: { noteId: string }) {
     <div
       role="status"
       aria-label="Format detected"
-      className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-full border border-border bg-bg-elev py-0.5 pl-3 pr-0.5 text-[12.5px] text-fg-muted shadow-sm"
+      className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-full border border-border bg-bg-elev py-0.5 pl-3 pr-0.5 text-ui-12.5 text-fg-muted shadow-sm"
     >
       <span>
         Detected{' '}

@@ -25,13 +25,13 @@ import { DialogSurface } from '../../ui/DialogSurface'
 const SECTIONS: CommandSection[] = ['Note', 'Tabs', 'View', 'Data', 'App']
 
 const itemClass =
-  'flex h-8 cursor-default select-none items-center gap-2.5 rounded-md px-2.5 text-[13px] text-fg data-[selected=true]:bg-accent-soft'
+  'flex h-8 cursor-default select-none items-center gap-2.5 rounded-md px-2.5 text-ui-13 text-fg data-[selected=true]:bg-accent-soft'
 const groupClass =
-  '[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-[10.5px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-fg-faint'
+  '[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-ui-10.5 [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-fg-faint'
 
 function Kbd({ children }: { children: string }) {
   return (
-    <kbd className="ml-auto shrink-0 rounded border border-border bg-bg-sunken px-1.5 py-px font-sans text-[10.5px] text-fg-muted">
+    <kbd className="ml-auto shrink-0 rounded border border-border bg-bg-sunken px-1.5 py-px font-sans text-ui-10.5 text-fg-muted">
       {children}
     </kbd>
   )
@@ -131,7 +131,7 @@ export function CommandPalette() {
                 placeholder={
                   mode === 'formats' ? 'Choose a format…' : 'Type a command or note title…'
                 }
-                className="h-11 flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-fg-faint"
+                className="h-11 flex-1 bg-transparent text-ui-14 text-fg outline-none placeholder:text-fg-faint"
               />
             </div>
             <ResultsList>
@@ -152,7 +152,7 @@ export function CommandPalette() {
                       className={itemClass}
                     >
                       {l.label}
-                      <span className="ml-auto font-mono text-[11px] text-fg-faint">.{l.ext}</span>
+                      <span className="ml-auto font-mono text-ui-11 text-fg-faint">.{l.ext}</span>
                     </Command.Item>
                   ))}
                 </Command.Group>
@@ -226,7 +226,7 @@ function ResultsList({ children }: { children: ReactNode }) {
       </Command.List>
       <p
         role="status"
-        className={empty ? 'px-3 py-6 text-center text-[12.5px] text-fg-faint' : 'sr-only'}
+        className={empty ? 'px-3 py-6 text-center text-ui-12.5 text-fg-faint' : 'sr-only'}
       >
         {empty ? 'No results.' : ''}
       </p>

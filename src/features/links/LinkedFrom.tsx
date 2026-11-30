@@ -27,14 +27,14 @@ export function LinkedFromMenu({ noteId }: { noteId: string }) {
           sideOffset={4}
           className="z-50 max-h-80 min-w-48 max-w-80 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
-          <DropdownMenu.Label className="px-2 py-1 text-[11px] text-fg-faint">
+          <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint">
             Linked from
           </DropdownMenu.Label>
           {from.map((n) => (
             <DropdownMenu.Item
               key={n.id}
               onSelect={() => getStore().getState().openNote(n.id)}
-              className="flex min-h-8 cursor-default items-center truncate rounded px-2 py-1 text-[12.5px] text-fg outline-none data-[highlighted]:bg-bg-hover"
+              className="flex min-h-8 cursor-default items-center truncate rounded px-2 py-1 text-ui-12.5 text-fg outline-none data-[highlighted]:bg-bg-hover"
             >
               {displayTitle(n)}
             </DropdownMenu.Item>

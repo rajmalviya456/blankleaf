@@ -7,7 +7,7 @@ import { setBackupPassword } from './backupKey'
 import { backupPasswordStore } from './backupPasswordStore'
 
 const field =
-  'mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-[13px] text-fg outline-none focus:border-accent max-sm:h-11'
+  'mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11'
 
 const SAVE: Record<string, string> = {
   export: 'Save encrypted backup',
@@ -71,7 +71,7 @@ export function BackupPasswordDialog() {
               ? 'Change the backup password'
               : 'Protect your backups with a password'}
           </Dialog.Title>
-          <div id="backup-password-why" className="mt-1.5 space-y-1.5 text-[12.5px] text-fg-muted">
+          <div id="backup-password-why" className="mt-1.5 space-y-1.5 text-ui-12.5 text-fg-muted">
             <p>
               Backup files are encrypted with this password, so anyone who finds one can’t read your
               notes. This browser remembers it, so automatic backups keep working.
@@ -90,7 +90,7 @@ export function BackupPasswordDialog() {
               void save()
             }}
           >
-            <label className="block text-[12px] text-fg-muted">
+            <label className="block text-ui-12 text-fg-muted">
               Backup password
               <input
                 type="password"
@@ -101,7 +101,7 @@ export function BackupPasswordDialog() {
                 className={field}
               />
             </label>
-            <label className="block text-[12px] text-fg-muted">
+            <label className="block text-ui-12 text-fg-muted">
               Repeat password
               <input
                 type="password"
@@ -112,12 +112,12 @@ export function BackupPasswordDialog() {
               />
             </label>
             {failed && (
-              <p role="alert" className="text-[12px] text-danger">
+              <p role="alert" className="text-ui-12 text-danger">
                 The password couldn’t be saved in this browser. Try again.
               </p>
             )}
             {mismatch && (
-              <p role="alert" className="text-[12px] text-danger">
+              <p role="alert" className="text-ui-12 text-danger">
                 The passwords don’t match
               </p>
             )}
@@ -129,21 +129,21 @@ export function BackupPasswordDialog() {
                     reset()
                     answer('plain')
                   }}
-                  className="mr-auto rounded-md px-2 py-1.5 text-[12px] text-fg-muted underline-offset-2 hover:underline max-sm:min-h-11"
+                  className="mr-auto rounded-md px-2 py-1.5 text-ui-12 text-fg-muted underline-offset-2 hover:underline max-sm:min-h-11"
                 >
                   Save without a password
                 </button>
               )}
               <Dialog.Close
                 disabled={busy}
-                className="rounded-md px-3 py-1.5 text-[12.5px] text-fg-muted hover:bg-bg-hover disabled:opacity-40 max-sm:min-h-11"
+                className="rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover disabled:opacity-40 max-sm:min-h-11"
               >
                 Cancel
               </Dialog.Close>
               <button
                 type="submit"
                 disabled={!ready}
-                className="rounded-md bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40 max-sm:min-h-11"
+                className="rounded-md bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 max-sm:min-h-11"
               >
                 {busy ? 'Encrypting…' : SAVE[asking ?? 'set']}
               </button>

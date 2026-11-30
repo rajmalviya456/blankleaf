@@ -24,7 +24,7 @@ interface Props {
 
 /** A menu row; its highlighted text colour is added where it's used (normal or danger). */
 const itemBase =
-  'flex cursor-default select-none items-center rounded px-2 py-1.5 text-[12.5px] text-fg outline-none data-[disabled]:text-fg-faint data-[highlighted]:bg-accent-soft'
+  'flex cursor-default select-none items-center rounded px-2 py-1.5 text-ui-12.5 text-fg outline-none data-[disabled]:text-fg-faint data-[highlighted]:bg-accent-soft'
 const itemClass = `${itemBase} data-[highlighted]:text-fg`
 
 export function TabContextMenu({ note, onClose, children }: Props) {

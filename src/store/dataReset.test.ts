@@ -45,4 +45,32 @@ describe('clearAllData', () => {
 
     expect(readAllJournals()).toEqual([])
   })
+
+  it('removes every key the app keeps in this browser, and nothing of other sites', async () => {
+    localStorage.clear()
+    sessionStorage.clear()
+    const own = {
+      'blankleaf:dictionary': '["blankleaf"]',
+      'blankleaf:theme': 'dark',
+      'blankleaf:seen-version': '1.25.1',
+      'blankleaf:sample-hint': 'hidden',
+      'blankleaf:voice-consent': 'yes',
+      'blankleaf:voice-unavailable': 'yes',
+      'blankleaf:share-transport': 'channel',
+      // Left from the app's old name: the next start would move it back under the new one.
+      'notepadz:seen-version': '1.2.0',
+    }
+    for (const [k, v] of Object.entries(own)) localStorage.setItem(k, v)
+    writeJournal({ at: 1, notes: [], session: emptySession(), settings: DEFAULT_SETTINGS })
+    sessionStorage.setItem('blankleaf:open-share', '#s=abc')
+    // Another site on the same origin (GitHub Pages serves many from one).
+    localStorage.setItem('other-app:prefs', 'kept')
+    sessionStorage.setItem('other-app:tab', 'kept')
+    registerStorage(null, null)
+
+    await clearAllData(() => {})
+
+    expect(Object.keys(localStorage)).toEqual(['other-app:prefs'])
+    expect(Object.keys(sessionStorage)).toEqual(['other-app:tab'])
+  })
 })

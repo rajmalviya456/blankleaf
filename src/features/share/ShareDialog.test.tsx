@@ -14,24 +14,44 @@ function fakeHost(over: Partial<ShareHost> = {}) {
     expiresAt: Date.now() + 300_000,
     message: 'MESSAGE',
   }
+  // Like the real host: a share is active from when it's created until it's stopped.
+  let rows: { id: string }[] = []
+  const listeners = new Set<() => void>()
+  const set = (next: { id: string }[]) => {
+    rows = next
+    listeners.forEach((cb) => cb())
+  }
   const host = {
-    create: vi.fn(async (_n, o) => ({
-      ...created,
-      password: o.password,
-      expiresAt: Date.now() + o.expiresInMs,
-      message: o.password ? `MSG with Password: ${o.password}` : 'MSG without password',
-    })),
-    stop: vi.fn(async () => {}),
+    create: vi.fn(async (_n, o) => {
+      set([...rows, { id: created.id }])
+      return {
+        ...created,
+        password: o.password,
+        expiresAt: Date.now() + o.expiresInMs,
+        message: o.password ? `MSG with Password: ${o.password}` : 'MSG without password',
+      }
+    }),
+    stop: vi.fn(async (id: string) => set(rows.filter((r) => r.id !== id))),
     resume: vi.fn(),
     refresh: vi.fn(),
     stopServing: vi.fn(),
-    active: () => [],
+    active: () => rows,
+    reconnecting: () => [],
     linkFor: () => '',
     messageFor: () => '',
-    subscribe: () => () => {},
+    subscribe: (cb: () => void) => {
+      listeners.add(cb)
+      return () => listeners.delete(cb)
+    },
     dispose: vi.fn(),
+    /** As when another window stops the share (or locks its note). */
+    stoppedElsewhere: () => set([]),
     ...over,
-  } as unknown as ShareHost & { create: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }
+  } as unknown as ShareHost & {
+    create: ReturnType<typeof vi.fn>
+    stop: ReturnType<typeof vi.fn>
+    stoppedElsewhere(): void
+  }
   setShareHost(host)
   return host
 }
@@ -107,10 +127,10 @@ describe('ShareDialog', () => {
     await user.click(within(dialog).getByRole('switch', { name: /protect with password/i }))
     expect(within(dialog).queryByRole('textbox', { name: /^password$/i })).toBeNull()
     await user.click(within(dialog).getByRole('button', { name: /create link/i }))
-    expect(host.create).toHaveBeenCalledWith(expect.anything(), {
-      expiresInMs: 300_000,
-      password: null,
-    })
+    expect(host.create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ expiresInMs: 300_000, password: null }),
+    )
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('MSG without password'))
   })
 
@@ -122,10 +142,10 @@ describe('ShareDialog', () => {
     const pw = (within(dialog).getByRole('textbox', { name: /^password$/i }) as HTMLInputElement)
       .value
     await user.click(within(dialog).getByRole('button', { name: /create link/i }))
-    expect(host.create).toHaveBeenCalledWith(expect.anything(), {
-      expiresInMs: 3_600_000,
-      password: pw,
-    })
+    expect(host.create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ expiresInMs: 3_600_000, password: pw }),
+    )
     expect(await within(dialog).findByText(/message copied/i)).toBeInTheDocument()
     expect(writeText).toHaveBeenCalledWith(`MSG with Password: ${pw}`)
     expect(
@@ -151,9 +171,174 @@ describe('ShareDialog', () => {
     act(() => void vi.advanceTimersByTime(1000))
     expect(label()).not.toBe(firstLabel)
     expect(parseFloat(bar())).toBeLessThan(firstBar)
-    act(() => void vi.advanceTimersByTime(300_000))
-    expect(label()).toMatch(/0:00/)
-    expect(parseFloat(bar())).toBe(0)
+    act(() => void vi.advanceTimersByTime(296_000))
+    expect(label()).toMatch(/^Expires in 0:0\d$/)
+    expect(parseFloat(bar())).toBeLessThan(2)
+  })
+
+  it('says the link has expired once it ends, and offers a new one', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const host = fakeHost()
+    const { user } = setup()
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    await user.click(within(dialog).getByRole('switch', { name: /protect with password/i }))
+    await user.click(within(dialog).getByRole('button', { name: /create link/i }))
+    await within(dialog).findByText(/message copied/i)
+    act(() => void vi.advanceTimersByTime(301_000))
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/expired/i)
+    expect(within(dialog).queryByRole('button', { name: /stop sharing/i })).toBeNull()
+    expect(within(dialog).queryByText(/expires in/i)).toBeNull()
+    expect(within(dialog).queryByText(/keep blankleaf open/i)).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /copy link/i })).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'New link' }))
+    const create = within(dialog).getByRole('button', { name: /create link/i })
+    expect(create).toHaveFocus()
+    await user.click(create)
+    expect(host.create).toHaveBeenCalledTimes(2)
+  })
+
+  it('a link the host drops at expiry, just before the countdown’s tick, says expired', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const host = fakeHost()
+    const { user } = setup()
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    await user.click(within(dialog).getByRole('switch', { name: /protect with password/i }))
+    await user.click(within(dialog).getByRole('button', { name: /create link/i }))
+    await within(dialog).findByText(/message copied/i)
+    act(() => void vi.advanceTimersByTime(299_000))
+    act(() => host.stoppedElsewhere())
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/expired/i)
+  })
+
+  it('says sharing stopped when another window stops it; a locked note isn’t offered again', async () => {
+    const host = fakeHost()
+    const { user, store, id } = setup()
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    await user.click(within(dialog).getByRole('button', { name: /create link/i }))
+    await within(dialog).findByText(/message copied/i)
+    act(() => host.stoppedElsewhere())
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/stopped/i)
+    expect(within(dialog).queryByRole('button', { name: /stop sharing/i })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'New link' })).toBeInTheDocument()
+    act(() =>
+      store
+        .getState()
+        .applyLock(
+          id,
+          { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: id },
+          'Locked note',
+        ),
+    )
+    expect(within(dialog).queryByRole('button', { name: 'New link' })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'Done' })).toBeInTheDocument()
+  })
+
+  it('closes when the note is deleted meanwhile, instead of going blank', async () => {
+    fakeHost()
+    const { store, id } = setup()
+    await screen.findByRole('dialog', { name: /share/i })
+    act(() => {
+      store.getState().trashNote(id)
+      store.getState().purgeNote(id)
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('says what each copy did in a status message, keeping focus on the button', async () => {
+    fakeHost()
+    const { user } = setup()
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    await user.click(within(dialog).getByRole('button', { name: /create link/i }))
+    const status = await within(dialog).findByRole('status')
+    await vi.waitFor(() => expect(status).toHaveTextContent('Message copied'))
+    const copyLink = within(dialog).getByRole('button', { name: /copy link/i })
+    await user.click(copyLink)
+    expect(status).toHaveTextContent('Link copied')
+    expect(copyLink).toHaveFocus()
+    const copyPassword = within(dialog).getByRole('button', { name: /copy password/i })
+    await user.click(copyPassword)
+    expect(status).toHaveTextContent('Password copied')
+    expect(copyPassword).toHaveFocus()
+  })
+
+  it('says so on screen when a copy fails', async () => {
+    fakeHost()
+    const { user, writeText } = setup()
+    writeText.mockRejectedValue(new Error('denied'))
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    await user.click(within(dialog).getByRole('button', { name: /create link/i }))
+    const status = await within(dialog).findByRole('status')
+    await vi.waitFor(() => expect(status).toHaveTextContent(/couldn’t copy/i))
+    const copyLink = within(dialog).getByRole('button', { name: /copy link/i })
+    await user.click(copyLink)
+    expect(status).toHaveTextContent(/couldn’t copy — select the link/i)
+    expect(copyLink).toHaveFocus()
+  })
+
+  it('the expiry choices are one Tab stop, and the arrow keys move and choose', async () => {
+    fakeHost()
+    const { user } = setup()
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    const option = (name: string) => within(dialog).getByRole('radio', { name })
+    const others = (name: string) =>
+      ['5 min', '1 hour', '1 day', '7 days'].filter((n) => n !== name).map(option)
+    expect(option('5 min')).toHaveAttribute('tabindex', '0')
+    for (const o of others('5 min')) expect(o).toHaveAttribute('tabindex', '-1')
+    act(() => option('5 min').focus())
+    await user.keyboard('{ArrowRight}')
+    expect(option('1 hour')).toBeChecked()
+    expect(option('1 hour')).toHaveFocus()
+    for (const o of others('1 hour')) expect(o).toHaveAttribute('tabindex', '-1')
+    await user.keyboard('{End}')
+    expect(option('7 days')).toBeChecked()
+    await user.keyboard('{ArrowRight}')
+    expect(option('5 min')).toBeChecked()
+    expect(option('5 min')).toHaveFocus()
+  })
+
+  it('a too-short password is marked on its field with the reason, once something is typed', async () => {
+    fakeHost()
+    const { user } = setup()
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    const field = within(dialog).getByRole('textbox', { name: /^password$/i })
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    await user.clear(field)
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    expect(within(dialog).queryByText('Use at least 8 characters.')).toBeNull()
+    await user.type(field, 'short')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field).toHaveAccessibleDescription('Use at least 8 characters.')
+    await user.type(field, '-but-longer')
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    expect(field).not.toHaveAccessibleDescription()
+  })
+
+  it('closing while the link is being made cancels it, and copies nothing', async () => {
+    let finish!: (s: CreatedShare) => void
+    let signal: AbortSignal | undefined
+    fakeHost({
+      create: vi.fn((_n, o) => {
+        signal = o.signal
+        return new Promise<CreatedShare>((r) => (finish = r))
+      }),
+    } as Partial<ShareHost>)
+    const { user, writeText } = setup()
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    await user.click(within(dialog).getByRole('button', { name: /create link/i }))
+    expect(within(dialog).getByRole('button', { name: /creating link/i })).toBeDisabled()
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () =>
+      finish({
+        id: 's1',
+        link: 'https://x.dev/blankleaf/#/s/KEY.exp.n',
+        password: null,
+        expiresAt: Date.now() + 300_000,
+        message: 'MESSAGE',
+      }),
+    )
+    expect(writeText).not.toHaveBeenCalled()
+    expect(signal?.aborted).toBe(true)
   })
 
   it('stop calls host.stop and closes', async () => {

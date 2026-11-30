@@ -6,7 +6,8 @@ import type { LockedContent } from '../../domain/types'
  */
 import CodeMirror from '@uiw/react-codemirror'
 import { LockKeyhole, LockKeyholeOpen } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { editorFontStack } from '../../domain/defaults'
 import { useNoteFont } from '../editor/useNoteFont'
 import { useNoteFontSize } from '../editor/useNoteFontSize'
 import { displayTitle } from '../../domain/title'
@@ -159,7 +160,7 @@ function UnlockedEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-bg-sunken px-3 py-1 text-[12.5px] text-fg-muted">
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-bg-sunken px-3 py-1 text-ui-12.5 text-fg-muted">
         <LockKeyholeOpen size={14} className="shrink-0" />
         <span className="mr-auto">Unlocked until you leave this note</span>
         <button
@@ -192,6 +193,7 @@ function UnlockedEditor({
         basicSetup={false}
         height="100%"
         className="h-full min-h-0 flex-1"
+        style={{ '--editor-font': editorFontStack(font) } as CSSProperties}
       />
     </div>
   )
@@ -242,7 +244,7 @@ export function LockedNote({ noteId }: { noteId: string }) {
       <form onSubmit={(e) => void submit(e)} className="flex w-full max-w-xs flex-col gap-3">
         <LockKeyhole size={26} className="mx-auto text-fg-muted" />
         <h2 className="truncate text-center text-sm font-medium text-fg">{title}</h2>
-        <p className="text-center text-[12.5px] text-fg-muted">This note is locked.</p>
+        <p className="text-center text-ui-12.5 text-fg-muted">This note is locked.</p>
         <input
           type="password"
           aria-label="Password"
@@ -251,17 +253,17 @@ export function LockedNote({ noteId }: { noteId: string }) {
           value={password}
           aria-invalid={!!error}
           onChange={(e) => setPassword(e.target.value)}
-          className="h-10 rounded-md border border-border-field bg-bg px-3 text-[14px] text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11 max-sm:text-[16px]"
+          className="h-10 rounded-md border border-border-field bg-bg px-3 text-ui-14 text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11 max-sm:text-ui-16"
         />
         {error && (
-          <p role="alert" className="text-center text-[12.5px] text-danger">
+          <p role="alert" className="text-center text-ui-12.5 text-danger">
             {error}
           </p>
         )}
         <button
           type="submit"
           disabled={!password || busy}
-          className="h-10 rounded-md bg-accent text-[13px] font-medium text-accent-fg disabled:opacity-40 max-sm:h-11"
+          className="h-10 rounded-md bg-accent text-ui-13 font-medium text-accent-fg disabled:opacity-40 max-sm:h-11"
         >
           {busy ? 'Unlocking…' : 'Unlock'}
         </button>

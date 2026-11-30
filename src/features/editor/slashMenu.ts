@@ -95,6 +95,8 @@ const IN_CODE = new Set(['FencedCode', 'CodeBlock', 'CodeText', 'InlineCode', 'H
 
 /** Suggestions for `/…` typed at the start of a line (after any indent), outside code. */
 export function slashSource(context: CompletionContext): CompletionResult | null {
+  // Nothing to insert into text that can't change (a shared note's source).
+  if (context.state.readOnly) return null
   const typed = context.matchBefore(/\/[\p{L}\p{N} ’'-]*$/u)
   if (!typed) return null
   const line = context.state.doc.lineAt(typed.from)

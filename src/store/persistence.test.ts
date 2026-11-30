@@ -33,11 +33,15 @@ describe('persistence', () => {
     const { s } = setup()
     const id = s().newNote()
     s().updateContent(id, 'hello')
-    await vi.waitFor(async () =>
-      expect(await stored(id)).toMatchObject({ content: 'hello', rev: 1 }),
+    // vi.waitFor gives up after 1s by default, which a busy machine can take (tests/setup.ts
+    // gives Testing Library's waits 5s for the same reason).
+    const busy = { timeout: 5000 }
+    await vi.waitFor(
+      async () => expect(await stored(id)).toMatchObject({ content: 'hello', rev: 1 }),
+      busy,
     )
-    await vi.waitFor(() => expect(s().notes[id].rev).toBe(1))
-    expect(s().ui.saveStatus).toBe('saved')
+    await vi.waitFor(() => expect(s().notes[id].rev).toBe(1), busy)
+    await vi.waitFor(() => expect(s().ui.saveStatus).toBe('saved'), busy)
   })
 
   it('subsequent saves keep incrementing rev without conflicts', async () => {

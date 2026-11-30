@@ -1,5 +1,5 @@
 import { Check, Copy } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ShareRow } from '../../db/db'
 import { toast } from '../../ui/toast'
 import { useCountdown } from './countdown'
@@ -8,7 +8,17 @@ import { getShareHost } from './shareStore'
 const timeOf = (ts: number) =>
   new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 
-function ShareItem({ row }: { row: ShareRow }) {
+const NONE: readonly string[] = []
+
+function ShareItem({
+  row,
+  reconnecting,
+  onStop,
+}: {
+  row: ShareRow
+  reconnecting: boolean
+  onStop(button: HTMLElement): void
+}) {
   const { msLeft, label } = useCountdown(row.expiresAt)
   const pct = Math.max(
     0,
@@ -19,10 +29,10 @@ function ShareItem({ row }: { row: ShareRow }) {
   return (
     <li className="space-y-1.5 px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[12.5px] text-fg">
+        <span className="min-w-0 flex-1 truncate text-ui-12.5 text-fg">
           {row.title || 'Untitled'}
         </span>
-        <span className="shrink-0 text-[11.5px] tabular-nums text-fg-muted">{label} left</span>
+        <span className="shrink-0 text-ui-11.5 tabular-nums text-fg-muted">{label} left</span>
       </div>
       <div className="h-1 overflow-hidden rounded-full bg-bg-hover">
         <div
@@ -35,13 +45,18 @@ function ShareItem({ row }: { row: ShareRow }) {
           style={{ width: `${pct}%` }}
         />
       </div>
-      <div className="text-[11px] text-fg-muted">
+      <div className="text-ui-11 text-fg-muted">
         {row.opens
           ? `Opened ${row.opens} time${row.opens === 1 ? '' : 's'}${row.lastOpenedAt ? ` · last at ${timeOf(row.lastOpenedAt)}` : ''}`
           : 'Not opened yet'}
         {row.password ? ' · password protected' : ''}
       </div>
-      <div className="flex items-center justify-end gap-1 text-[11px]">
+      {reconnecting && (
+        <div className="text-ui-11 text-warn">
+          Reconnecting to the sharing service — the link can’t be opened until then.
+        </div>
+      )}
+      <div className="flex items-center justify-end gap-1 text-ui-11">
         <button
           type="button"
           onClick={async () => {
@@ -61,7 +76,8 @@ function ShareItem({ row }: { row: ShareRow }) {
         </button>
         <button
           type="button"
-          onClick={() => void host?.stop(row.id)}
+          data-stop
+          onClick={(e) => onStop(e.currentTarget)}
           className="rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover"
         >
           Stop sharing
@@ -72,15 +88,43 @@ function ShareItem({ row }: { row: ShareRow }) {
 }
 
 /** Every active share with its live countdown, copy and stop buttons (popover and phone sheet). */
-export function ActiveSharesList({ shares }: { shares: ShareRow[] }) {
+export function ActiveSharesList({
+  shares,
+  reconnecting = NONE,
+  onLastStopped,
+}: {
+  shares: ShareRow[]
+  /** Shares this window can't register with the sharing service yet (it keeps trying). */
+  reconnecting?: readonly string[]
+  /** The last share here was stopped: focus has nowhere left in the list. */
+  onLastStopped?: () => void
+}) {
+  const list = useRef<HTMLUListElement>(null)
+  // A stopped share's row goes, Stop button and all: focus moves to the next share's Stop (or
+  // the one before it), so it doesn't drop to the page.
+  const stop = async (id: string, button: HTMLElement) => {
+    const item = button.closest('li')
+    const next = item?.nextElementSibling ?? item?.previousElementSibling
+    await getShareHost()?.stop(id)
+    const target = (next?.isConnected ? next : list.current)?.querySelector<HTMLElement>(
+      '[data-stop]',
+    )
+    if (target) target.focus()
+    else onLastStopped?.()
+  }
   return (
     <>
-      <ul className="max-h-80 divide-y divide-border overflow-y-auto">
+      <ul ref={list} className="max-h-80 divide-y divide-border overflow-y-auto">
         {shares.map((r) => (
-          <ShareItem key={r.id} row={r} />
+          <ShareItem
+            key={r.id}
+            row={r}
+            reconnecting={reconnecting.includes(r.id)}
+            onStop={(button) => void stop(r.id, button)}
+          />
         ))}
       </ul>
-      <p className="border-t border-border px-3 py-2 text-[11px] leading-snug text-fg-faint">
+      <p className="border-t border-border px-3 py-2 text-ui-11 leading-snug text-fg-faint">
         Keep Blankleaf open until each link is opened — notes are sent from this browser.
       </p>
     </>

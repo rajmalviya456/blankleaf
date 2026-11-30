@@ -23,7 +23,7 @@ export function WhatsNewDialog() {
         >
           <div className="flex items-center gap-2 border-b border-border px-4 py-3">
             <Dialog.Title className="flex-1 text-sm font-medium text-fg">What’s new</Dialog.Title>
-            <span className="text-[11.5px] tabular-nums text-fg-muted">
+            <span className="text-ui-11.5 tabular-nums text-fg-muted">
               You have {__APP_VERSION__}
             </span>
             <Dialog.Close
@@ -36,7 +36,7 @@ export function WhatsNewDialog() {
           <div className="min-h-0 overflow-y-auto">
             <MarkdownPreview source={NOTES} className="release-notes" />
           </div>
-          <footer className="border-t border-border px-4 py-2.5 text-[11.5px] text-fg-muted">
+          <footer className="border-t border-border px-4 py-2.5 text-ui-11.5 text-fg-muted">
             <a
               href="https://github.com/rajmalviya456/blankleaf/releases"
               target="_blank"

@@ -31,6 +31,30 @@ export function getActiveDb(): BlankleafDB | null {
 export const flushStorage = async (): Promise<void> => activePersistence?.flush()
 
 /**
+ * Every key the app keeps in local and session storage starts with one of these: the theme for
+ * the first paint, the personal dictionary, unsaved-work journals, dismissed hints and the like.
+ * The old name's keys move to the new one on the next start, so they go too.
+ */
+const KEY_PREFIXES = ['blankleaf:', 'notepadz:']
+
+/** Remove the app's keys, and only those: other sites can share this origin (GitHub Pages). */
+function clearAppKeys(): void {
+  for (const area of ['localStorage', 'sessionStorage'] as const) {
+    try {
+      const storage = window[area]
+      const keys: string[] = []
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i)
+        if (key && KEY_PREFIXES.some((p) => key.startsWith(p))) keys.push(key)
+      }
+      for (const key of keys) storage.removeItem(key)
+    } catch {
+      // Storage blocked: nothing was kept there.
+    }
+  }
+}
+
+/**
  * Permanently erase every note, the session and settings, then reload.
  * Persistence is stopped first so page-hide doesn't journal the old session back.
  */
@@ -50,5 +74,7 @@ export async function clearAllData(reload: () => void = () => location.reload())
     activeDb = null
   }
   clearAllJournals()
+  // The reload then paints the system theme and opens as a first visit, with no old words.
+  clearAppKeys()
   reload()
 }

@@ -26,6 +26,7 @@ import type { Conn, Host, ShareTransport } from './transport'
 export const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024
 export const COOL_DOWN_START_MS = 30_000
 const MAX_FAILURES = 5
+const MAX_RETRY_MS = 30_000
 
 export type ShareErrorKind = 'too-large' | 'invalid-password' | 'unavailable'
 
@@ -40,6 +41,8 @@ export class ShareError extends Error {
 export interface CreateOptions {
   expiresInMs: number
   password: string | null
+  /** Aborted before the link is ready (the dialog closed): nothing is kept or served. */
+  signal?: AbortSignal
 }
 
 export interface CreatedShare {
@@ -60,11 +63,16 @@ export interface ShareHost {
   stop(id: string): Promise<void>
   /** Purge ended shares, then serve every active one (one window per share, via locks). */
   resume(): Promise<void>
-  /** Re-read the shares table (e.g. after another window created or stopped one). */
+  /**
+   * Re-read the shares table (e.g. after another window created or stopped one). Once resumed,
+   * this window also queues for each new share's lock, so it takes over if that window closes.
+   */
   refresh(): Promise<void>
   /** Stop serving `id` here without touching storage (another window stopped it). */
   stopServing(id: string): void
   active(): ShareRow[]
+  /** Shares this window serves but can't register with the sharing service yet; it keeps trying. */
+  reconnecting(): readonly string[]
   linkFor(row: ShareRow): string
   messageFor(row: ShareRow): string
   subscribe(cb: () => void): () => void
@@ -100,11 +108,14 @@ export function createShareHost(o: {
   closeAfterReplyMs?: number
   /** Close a connection that never says hello within this time. */
   helloTimeoutMs?: number
+  /** First pause before trying again to register a share (it doubles, up to 30 s). */
+  retryMs?: number
   /** Defaults to a BroadcastChannel when available. */
   channel?: ShareChannel | null
 }): ShareHost {
   const { db, transport, appUrl } = o
   const now = o.now ?? Date.now
+  const retryMs = o.retryMs ?? 1000
   const locks =
     o.locks ??
     ((typeof navigator !== 'undefined' && (navigator.locks as unknown as LockManagerLike)) ||
@@ -113,6 +124,8 @@ export function createShareHost(o: {
   const listeners = new Set<() => void>()
   let rows: ShareRow[] = []
   let disposed = false
+  /** resume() has run: this window serves shares, its own and (when they close) other windows'. */
+  let started = false
   const channel: ShareChannel | null =
     o.channel !== undefined
       ? o.channel
@@ -122,9 +135,18 @@ export function createShareHost(o: {
   const announce = (m: ShareMsg) => channel?.postMessage(m)
 
   const notify = () => listeners.forEach((cb) => cb())
+  /** Shares this window holds the lock for but couldn't register yet. */
+  let retrying: readonly string[] = []
+  const setRetrying = (id: string, on: boolean) => {
+    if (retrying.includes(id) === on) return
+    retrying = on ? [...retrying, id] : retrying.filter((x) => x !== id)
+    notify()
+  }
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
   const refresh = async () => {
     rows = await listActiveShares(db, now())
+    // A share another window serves waits here for its lock, taking over if that window closes.
+    if (started && !disposed) for (const r of rows) if (!serving.has(r.id)) void serve(r, false)
     notify()
     // Drop each share from this window's list when it expires, even if another window serves it.
     clearTimeout(refreshTimer)
@@ -215,6 +237,7 @@ export function createShareHost(o: {
     s.host?.stop()
     s.release()
     serving.delete(id)
+    setRetrying(id, false)
   }
 
   const expire = async (id: string) => {
@@ -228,7 +251,8 @@ export function createShareHost(o: {
   const tombstone = (id: string, expiresAt: number | undefined) => {
     const s = serving.get(id)
     if (!s) return
-    if (expiresAt === undefined || expiresAt <= now()) return endServing(id)
+    // Not reachable from here (queued behind another window, or not registered): just let go.
+    if (!s.host || expiresAt === undefined || expiresAt <= now()) return endServing(id)
     s.tombstone = true
     clearTimeout(s.timer)
     s.timer = setTimeout(() => endServing(id), expiresAt - now())
@@ -246,7 +270,13 @@ export function createShareHost(o: {
 
   const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-  /** Register the peer id, retrying once if it's still held (e.g. right after a reload). */
+  /** Whether a share is still running (not stopped or expired), wherever it's served. */
+  const running = async (id: string) => {
+    const r = await getShare(db, id)
+    return !!r && !r.stopped && now() < r.expiresAt
+  }
+
+  /** Register a new share's peer id, trying once more if it's taken. */
   const register = async (row: ShareRow, attempt = 0): Promise<Host> => {
     try {
       return await transport.host(row.peerId, onConn(row.id))
@@ -260,30 +290,75 @@ export function createShareHost(o: {
   }
 
   /**
-   * Serve a share while holding its lock (one window per share). With `wait`, resolves once
-   * the peer is registered and rejects if registration fails; otherwise it returns at once
-   * (the share may be queued behind another window's lock and takes over when that lets go).
+   * Serve a share while holding its lock (one window per share). With `wait` (a new share),
+   * resolves once the peer is registered and rejects if registration fails. Otherwise it
+   * returns at once: the share may be queued behind another window's lock (taking over when
+   * that lets go), and while the sharing service can't be reached (offline, or still holding
+   * the id for a window that just closed) it keeps trying, backing off, until the share ends.
    */
   const serve = (row: ShareRow, wait: boolean): Promise<void> => {
-    let release!: () => void
-    const held = new Promise<void>((r) => (release = r))
+    let unlock!: () => void
+    const held = new Promise<void>((r) => (unlock = r))
+    // Ending the share also cuts short a pause between tries.
+    let wake = () => {}
+    const release = () => {
+      unlock()
+      wake()
+    }
     const entry: Serving = { host: null, release, timer: undefined, tombstone: false }
     // Register before asking for the lock: some lock managers run the callback synchronously.
     serving.set(row.id, entry)
+    const ours = () => !disposed && serving.get(row.id) === entry
+    /** The pause before the next try, over early if the share ends or the device is back online. */
+    const pause = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer)
+          removeEventListener('online', done)
+          resolve()
+        }
+        const timer = setTimeout(done, ms)
+        addEventListener('online', done)
+        wake = done
+      })
+    const keepRegistering = async (): Promise<Host | null> => {
+      for (let ms = retryMs; ours(); ms = Math.min(ms * 2, MAX_RETRY_MS)) {
+        try {
+          return await transport.host(row.peerId, onConn(row.id))
+        } catch {
+          if (!ours()) break
+          setRetrying(row.id, true)
+          await pause(ms)
+        }
+      }
+      return null
+    }
     let settle!: (err?: unknown) => void
     const registered = new Promise<void>((resolve, reject) => {
       settle = (err) => (err ? reject(err) : resolve())
     })
     void locks
       .request(`share:${row.id}`, { mode: 'exclusive' }, async () => {
-        if (disposed || serving.get(row.id) !== entry) return settle()
+        if (!ours()) return settle()
         try {
-          entry.host = await register(row)
+          // Queued behind another window: the share may have ended there meanwhile.
+          if (!wait && !(await running(row.id))) {
+            if (ours()) endServing(row.id)
+            return settle()
+          }
+          // It ends on time even if it never gets through to the sharing service.
+          entry.timer = setTimeout(() => void expire(row.id), Math.max(0, row.expiresAt - now()))
+          const host = wait ? await register(row) : await keepRegistering()
+          if (!ours()) {
+            host?.stop()
+            return settle()
+          }
+          entry.host = host
+          setRetrying(row.id, false)
         } catch (e) {
-          serving.delete(row.id)
+          if (ours()) endServing(row.id)
           return settle(e)
         }
-        entry.timer = setTimeout(() => void expire(row.id), Math.max(0, row.expiresAt - now()))
         settle()
         await held
       })
@@ -324,6 +399,7 @@ export function createShareHost(o: {
         coolDownMs: COOL_DOWN_START_MS,
         stopped: false,
       }
+      opts.signal?.throwIfAborted()
       await putShare(db, row)
       try {
         await serve(row, true)
@@ -333,6 +409,12 @@ export function createShareHost(o: {
           'unavailable',
           'Couldn’t reach the sharing service. Check your connection and try again.',
         )
+      }
+      // Cancelled meanwhile: nobody has the link, so it goes without a trace.
+      if (opts.signal?.aborted) {
+        endServing(row.id)
+        await deleteShare(db, row.id)
+        opts.signal.throwIfAborted()
       }
       await refresh()
       announce({ t: 'changed' })
@@ -354,9 +436,9 @@ export function createShareHost(o: {
     },
 
     async resume() {
+      started = true
       await purgeEndedShares(db, now())
-      const active = await listActiveShares(db, now())
-      await Promise.all(active.filter((r) => !serving.has(r.id)).map((r) => serve(r, false)))
+      // Serves every active share it reads (see refresh).
       await refresh()
     },
 
@@ -368,6 +450,7 @@ export function createShareHost(o: {
     },
 
     active: () => rows,
+    reconnecting: () => retrying,
     linkFor,
     messageFor,
 

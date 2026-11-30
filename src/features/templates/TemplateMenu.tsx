@@ -28,7 +28,7 @@ export function TemplateMenu({
           sideOffset={4}
           className="z-50 min-w-44 rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
-          <DropdownMenu.Label className="px-2 py-1 text-[11px] text-fg-faint">
+          <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint">
             New from template
           </DropdownMenu.Label>
           {TEMPLATES.map((t) => (
@@ -38,7 +38,7 @@ export function TemplateMenu({
                 newFromTemplate(getStore(), t.id)
                 onPicked?.()
               }}
-              className="flex cursor-default select-none items-center rounded px-2 py-1.5 text-[12.5px] text-fg outline-none data-[highlighted]:bg-accent-soft max-sm:min-h-11 max-sm:text-[15px]"
+              className="flex cursor-default select-none items-center rounded px-2 py-1.5 text-ui-12.5 text-fg outline-none data-[highlighted]:bg-accent-soft max-sm:min-h-11 max-sm:text-ui-15"
             >
               {t.label}
             </DropdownMenu.Item>

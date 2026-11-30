@@ -45,18 +45,18 @@ export function ImportDialog() {
           className="fixed left-1/2 top-[20vh] z-50 w-[min(400px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg-elev p-4 shadow-2xl outline-none"
         >
           <Dialog.Title className="text-sm font-medium text-fg">Import backup</Dialog.Title>
-          <p className="mt-0.5 truncate text-[11.5px] text-fg-faint">{fileName}</p>
+          <p className="mt-0.5 truncate text-ui-11.5 text-fg-faint">{fileName}</p>
 
           {encrypted ? (
             <form
-              className="mt-3 space-y-2 text-[12.5px] text-fg-muted"
+              className="mt-3 space-y-2 text-ui-12.5 text-fg-muted"
               onSubmit={(e) => {
                 e.preventDefault()
                 void unlock()
               }}
             >
               <p>This backup is encrypted. Enter the backup password it was saved with.</p>
-              <label className="block text-[12px]">
+              <label className="block text-ui-12">
                 Backup password
                 <input
                   type="password"
@@ -67,7 +67,7 @@ export function ImportDialog() {
                     setPassword(e.target.value)
                     setWrong(false)
                   }}
-                  className="mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-[13px] text-fg outline-none focus:border-accent max-sm:h-11"
+                  className="mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11"
                 />
               </label>
               {wrong && (
@@ -76,24 +76,24 @@ export function ImportDialog() {
                 </p>
               )}
               <div className="flex justify-end gap-2 pt-2">
-                <Dialog.Close className="rounded-md px-3 py-1.5 text-[12.5px] text-fg-muted hover:bg-bg-hover">
+                <Dialog.Close className="rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover">
                   Cancel
                 </Dialog.Close>
                 <button
                   type="submit"
                   disabled={!password || opening}
-                  className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40"
+                  className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40"
                 >
                   {opening ? 'Opening…' : 'Open backup'}
                 </button>
               </div>
             </form>
           ) : error ? (
-            <p role="alert" className="mt-3 text-[12.5px] text-danger">
+            <p role="alert" className="mt-3 text-ui-12.5 text-danger">
               {error} Nothing was changed.
             </p>
           ) : plan ? (
-            <div className="mt-3 space-y-2 text-[12.5px] text-fg-muted">
+            <div className="mt-3 space-y-2 text-ui-12.5 text-fg-muted">
               <ul className="space-y-0.5">
                 {plan.add.length > 0 && (
                   <li>
@@ -133,7 +133,7 @@ export function ImportDialog() {
           ) : null}
 
           <div className={encrypted ? 'hidden' : 'mt-4 flex justify-end gap-2'}>
-            <Dialog.Close className="rounded-md px-3 py-1.5 text-[12.5px] text-fg-muted hover:bg-bg-hover">
+            <Dialog.Close className="rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover">
               {error || nothing ? 'Close' : 'Cancel'}
             </Dialog.Close>
             {plan && !error && (
@@ -146,7 +146,7 @@ export function ImportDialog() {
                   setRestoreDeleted(false)
                   toast(`Imported ${count} note${count === 1 ? '' : 's'}.`)
                 }}
-                className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40"
+                className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40"
               >
                 Import
               </button>

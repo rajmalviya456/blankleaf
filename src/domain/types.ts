@@ -79,7 +79,16 @@ export interface Note {
   locked?: LockedContent
   pinned: boolean
   createdAt: number
+  /**
+   * Moves with every change, a pin or a trip to Trash too: when two windows or an import hold
+   * different copies of a note, the newer one wins.
+   */
   updatedAt: number
+  /**
+   * When the note's text or title last changed: what "Last edited" shows and sorts by. Notes
+   * saved before this was kept don't have it; their `updatedAt` stands in (see lastEdited).
+   */
+  editedAt?: number
   /** Set when moved to Trash. */
   deletedAt: number | null
   /** Incremented on every successful save; used for cross-window compare-and-set. */

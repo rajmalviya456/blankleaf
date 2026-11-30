@@ -32,7 +32,7 @@ export function PaletteLoading() {
                 refocus(opener)
               }
             }}
-            className="h-11 flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-fg-faint"
+            className="h-11 flex-1 bg-transparent text-ui-14 text-fg outline-none placeholder:text-fg-faint"
           />
         </div>
       </div>

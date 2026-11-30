@@ -27,7 +27,7 @@ export function SortMenu() {
           sideOffset={4}
           className="z-50 min-w-40 rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
-          <DropdownMenu.Label className="px-2 py-1 text-[11px] text-fg-faint">
+          <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint">
             Sort notes by
           </DropdownMenu.Label>
           <DropdownMenu.RadioGroup
@@ -42,7 +42,7 @@ export function SortMenu() {
               <DropdownMenu.RadioItem
                 key={o.value}
                 value={o.value}
-                className="flex cursor-default select-none items-center gap-2 rounded py-1.5 pl-7 pr-2 text-[12.5px] text-fg outline-none data-[highlighted]:bg-accent-soft max-sm:min-h-11 relative"
+                className="flex cursor-default select-none items-center gap-2 rounded py-1.5 pl-7 pr-2 text-ui-12.5 text-fg outline-none data-[highlighted]:bg-accent-soft max-sm:min-h-11 relative"
               >
                 <DropdownMenu.ItemIndicator className="absolute left-2">
                   <Check size={13} />

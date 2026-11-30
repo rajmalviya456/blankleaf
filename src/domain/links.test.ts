@@ -40,6 +40,13 @@ describe('noteForLink', () => {
     const notes = { [old.id]: old, [recent.id]: recent, [binned.id]: binned }
     expect(noteForLink(notes, 'Ideas')?.id).toBe(recent.id)
   })
+
+  it('goes by the last change to the words, not a later pin', () => {
+    const edited = note({ title: 'Ideas', content: 'a', editedAt: 5, updatedAt: 5 })
+    const pinned = note({ title: 'Ideas', content: 'b', editedAt: 1, updatedAt: 9, pinned: true })
+    const notes = { [edited.id]: edited, [pinned.id]: pinned }
+    expect(noteForLink(notes, 'Ideas')?.id).toBe(edited.id)
+  })
 })
 
 describe('backlinks', () => {
@@ -52,6 +59,14 @@ describe('backlinks', () => {
     const notes = { [self.id]: self, [a.id]: a, [b.id]: b, [binned.id]: binned }
     expect(backlinks(notes, self.id).map((x) => x.id)).toEqual([a.id])
   })
+
+  it('lists the most recently edited first, not the one pinned last', () => {
+    const target = note({ title: 'Plan', content: 'the plan' })
+    const edited = note({ title: 'A', content: 'see [[plan]]', editedAt: 5, updatedAt: 5 })
+    const pinned = note({ title: 'B', content: 'and [[plan]]', editedAt: 1, updatedAt: 9 })
+    const notes = { [target.id]: target, [pinned.id]: pinned, [edited.id]: edited }
+    expect(backlinks(notes, target.id).map((x) => x.id)).toEqual([edited.id, pinned.id])
+  })
 })
 
 describe('linkKeys', () => {
@@ -63,6 +78,32 @@ describe('linkKeys', () => {
     const edited = { ...a, content: a.content + ' [[More]]' }
     expect(linkKeys(edited)).not.toBe(first)
     expect(linkKeys(edited).has('more')).toBe(true)
+  })
+})
+
+describe('titles without their Markdown', () => {
+  it('a link finds a note by its title as shown now, and as it read before (Markdown and all)', () => {
+    const target = note({ id: 't', content: '**Project** plan\nsteps' })
+    const before = note({ id: 'b', content: 'see [[**Project** plan]]' })
+    const now = note({ id: 'n', content: 'see [[Project plan]]' })
+    const notes = { t: target, b: before, n: now }
+    expect(noteForLink(notes, '**Project** plan')?.id).toBe('t')
+    expect(noteForLink(notes, 'Project plan')?.id).toBe('t')
+    expect(
+      backlinks(notes, 't')
+        .map((n) => n.id)
+        .sort(),
+    ).toEqual(['b', 'n'])
+  })
+
+  it('a long first line: by its old title cut for display, or the whole line without Markdown', () => {
+    const line = '**Meeting** notes for the quarterly planning session with design'
+    const notes = { t: note({ id: 't', content: `${line}\nbody` }) }
+    // How the title read before, which is what [[ suggested.
+    expect(noteForLink(notes, line.slice(0, 40))?.id).toBe('t')
+    expect(noteForLink(notes, line)?.id).toBe('t')
+    expect(noteForLink(notes, line.replace(/\*/g, ''))?.id).toBe('t')
+    expect(noteForLink(notes, line.replace(/\*/g, '').slice(0, 40))?.id).toBe('t')
   })
 })
 

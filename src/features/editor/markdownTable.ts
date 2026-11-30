@@ -98,6 +98,8 @@ function cellStart(row: string, cell: number): number {
 export const tableTab =
   (dir: 1 | -1): StateCommand =>
   ({ state, dispatch }) => {
+    // A read-only note (a shared one's source) keeps its table as written, and Tab moves on.
+    if (state.readOnly) return false
     const sel = state.selection.main
     const line = state.doc.lineAt(sel.head)
     const range = tableAround(state, line.number)

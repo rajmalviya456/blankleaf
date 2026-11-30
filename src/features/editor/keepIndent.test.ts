@@ -1,4 +1,4 @@
-import { indentUnit } from '@codemirror/language'
+import { ensureSyntaxTree, indentUnit } from '@codemirror/language'
 import { EditorState, type Extension } from '@codemirror/state'
 import { renderHook } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
@@ -18,6 +18,10 @@ async function enter(lang: LanguageId, doc: string, unit = '    '): Promise<stri
     selection: { anchor: at },
     extensions: [indentUnit.of(unit), ext],
   })
+  // The indent comes from the syntax tree. On a busy machine the first parse runs out of time,
+  // and the tree stops short: finish it (and let the state take it up) before pressing Enter.
+  ensureSyntaxTree(state, state.doc.length, 5000)
+  state = state.update({}).state
   newlineKeepingIndent({ state, dispatch: (tr) => (state = tr.state) })
   const head = state.selection.main.head
   return state.sliceDoc(0, head) + '|' + state.sliceDoc(head)

@@ -2,6 +2,7 @@
 import { startCompletion, type Completion, type CompletionContext } from '@codemirror/autocomplete'
 import type { Extension } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { lastEdited } from '../../domain/edited'
 import { documentTitle } from '../../domain/title'
 import { getStore } from '../../store/store'
 import { completionCore, completionSources } from '../editor/completion'
@@ -26,7 +27,7 @@ function titles(noteId: string) {
     const seen = new Set<string>()
     const options: Completion[] = []
     for (const n of Object.values(getStore().getState().notes).sort(
-      (a, b) => b.updatedAt - a.updatedAt,
+      (a, b) => lastEdited(b) - lastEdited(a),
     )) {
       if (n.id === noteId || n.deletedAt !== null) continue
       const label = documentTitle(n)

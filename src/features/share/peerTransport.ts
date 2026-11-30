@@ -59,17 +59,42 @@ function opened(peer: PeerType): Promise<void> {
   })
 }
 
-export function createPeerTransport(): ShareTransport {
+/** `p`, unless `ms` pass first: then it fails as `kind`. */
+function inTime<T>(p: Promise<T>, ms: number, kind: TransportError['kind']): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TransportError(kind, 'timed out')), ms)
+    void p.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
+
+/**
+ * A Peer registered with the signaling server (as `id`, or under an id the server picks) within
+ * `ms`, PeerJS's download included. A server that never answers fails it as 'unavailable' rather
+ * than keeping things waiting for good, and the half-made Peer is let go of.
+ */
+async function registered(id: string | null, ms: number): Promise<PeerType> {
+  const deadline = Date.now() + ms
+  const Peer = await inTime(loadPeer(), ms, 'unavailable')
+  const peer = id ? new Peer(id) : new Peer()
+  try {
+    await inTime(opened(peer), Math.max(0, deadline - Date.now()), 'unavailable')
+  } catch (e) {
+    peer.destroy()
+    throw e
+  }
+  return peer
+}
+
+export function createPeerTransport(
+  o: {
+    /** How long sharing waits for the signaling server to take its peer id. */
+    hostTimeoutMs?: number
+  } = {},
+): ShareTransport {
   return {
     async host(peerId, onConn) {
-      const Peer = await loadPeer()
-      const peer = new Peer(peerId)
-      try {
-        await opened(peer)
-      } catch (e) {
-        peer.destroy()
-        throw e
-      }
+      // Given up in time if the signaling server never answers: the share host tries again.
+      const peer = await registered(peerId, o.hostTimeoutMs ?? 15_000)
       peer.on('connection', (dc) => dc.on('open', () => onConn(wrap(dc))))
       // Keep the registration alive if the signaling socket drops, backing off (1s → 60s)
       // so an offline laptop doesn't hammer the signaling server.
@@ -92,14 +117,10 @@ export function createPeerTransport(): ShareTransport {
     },
 
     async connect(peerId, timeoutMs = 15_000) {
-      const Peer = await loadPeer()
-      const peer = new Peer()
-      try {
-        await opened(peer)
-      } catch (e) {
-        peer.destroy()
-        throw e
-      }
+      // One time limit for all of it, the signaling server included: a step that never answers
+      // mustn't leave the page opening for good, with no Try again.
+      const deadline = Date.now() + timeoutMs
+      const peer = await registered(null, timeoutMs)
       return new Promise<Conn>((resolve, reject) => {
         let done = false
         const fail = (kind: TransportError['kind']) => {
@@ -110,7 +131,10 @@ export function createPeerTransport(): ShareTransport {
           reject(new TransportError(kind))
         }
         // No answer in time: the sender is offline or a firewall blocked the connection.
-        const timer = setTimeout(() => fail(iceStarted ? 'blocked' : 'offline'), timeoutMs)
+        const timer = setTimeout(
+          () => fail(iceStarted ? 'blocked' : 'offline'),
+          Math.max(0, deadline - Date.now()),
+        )
         let iceStarted = false
         peer.on('error', (e) => fail(errorKind(e.type)))
         const dc = peer.connect(peerId, { reliable: true })

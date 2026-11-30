@@ -25,12 +25,12 @@ function SaveState() {
     <>
       <SaveAnnouncer />
       {status === 'saving' && (
-        <span className="shrink-0 px-1 text-[11px] text-fg-faint">Saving…</span>
+        <span className="shrink-0 px-1 text-ui-11 text-fg-faint">Saving…</span>
       )}
       {status === 'error' && (
         <button
           type="button"
-          className="h-11 shrink-0 px-1.5 text-[11px] text-danger underline-offset-2 active:underline"
+          className="h-11 shrink-0 px-1.5 text-ui-11 text-danger underline-offset-2 active:underline"
           onClick={() =>
             toast(error ?? 'Your latest changes could not be saved.', { tone: 'error' })
           }
@@ -75,7 +75,7 @@ export function PhoneTopBar() {
         onClick={() => open('tabs')}
         className="flex h-11 min-w-0 flex-1 items-center gap-1 rounded-lg px-2 text-left active:bg-bg-hover"
       >
-        <span className="truncate text-[15px] font-semibold text-fg">{title}</span>
+        <span className="truncate text-ui-15 font-semibold text-fg">{title}</span>
         <ChevronDown size={15} className="shrink-0 text-fg-muted" aria-hidden />
       </button>
       <SaveState />

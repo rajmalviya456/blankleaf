@@ -15,10 +15,16 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from 'react'
-import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
+import {
+  DEFAULT_SETTINGS,
+  editorFontStack,
+  effectiveEditorFont,
+  newNoteDraft,
+} from '../../domain/defaults'
 import { displayTitle } from '../../domain/title'
 import type { Note } from '../../domain/types'
 import { noteExportFile } from '../backup/importFiles'
@@ -54,9 +60,9 @@ interface Props {
 }
 
 const button =
-  'flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12.5px] text-fg hover:bg-bg-hover max-sm:h-11 max-sm:text-[14px]'
+  'flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-ui-12.5 text-fg hover:bg-bg-hover max-sm:h-11 max-sm:text-ui-14'
 const primary =
-  'flex h-8 items-center gap-1.5 rounded-md bg-accent px-4 text-[12.5px] font-medium text-accent-fg disabled:opacity-40 max-sm:h-11 max-sm:text-[14px]'
+  'flex h-8 items-center gap-1.5 rounded-md bg-accent px-4 text-ui-12.5 font-medium text-accent-fg disabled:opacity-40 max-sm:h-11 max-sm:text-ui-14'
 
 function asNote(s: Snapshot): Note {
   return {
@@ -102,9 +108,11 @@ function useTakeLostFocus(target: RefObject<HTMLElement | null>) {
 function Card({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useTakeLostFocus(heading)
-  // The card is the whole page: its main landmark, so screen readers can jump to it.
+  // The card is the whole page: its main landmark, so screen readers can jump to it. The page
+  // itself never scrolls, so a card taller than the screen (zoomed in, a phone on its side)
+  // scrolls in here, to its last button.
   return (
-    <main>
+    <main className="h-dvh overflow-y-auto pb-4">
       <div className="mx-auto mt-[14vh] w-[min(420px,calc(100vw-32px))] rounded-xl border border-border bg-bg-elev p-6 text-center shadow-xl">
         <div className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-accent-soft text-accent">
           {icon}
@@ -112,11 +120,11 @@ function Card({ icon, title, children }: { icon: ReactNode; title: string; child
         <h1
           ref={heading}
           tabIndex={-1}
-          className={`text-[15px] font-semibold text-fg ${FOCUS_TARGET}`}
+          className={`text-ui-15 font-semibold text-fg ${FOCUS_TARGET}`}
         >
           {title}
         </h1>
-        <div className="mt-2 space-y-3 text-[12.5px] leading-snug text-fg-muted">{children}</div>
+        <div className="mt-2 space-y-3 text-ui-12.5 leading-snug text-fg-muted">{children}</div>
       </div>
     </main>
   )
@@ -157,16 +165,16 @@ function PasswordForm({
         autoComplete="off"
         aria-invalid={wrong}
         aria-describedby={message}
-        className="h-9 w-full rounded-md border border-border bg-bg px-3 text-[13px] text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] aria-[invalid=true]:border-danger"
+        className="h-9 w-full rounded-md border border-border-field bg-bg px-3 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] aria-[invalid=true]:border-danger"
       />
       {wrong && !blocked && (
-        <p id="share-password-wrong" role="alert" className="text-[12px] text-danger">
+        <p id="share-password-wrong" role="alert" className="text-ui-12 text-danger">
           Wrong password. Try again.
         </p>
       )}
       {/* Not a live region: the countdown in it changes every second. */}
       {blocked && (
-        <p id="share-password-wait" className="text-[12px] text-warn">
+        <p id="share-password-wait" className="text-ui-12 text-warn">
           Too many wrong attempts. Try again in {wait.label}.
         </p>
       )}
@@ -185,10 +193,10 @@ function PasswordForm({
 function PlainText({ text }: { text: string }) {
   return (
     <div className="space-y-3 p-4">
-      <p className="text-[12.5px] text-fg-muted">
+      <p className="text-ui-12.5 text-fg-muted">
         This note couldn’t be shown formatted. Here is its text.
       </p>
-      <pre className="font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap text-fg">
+      <pre className="font-mono text-ui-13 leading-relaxed break-words whitespace-pre-wrap text-fg">
         {text}
       </pre>
     </div>
@@ -249,22 +257,25 @@ function ReadyView({
 
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-accent-soft px-4 py-2.5 pt-[max(10px,env(safe-area-inset-top))] text-[12.5px] max-sm:gap-2">
-        <Lock size={13} className="text-accent" />
-        <div
-          data-banner
-          className="min-w-0 flex-1 truncate text-fg max-sm:basis-full max-sm:whitespace-normal"
-        >
-          {/* The page's heading, inline in the banner: where focus goes when the note opens. */}
-          <h1 ref={heading} tabIndex={-1} className={`inline ${FOCUS_TARGET}`}>
-            <b className="font-semibold">Shared note</b> · {title}
-          </h1>{' '}
-          ·{' '}
-          {expired ? (
-            <span className="text-warn">This link has expired · you can still save your copy</span>
-          ) : (
-            <span className="tabular-nums">expires in {label}</span>
-          )}
+      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-accent-soft px-4 py-2.5 pt-[max(10px,env(safe-area-inset-top))] text-ui-12.5 max-sm:gap-2">
+        {/* On a phone the banner takes a line of its own: the lock goes with it, by its first
+            line, not left alone on the line above. */}
+        <div data-banner className="flex min-w-0 flex-1 gap-3 max-sm:basis-full max-sm:gap-2">
+          <Lock size={13} className="mt-[3px] shrink-0 text-accent" />
+          <div className="min-w-0 flex-1 truncate text-fg max-sm:whitespace-normal">
+            {/* The page's heading, inline in the banner: where focus goes when the note opens. */}
+            <h1 ref={heading} tabIndex={-1} className={`inline ${FOCUS_TARGET}`}>
+              <b className="font-semibold">Shared note</b> · {title}
+            </h1>{' '}
+            ·{' '}
+            {expired ? (
+              <span className="text-warn">
+                This link has expired · you can still save your copy
+              </span>
+            ) : (
+              <span className="tabular-nums">expires in {label}</span>
+            )}
+          </div>
         </div>
         {snapshot.mode === 'markdown' && (
           <button type="button" className={button} onClick={() => setPreview((p) => !p)}>
@@ -319,6 +330,12 @@ function ReadyView({
               theme={calmEditorTheme}
               extensions={extensions}
               height="100%"
+              // The editor's own font, as the app would show the note (its settings aren't here).
+              style={
+                {
+                  '--editor-font': editorFontStack(effectiveEditorFont(DEFAULT_SETTINGS, note)),
+                } as CSSProperties
+              }
             />
           )}
         </ShareErrorBoundary>
@@ -417,7 +434,6 @@ export function ShareView({ parts, transport, onSave, onClose, onDownload, onEnd
     submitPassword: (pw: string) => holder.current?.submitPassword(pw),
     retry: () => holder.current?.retry(),
   }
-  const [wrong, setWrong] = useState(false)
   const expiresAt = parts.exp * 1000
   const left = useCountdown(expiresAt)
   const close = (
@@ -469,12 +485,11 @@ export function ShareView({ parts, transport, onSave, onClose, onDownload, onEnd
         <Card icon={<Lock size={18} />} title={HEADINGS[state.s]}>
           <p className="tabular-nums">Link expires in {left.label}.</p>
           <PasswordForm
-            wrong={wrong || state.s === 'wrong-password'}
+            // Wrong only when the sender's browser turned it down. In a cool-down it says to
+            // wait without checking the password, so that one isn't wrong, then or after.
+            wrong={state.s === 'wrong-password'}
             cooldownUntil={state.s === 'cooldown' ? state.retryAt : undefined}
-            onSubmit={(pw) => {
-              setWrong(true)
-              receiver.submitPassword(pw)
-            }}
+            onSubmit={(pw) => receiver.submitPassword(pw)}
           />
           {close}
         </Card>,

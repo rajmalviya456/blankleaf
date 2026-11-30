@@ -1,10 +1,14 @@
 import { Search, X } from 'lucide-react'
 import { composing } from '../../lib/ime'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef } from 'react'
 import { getStore, useAppStore } from '../../store/store'
 import { PanelHeader } from './panelParts'
 import { rowClass } from './rowClass'
-import { searchAll, type SearchResult } from './search'
+import { MAX_COUNT, searchAll, type SearchResult } from './search'
+
+/** "3", or "9999+" where counting stopped, as Find in a note shows it. */
+const shownCount = (count: number) => (count >= MAX_COUNT ? `${MAX_COUNT}+` : `${count}`)
+const matches = (count: number) => `${shownCount(count)} ${count === 1 ? 'match' : 'matches'}`
 
 function Highlighted({ text, ranges }: { text: string; ranges: [number, number][] }) {
   const parts: React.ReactNode[] = []
@@ -24,7 +28,9 @@ function Highlighted({ text, ranges }: { text: string; ranges: [number, number][
 
 /** Search across all notes. `onOpened` runs after a result is opened (phone Library closes). */
 export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
-  const [query, setQuery] = useState('')
+  // Kept in the store: closing the panel or the phone Library doesn't lose the search.
+  const query = useAppStore((s) => s.ui.searchQuery)
+  const setQuery = (searchQuery: string) => getStore().getState().setUi({ searchQuery })
   const deferred = useDeferredValue(query)
   const notes = useAppStore((s) => s.notes)
   const { results, total } = useMemo(
@@ -32,6 +38,7 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
     [notes, deferred],
   )
   const input = useRef<HTMLInputElement>(null)
+  const ids = useId()
 
   const focusSearch = useAppStore((s) => s.ui.focusSearch)
   useEffect(() => {
@@ -42,7 +49,7 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
   const open = (r: SearchResult) => {
     const s = getStore().getState()
     s.openNote(r.id)
-    if (r.firstMatch >= 0) s.reveal(r.id, r.firstMatch, r.firstMatch + deferred.trim().length)
+    if (r.firstMatch >= 0) s.reveal(r.id, r.firstMatch, r.firstMatchEnd)
     onOpened?.()
   }
 
@@ -66,7 +73,7 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
               }
             }}
             placeholder="Search all notes"
-            className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-fg-faint"
+            className="h-full min-w-0 flex-1 bg-transparent text-ui-12.5 text-fg outline-none placeholder:text-fg-faint"
           />
           {query && (
             <button
@@ -95,17 +102,30 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
       <ul aria-label="Search results" className="flex-1 overflow-y-auto px-1.5 pb-2">
         {results.map((r) => (
           <li key={r.id}>
-            <button type="button" onClick={() => open(r)} className={rowClass(false)}>
+            {/* Named "Budget, 3 matches"; the text around the match is read after the name. */}
+            <button
+              type="button"
+              onClick={() => open(r)}
+              aria-label={r.count > 0 ? `${r.title}, ${matches(r.count)}` : r.title}
+              aria-describedby={r.snippet ? `${ids}-${r.id}` : undefined}
+              className={rowClass(false)}
+            >
               <span className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-fg">{r.title}</span>
                 {r.count > 0 && (
-                  <span className="shrink-0 text-[10.5px] tabular-nums text-fg-faint">
-                    {r.count}
+                  <span
+                    title={`${matches(r.count)} in this note`}
+                    className="shrink-0 text-ui-10.5 tabular-nums text-fg-faint"
+                  >
+                    {shownCount(r.count)}
                   </span>
                 )}
               </span>
               {r.snippet && (
-                <span className="line-clamp-2 text-[11.5px] leading-snug text-fg-muted">
+                <span
+                  id={`${ids}-${r.id}`}
+                  className="line-clamp-2 text-ui-11.5 leading-snug text-fg-muted"
+                >
                   <Highlighted text={r.snippet} ranges={r.matchRanges} />
                 </span>
               )}
@@ -113,12 +133,12 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
           </li>
         ))}
         {total > results.length && (
-          <li className="px-2 py-3 text-center text-[11.5px] text-fg-faint">
+          <li className="px-2 py-3 text-center text-ui-11.5 text-fg-faint">
             Showing the first {results.length} of {total}. Add a word to narrow it down.
           </li>
         )}
         {deferred.trim() && results.length === 0 && (
-          <li className="px-2 py-6 text-center text-[12px] text-fg-faint">No matches.</li>
+          <li className="px-2 py-6 text-center text-ui-12 text-fg-faint">No matches.</li>
         )}
       </ul>
     </>

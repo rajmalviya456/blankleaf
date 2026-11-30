@@ -90,7 +90,7 @@ export function Diagram({ code }: { code: string }) {
               retried.current = true
               setAttempt(attempt + 1)
             }}
-            className="h-8 rounded-md border border-border px-3 text-[12.5px] text-fg hover:bg-bg-hover max-sm:h-11 max-sm:text-[14px]"
+            className="h-8 rounded-md border border-border px-3 text-ui-12.5 text-fg hover:bg-bg-hover max-sm:h-11 max-sm:text-ui-14"
           >
             Try again
           </button>

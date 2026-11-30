@@ -1,3 +1,4 @@
+import { lastEdited } from '../domain/edited'
 import { displayTitle } from '../domain/title'
 import type { Note, NotesSort } from '../domain/types'
 import type { AppState } from './store'
@@ -21,7 +22,7 @@ export function editingNote(s: AppState): Note | null {
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 const ORDER: Record<NotesSort, (a: Note, b: Note) => number> = {
-  edited: (a, b) => b.updatedAt - a.updatedAt,
+  edited: (a, b) => lastEdited(b) - lastEdited(a),
   created: (a, b) => b.createdAt - a.createdAt,
   title: (a, b) => byName.compare(displayTitle(a), displayTitle(b)),
 }

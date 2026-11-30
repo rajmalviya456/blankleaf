@@ -37,18 +37,18 @@ export function ConfirmDialog({
           className="fixed left-1/2 top-1/3 z-50 w-[min(340px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg-elev p-4 shadow-xl"
         >
           <AlertDialog.Title className="text-sm font-medium text-fg">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="mt-1.5 text-[12.5px] leading-snug text-fg-muted">
+          <AlertDialog.Description className="mt-1.5 text-ui-12.5 leading-snug text-fg-muted">
             {description}
           </AlertDialog.Description>
           <div className="mt-4 flex justify-end gap-2">
-            <AlertDialog.Cancel className="max-sm:min-h-11 rounded-md px-3 py-1.5 text-[12.5px] text-fg-muted hover:bg-bg-hover">
+            <AlertDialog.Cancel className="max-sm:min-h-11 rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover">
               Cancel
             </AlertDialog.Cancel>
             <AlertDialog.Action
               onClick={onConfirm}
               className={[
-                'max-sm:min-h-11 rounded-md px-3 py-1.5 text-[12.5px]',
-                danger ? 'bg-danger text-white' : 'bg-accent text-accent-fg',
+                'max-sm:min-h-11 rounded-md px-3 py-1.5 text-ui-12.5',
+                danger ? 'bg-danger text-danger-fg' : 'bg-accent text-accent-fg',
               ].join(' ')}
             >
               {confirmLabel}

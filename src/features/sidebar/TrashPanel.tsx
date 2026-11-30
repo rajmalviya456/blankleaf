@@ -14,6 +14,21 @@ import { PanelHeader } from './panelParts'
 
 type Pending = { kind: 'one'; id: string; title: string } | { kind: 'all' } | null
 
+const MIN = 60_000
+const HOUR = 60 * MIN
+const DAY = 24 * HOUR
+const ago = new Intl.RelativeTimeFormat('en-US')
+
+/** "Deleted just now", "Deleted 3 days ago", or the date once it's a week old: "Deleted Nov 20". */
+function deletedWhen(at: number, now: number): string {
+  const diff = Math.max(0, now - at)
+  if (diff < MIN) return 'Deleted just now'
+  if (diff < HOUR) return `Deleted ${ago.format(-Math.floor(diff / MIN), 'minute')}`
+  if (diff < DAY) return `Deleted ${ago.format(-Math.floor(diff / HOUR), 'hour')}`
+  if (diff < 7 * DAY) return `Deleted ${ago.format(-Math.floor(diff / DAY), 'day')}`
+  return `Deleted ${relativeTime(at, now)}`
+}
+
 export function TrashPanel() {
   const notes = useAppStore(useShallow(trashedNotes))
   const [pending, setPending] = useState<Pending>(null)
@@ -59,14 +74,14 @@ export function TrashPanel() {
             <button
               type="button"
               onClick={() => setPending({ kind: 'all' })}
-              className="rounded px-1.5 py-0.5 text-[11.5px] text-fg-muted hover:bg-bg-hover hover:text-danger"
+              className="rounded px-1.5 py-0.5 text-ui-11.5 text-fg-muted hover:bg-bg-hover hover:text-danger"
             >
               Empty Trash
             </button>
           )
         }
       />
-      <p className="px-3 pb-2 text-[11px] leading-snug text-fg-faint">
+      <p className="px-3 pb-2 text-ui-11 leading-snug text-fg-faint">
         Notes here are deleted for good after {TRASH_RETENTION_DAYS} days.
       </p>
       <ul
@@ -85,10 +100,9 @@ export function TrashPanel() {
               className="group flex items-center gap-1 rounded-md px-2 py-1.5 hover:bg-bg-hover"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px] text-fg-muted">{title}</span>
-                <span className="text-[10.5px] text-fg-faint">
-                  Deleted {relativeTime(n.deletedAt ?? now, now)}
-                  {relativeTime(n.deletedAt ?? now, now) === 'just now' ? '' : ' ago'}
+                <span className="block truncate text-ui-12.5 text-fg-muted">{title}</span>
+                <span className="text-ui-10.5 text-fg-faint">
+                  {deletedWhen(n.deletedAt ?? now, now)}
                 </span>
               </span>
               <button
@@ -115,7 +129,7 @@ export function TrashPanel() {
           )
         })}
         {notes.length === 0 && (
-          <li className="px-2 py-6 text-center text-[12px] text-fg-faint">Trash is empty.</li>
+          <li className="px-2 py-6 text-center text-ui-12 text-fg-faint">Trash is empty.</li>
         )}
       </ul>
 
@@ -126,7 +140,7 @@ export function TrashPanel() {
         title={
           pending?.kind === 'one'
             ? `Delete “${pending.title}” permanently?`
-            : `Empty Trash (${notes.length} notes)?`
+            : `Empty Trash (${notes.length} ${notes.length === 1 ? 'note' : 'notes'})?`
         }
         description="This can’t be undone."
         confirmLabel={pending?.kind === 'one' ? 'Delete permanently' : 'Empty Trash'}

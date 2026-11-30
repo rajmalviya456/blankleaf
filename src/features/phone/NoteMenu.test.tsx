@@ -94,6 +94,22 @@ describe('Note menu', () => {
     expect(s().notes[id].content).toBe('find me here')
   })
 
+  it('Find & replace in Preview switches the note to Edit and puts the cursor in the Find box', async () => {
+    const { s, id, user } = setup('# Notes\nfind me here')
+    act(() => s().setNoteMode(id, 'markdown'))
+    act(() => phoneStore.getState().setPreview(id, true))
+    expect(document.querySelector('.cm-editor')).toBeNull()
+    const menu = await openMenu()
+    await user.click(within(menu).getByRole('button', { name: 'Find & replace' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Find' })).toHaveFocus())
+    expect(phoneStore.getState().previewByTab[id]).toBe(false)
+    // Still there once the menu has finished closing.
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    expect(screen.getByRole('textbox', { name: 'Find' })).toHaveFocus()
+    await user.keyboard('me')
+    expect(s().notes[id].content).toBe('# Notes\nfind me here')
+  })
+
   it('text size − / + changes this note’s phone size (16–72), not Settings or the laptop size', async () => {
     const { s, id, user } = setup()
     const menu = await openMenu()

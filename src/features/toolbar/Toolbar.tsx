@@ -438,7 +438,7 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
             min={EDITOR_FONT_MIN}
             max={EDITOR_FONT_MAX}
             onCommit={setSize}
-            className="h-6 w-9 shrink-0 text-[11.5px]"
+            className="h-6 w-9 shrink-0 text-ui-11.5"
           />
           <Btn
             icon={Plus}

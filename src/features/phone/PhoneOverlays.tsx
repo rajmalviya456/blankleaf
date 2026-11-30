@@ -26,7 +26,7 @@ function SharesSheet({ open, onClose }: { open: boolean; onClose(): void }) {
       <Dialog.Portal>
         <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
         <DialogSurface aria-describedby={undefined} className="fixed left-1/2 top-1/4 w-80">
-          <Dialog.Title className="px-3 pb-1 text-[12px] font-semibold uppercase tracking-wider text-fg-faint">
+          <Dialog.Title className="px-3 pb-1 text-ui-12 font-semibold uppercase tracking-wider text-fg-faint">
             Active shares
           </Dialog.Title>
           <ActiveSharesList shares={shares} />
