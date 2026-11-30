@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import data from 'emojibase-data/en/data.json'
-import { EMOJI_CATEGORIES, buildEmojiGroups, loadEmoji, withTone } from './emoji'
+import { EMOJI_CATEGORIES, loadEmoji, withTone } from './emoji'
+import { buildEmojiGroups } from './emojiGroups'
 import { findSymbols } from './symbols'
 
 describe('emoji data', () => {
@@ -27,6 +28,39 @@ describe('emoji data', () => {
     expect(findSymbols('mexican', emoji).map((s) => s.char)).toContain('🌮')
     expect(findSymbols('india', emoji).map((s) => s.char)).toContain('🇮🇳')
     expect(findSymbols('right arrow', emoji).map((s) => s.char)[0]).toBe('→')
+  })
+
+  it('finds emoji as their names show, by :shortcode:, without accents, in the plural and as themselves', async () => {
+    const emoji = (await loadEmoji()).flatMap((g) => g.items)
+    const found = (q: string) => findSymbols(q, emoji).map((s) => s.char)
+    expect(found('flag: India')).toContain('🇮🇳')
+    expect(found('keycap: 1')).toContain('1️⃣')
+    expect(found(':fire:')).toContain('🔥')
+    expect(found(':red_heart:')).toContain('❤️')
+    expect(found('curacao')).toContain('🇨🇼')
+    expect(found('turkiye')).toContain('🇹🇷')
+    expect(found("o'clock")).toContain('🕐')
+    expect(found("man's shoe")).toContain('👞')
+    expect(found('degrees')).toContain('°')
+    expect(found('hearts')).toContain('❤️')
+    expect(found('arrows')).toContain('→')
+    expect(found('flags')).toContain('🇮🇳')
+    expect(found('boxes')).toContain('☐')
+    // A typed (or pasted) emoji finds itself, with or without its emoji-style marker.
+    expect(found('❤')).toContain('❤️')
+    expect(found('❤')[0]).toBe('❤️')
+    expect(found('👍🏽')[0]).toBe('👍')
+  })
+
+  it('puts an exact name first, then names that start with what’s typed', async () => {
+    const emoji = (await loadEmoji()).flatMap((g) => g.items)
+    expect(findSymbols('cat', emoji)[0].char).toBe('🐈')
+    expect(findSymbols('dog', emoji)[0].char).toBe('🐕')
+    expect(findSymbols('flag: India', emoji)[0].char).toBe('🇮🇳')
+    expect(findSymbols(':fire:', emoji)[0].char).toBe('🔥')
+    // A word in the name comes before a word only in the keywords.
+    const hearts = findSymbols('hearts', emoji).map((s) => s.char)
+    expect(hearts.indexOf('💕')).toBeLessThan(hearts.indexOf('😍'))
   })
 })
 
@@ -75,6 +109,29 @@ describe('skin tones', () => {
   it('switches an emoji to the chosen tone, keeping its name', () => {
     expect(withTone(byChar('👋'), 0).char).toBe('👋')
     expect(withTone(byChar('👋'), 5)).toMatchObject({ char: '👋🏿', name: 'waving hand' })
+  })
+
+  it('leaves out tones added later than the device draws, so no loose swatch shows', () => {
+    const version = (char: string) => data.find((e) => e.emoji === char)!.version
+    const upTo = (v: number) => {
+      const items = buildEmojiGroups(data, (char) => version(char) <= v).flatMap((g) => g.items)
+      return (c: string) => items.find((e) => e.char === c)!
+    }
+    // Emoji 16: people with bunny ears are old, their tones (Emoji 17) aren't.
+    const v16 = upTo(16)
+    expect(v16('👯').skins).toBeUndefined()
+    expect(withTone(v16('👯'), 3).char).toBe('👯')
+    expect(withTone(v16('🤼'), 3).char).toBe('🤼')
+    expect(withTone(v16('🤝'), 3).char).toBe('🤝🏽') // tones from Emoji 14
+    expect(withTone(v16('👋'), 3).char).toBe('👋🏽')
+    // Emoji 13: no handshake tones (14) and no couple tones (13.1).
+    const v13 = upTo(13)
+    expect(withTone(v13('🤝'), 3).char).toBe('🤝')
+    expect(withTone(v13('💏'), 3).char).toBe('💏')
+    expect(withTone(v13('👩‍❤️‍👨'), 3).char).toBe('👩‍❤️‍👨')
+    // An emoji whose tones came with it keeps them: without the font they show as its parts.
+    expect(v13('🧔‍♂️').skins).toHaveLength(5)
+    expect(withTone(v13('👋'), 3).char).toBe('👋🏽')
   })
 })
 

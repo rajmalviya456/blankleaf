@@ -1,5 +1,6 @@
-import { act, render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
+import { getSearchQuery } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
@@ -24,7 +25,14 @@ function setup(content = 'Go ') {
   )
   const view = EditorView.findFromDOM(utils.container.querySelector('.cm-editor') as HTMLElement)!
   act(() => view.dispatch({ selection: { anchor: content.length } }))
-  return { s, id, store, user: userEvent.setup() }
+  return { s, id, store, view, user: userEvent.setup() }
+}
+
+/** Opens the picker on its Emoji tab, once the emoji have loaded. */
+async function openEmoji(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Insert symbol or emoji' }))
+  await user.click(await screen.findByRole('tab', { name: 'Emoji' }))
+  return screen.findByRole('button', { name: 'grinning face' })
 }
 
 describe('symbols', () => {
@@ -37,6 +45,23 @@ describe('symbols', () => {
     expect(findSymbols('arrow').map((s) => s.char)).toContain('→')
     expect(findSymbols('half').map((s) => s.char)).toEqual(['½'])
     expect(findSymbols('rupee').map((s) => s.char)).toEqual(['₹'])
+    expect(findSymbols('arrows').map((s) => s.char)).toContain('→')
+    expect(findSymbols('degrees').map((s) => s.char)).toEqual(['°'])
+    expect(findSymbols('°').map((s) => s.char)).toEqual(['°'])
+  })
+
+  it('names symbols plainly, keeping the words they’re also found by apart', () => {
+    const all = SYMBOL_GROUPS.flatMap((g) => g.items)
+    const named = (c: string) => all.find((s) => s.char === c)!.name
+    expect(named('✓')).toBe('check mark')
+    expect(named('×')).toBe('times')
+    expect(named('¥')).toBe('yen')
+    expect(named('’')).toBe('right single quote')
+    expect(named('²')).toBe('squared')
+    expect(findSymbols('tick').map((s) => s.char)).toContain('✓')
+    expect(findSymbols('multiply').map((s) => s.char)).toContain('×')
+    expect(findSymbols('apostrophe').map((s) => s.char)).toContain('’')
+    expect(findSymbols('superscript two').map((s) => s.char)).toEqual(['²'])
   })
 })
 
@@ -128,6 +153,196 @@ describe('symbol picker', () => {
     act(() => symbolStore.getState().setOpen(false))
   })
 
+  it('types a symbol picked for Find or Replace into that box, not over the match in the note', async () => {
+    const { s, id, view } = setup('Go to -> here')
+    // The find widget's box lets clicks through (pointer-events: none); index.css, not loaded
+    // here, turns them back on for the widget itself.
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+    await user.click(screen.getByRole('button', { name: 'Find and replace' }))
+    await user.type(screen.getByRole('textbox', { name: 'Find' }), '->{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Toggle replace' }))
+    const replace = screen.getByRole('textbox', { name: 'Replace' })
+    expect(replace).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Insert symbol or emoji' }))
+    await user.click(await screen.findByRole('button', { name: 'right arrow' }))
+    expect(s().notes[id].content).toBe('Go to -> here')
+    expect(replace).toHaveValue('→')
+    // The panel saw it, so Replace puts in the arrow.
+    expect(getSearchQuery(view.state).replace).toBe('→')
+    // Ctrl+Z and Ctrl+Shift+Z step through what went into Replace; the note is left alone.
+    await user.keyboard('{Control>}z{/Control}')
+    expect(replace).toHaveValue('')
+    expect(getSearchQuery(view.state).replace).toBe('')
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+    expect(replace).toHaveValue('→')
+    expect(s().notes[id].content).toBe('Go to -> here')
+    // Escape goes back to Replace, after the arrow.
+    await user.keyboard('{Escape}')
+    expect(replace).toHaveFocus()
+    expect((replace as HTMLInputElement).selectionStart).toBe(1)
+  })
+
+  it('undoes and redoes in the note with Ctrl+Z, but leaves the search box its own undo', async () => {
+    const { s, id, user } = setup()
+    const grin = await openEmoji(user)
+    await user.click(grin)
+    expect(s().notes[id].content).toBe('Go 😀')
+    expect(grin).toHaveFocus()
+    await user.keyboard('{Control>}z{/Control}')
+    expect(s().notes[id].content).toBe('Go ')
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+    expect(s().notes[id].content).toBe('Go 😀')
+    await user.keyboard('{Control>}z{/Control}{Control>}y{/Control}')
+    expect(s().notes[id].content).toBe('Go 😀')
+    expect(screen.getByRole('dialog', { name: 'Insert symbol or emoji' })).toBeInTheDocument()
+    await user.type(screen.getByRole('searchbox', { name: 'Find a symbol' }), 'cat')
+    await user.keyboard('{Control>}z{/Control}')
+    expect(s().notes[id].content).toBe('Go 😀')
+  })
+
+  it('is one Tab stop: arrow keys move through the grid as it’s laid out', async () => {
+    const { s, id, user } = setup()
+    const grin = await openEmoji(user)
+    const grid = screen.getByRole('grid', { name: 'Smileys' })
+    const items = within(grid).getAllByRole('button')
+    expect(items[0]).toBe(grin)
+    expect(within(grid).getAllByRole('row')[0].querySelectorAll('[role="gridcell"]')).toHaveLength(
+      8,
+    )
+    expect(items.filter((b) => b.tabIndex === 0)).toEqual([grin])
+    act(() => grin.focus())
+    const at = () => items.indexOf(document.activeElement as HTMLElement)
+    await user.keyboard('{ArrowDown}')
+    expect(at()).toBe(8)
+    await user.keyboard('{ArrowRight}')
+    expect(at()).toBe(9)
+    expect(items.filter((b) => b.tabIndex === 0)).toEqual([items[9]])
+    await user.keyboard('{ArrowUp}')
+    expect(at()).toBe(1)
+    await user.keyboard('{End}')
+    expect(at()).toBe(7)
+    await user.keyboard('{ArrowRight}')
+    expect(at()).toBe(8)
+    await user.keyboard('{Home}')
+    expect(at()).toBe(8)
+    await user.keyboard('{ArrowLeft}')
+    expect(at()).toBe(7)
+    await user.keyboard('{PageDown}')
+    expect(at() % 8).toBe(7)
+    expect(at()).toBeGreaterThan(15)
+    await user.keyboard('{PageUp}')
+    expect(at()).toBe(7)
+    await user.keyboard('{Control>}{End}{/Control}')
+    expect(at()).toBe(items.length - 1)
+    await user.keyboard('{ArrowDown}{ArrowRight}')
+    expect(at()).toBe(items.length - 1)
+    await user.keyboard('{Control>}{Home}{/Control}')
+    expect(at()).toBe(0)
+    await user.keyboard('{ArrowUp}{ArrowLeft}')
+    expect(at()).toBe(0)
+    await user.keyboard('{ArrowRight}{Enter} ')
+    expect(s().notes[id].content).toBe(`Go ${items[1].textContent}${items[1].textContent}`)
+    // A few stops for the whole picker, not one per emoji.
+    const dialog = screen.getByRole('dialog', { name: 'Insert symbol or emoji' })
+    const stops = [...dialog.querySelectorAll<HTMLElement>('button, input')].filter(
+      (el) => el.tabIndex >= 0,
+    )
+    expect(stops.length).toBeLessThanOrEqual(10)
+  })
+
+  it('moves between groups and between emoji categories with arrow keys, as tabs do', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Insert symbol or emoji' }))
+    const groups = await screen.findByRole('tablist', { name: 'Symbol groups' })
+    const tabs = within(groups).getAllByRole('tab')
+    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1])
+    const panel = document.getElementById(tabs[0].getAttribute('aria-controls') ?? '')
+    expect(panel).toHaveAttribute('role', 'tabpanel')
+    expect(panel).toHaveAccessibleName('Arrows')
+    act(() => tabs[0].focus())
+    await user.keyboard('{ArrowRight}')
+    expect(tabs[1]).toHaveFocus()
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1])
+    expect(panel).toHaveAccessibleName('Maths')
+    expect(within(panel!).getByRole('button', { name: 'plus minus' })).toBeInTheDocument()
+    await user.keyboard('{End}')
+    expect(tabs[5]).toHaveFocus()
+    expect(tabs[5]).toHaveAttribute('aria-selected', 'true')
+    await user.keyboard('{ArrowRight}')
+    expect(tabs[0]).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expect(tabs[5]).toHaveFocus()
+    const categories = await screen.findByRole('tablist', { name: 'Emoji categories' })
+    const cats = within(categories).getAllByRole('tab')
+    expect(cats.filter((t) => t.tabIndex === 0)).toEqual([cats[0]])
+    act(() => cats[0].focus())
+    await user.keyboard('{ArrowLeft}')
+    expect(cats.at(-1)).toHaveFocus()
+    expect(cats.at(-1)).toHaveAttribute('aria-selected', 'true')
+    const flags = document.getElementById(cats.at(-1)!.getAttribute('aria-controls') ?? '')
+    expect(flags).toHaveAttribute('role', 'tabpanel')
+    expect(flags).toHaveAccessibleName('Flags')
+    expect(await within(flags!).findByRole('button', { name: 'flag: India' })).toBeInTheDocument()
+    await user.keyboard('{Home}')
+    expect(cats[0]).toHaveFocus()
+  })
+
+  it('says how many it found, or that it found none', async () => {
+    const { user } = setup()
+    await openEmoji(user)
+    const search = screen.getByRole('searchbox', { name: 'Find a symbol' })
+    await user.type(search, 'zzzz')
+    expect(screen.getByText('Nothing called “zzzz”.')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Nothing called “zzzz”'),
+    )
+    await user.clear(search)
+    await user.type(search, 'right arrow')
+    const n = within(screen.getByRole('grid')).getAllByRole('button').length
+    expect(n).toBeGreaterThan(1)
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(new RegExp(`^${n} results$`)),
+    )
+    await user.clear(search)
+    await user.type(search, 'rupee')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^1 result$/))
+  })
+
+  it('announces each symbol it types, even the same one again', async () => {
+    const { user } = setup()
+    const grin = await openEmoji(user)
+    const status = screen.getByRole('status')
+    await user.click(grin)
+    const first = status.textContent
+    expect(status).toHaveTextContent('Inserted grinning face')
+    await user.click(grin)
+    expect(status).toHaveTextContent('Inserted grinning face')
+    expect(status.textContent).not.toBe(first)
+    const second = status.textContent
+    await user.keyboard('{Enter}')
+    expect(status.textContent).not.toBe(second)
+    // Plain names, without the words they're found by.
+    await user.click(screen.getByRole('tab', { name: 'Marks' }))
+    await user.click(screen.getByRole('button', { name: 'check mark' }))
+    expect(status).toHaveTextContent(/^Inserted check mark$/)
+  })
+
+  it('shows each group, category and search from the top', async () => {
+    const { user } = setup()
+    await openEmoji(user)
+    const grid = () => screen.getByRole('grid')
+    grid().scrollTop = 600
+    await user.click(screen.getByRole('tab', { name: 'People' }))
+    expect(grid().scrollTop).toBe(0)
+    grid().scrollTop = 600
+    await user.type(screen.getByRole('searchbox', { name: 'Find a symbol' }), 'fa')
+    expect(grid().scrollTop).toBe(0)
+    grid().scrollTop = 600
+    await user.type(screen.getByRole('searchbox', { name: 'Find a symbol' }), 'c')
+    expect(grid().scrollTop).toBe(0)
+  })
+
   it('brings its button into view as it opens (a phone’s toolbar row scrolls sideways)', () => {
     const { store } = setup()
     const button = screen.getByRole('button', { name: 'Insert symbol or emoji' })
@@ -161,6 +376,24 @@ describe('symbol picker on phones', () => {
       await popped
       await new Promise((r) => setTimeout(r, 0))
     })
+
+  it('has 44px targets, six emoji to a row, and the arrow keys follow the rows', async () => {
+    media = stubMedia({ phone: true })
+    const { user } = setup()
+    const grin = await openEmoji(user)
+    expect(screen.getByRole('searchbox', { name: 'Find a symbol' })).toHaveClass('max-sm:h-11')
+    expect(screen.getByRole('tab', { name: 'Emoji' })).toHaveClass('max-sm:min-h-11')
+    expect(screen.getByRole('tab', { name: 'People' })).toHaveClass('max-sm:size-11')
+    const tones = screen.getByRole('group', { name: 'Skin tone' })
+    expect(within(tones).getByRole('button', { name: 'Dark' })).toHaveClass('max-sm:size-11')
+    expect(grin).toHaveClass('max-sm:min-h-11')
+    const grid = screen.getByRole('grid', { name: 'Smileys' })
+    const rows = within(grid).getAllByRole('row')
+    expect(rows[0].querySelectorAll('[role="gridcell"]')).toHaveLength(6)
+    act(() => grin.focus())
+    await user.keyboard('{ArrowDown}')
+    expect(within(grid).getAllByRole('button')[6]).toHaveFocus()
+  })
 
   it('Back closes the picker, not the app', async () => {
     media = stubMedia({ phone: true, touch: true })
