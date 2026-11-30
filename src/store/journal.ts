@@ -4,8 +4,8 @@
  * tab close; localStorage is synchronous, so whatever was typed survives.
  *
  * Each window writes its own key, so one window can never overwrite or clear another's
- * safety net. Startup replays every journal (newer-wins by updatedAt) and removes each one
- * only after it has been applied.
+ * safety net. Startup replays every journal (see bootstrap.ts) and removes each one only after
+ * it has been applied.
  */
 import type { Note, Session, Settings } from '../domain/types'
 
@@ -20,7 +20,14 @@ export interface Journal {
   notes: Note[]
   /** Omitted by windows that shouldn't own the saved session. */
   session?: Session
+  /**
+   * When the session and settings last changed in that window: 0 when they haven't, so they're
+   * only what it opened with (or the defaults). Each is replayed only over an older one. Journals
+   * from before these were kept go by `at`.
+   */
+  sessionAt?: number
   settings: Settings
+  settingsAt?: number
 }
 
 /** This window's journal key. */

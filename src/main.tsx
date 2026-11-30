@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { AppErrorBoundary } from './app/AppErrorBoundary'
 import { exportAll } from './features/backup/actions'
-import { startFolderBackup } from './features/backup/folderBackup'
 import { initMeta } from './features/backup/meta'
 import {
   openLaunchedFiles,
@@ -57,6 +56,8 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
       shouldPersistSession: () => sync?.ownsSession() ?? true,
     })
     if (typeof BroadcastChannel !== 'undefined') sync = startSync(store, boot.db, persistence)
+    // Unsaved words of a window that closed too soon, just replayed: the windows open take them in.
+    sync?.announceWrites(boot.replayed)
     registerStorage(boot.db, persistence, sync ? () => sync?.announceCleared() : null)
     // Link sharing: resume serving any shares that are still running (PeerJS loads only then).
     const shareHost = createShareHost({
@@ -66,8 +67,18 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
     })
     setShareHost(shareHost)
     stopSharesOfDeletedNotes(store, shareHost)
+    // A locked note's earlier versions or links that couldn't go before (storage full, a
+    // crash mid-lock): try again at every start, before anything serves them.
+    const locked = Object.values(store.getState().notes).filter((n) => n.locked)
+    // Loaded only then: the lock code isn't part of what every start needs.
+    if (locked.length)
+      void import('./features/lock/lockNote').then((m) =>
+        m.removeLeftovers(locked.map((n) => n.id)),
+      )
     void shareHost.resume()
-    void startFolderBackup(store, boot.db)
+    // Its code loads after the app: the first save comes later anyway.
+    const db = boot.db
+    void import('./features/backup/folderBackup').then((m) => m.startFolderBackup(store, db))
   } else {
     store.getState().setSaveStatus('error', boot.error)
     registerMemoryJournal(startMemoryJournal(store))

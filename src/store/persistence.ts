@@ -2,7 +2,8 @@
  * Mirrors the app store into IndexedDB.
  *
  * - Note edits: debounced per note (default 300ms), saved with a rev check.
- * - Session + settings: debounced (default 1000ms).
+ * - Session + settings: debounced (default 1000ms), saved with the time. Only the settings
+ *   changed here are saved, over what's stored, so another window's changes stay.
  * - Everything pending is flushed on page hide, tab switch and tab close.
  * - A note that disappears from the store was either trashed (→ purge + tombstone) or
  *   an empty untitled tab (→ hard delete). See the contract at the top of store.ts.
@@ -10,9 +11,9 @@
  * - Write errors keep the text in memory, show "Not saved" and retry with backoff.
  */
 import type { StoreApi } from 'zustand'
-import type { BlankleafDB } from '../db/db'
-import { hardDeleteNote, purgeNote, putKv, saveNote } from '../db/notesRepo'
-import type { Note } from '../domain/types'
+import type { BlankleafDB, KvRow } from '../db/db'
+import { hardDeleteNote, purgeNote, saveNote } from '../db/notesRepo'
+import type { Note, Settings } from '../domain/types'
 import { createDebouncedWriter } from '../lib/debouncedWriter'
 import { toast } from '../ui/toast'
 import { clearJournal, writeJournal } from './journal'
@@ -25,6 +26,14 @@ type ConflictListener = (local: Note, current: Note) => void
 export type WriteEvent =
   { t: 'note'; id: string; rev: number } | { t: 'deleted'; id: string } | { t: 'settings' }
 type WriteListener = (e: WriteEvent) => void
+
+/**
+ * The session and settings rows keep when they were saved, so a journal replayed later never
+ * puts older ones back over them (see bootstrap.ts). Rows saved before this was kept have none.
+ */
+export interface TimedRow extends KvRow {
+  at?: number
+}
 
 export interface PersistenceOptions {
   contentDelay?: number
@@ -46,9 +55,9 @@ export interface Persistence {
   /** Tell persistence a note now matches the DB at `rev` (e.g. applied from another window). */
   markSynced(id: string, rev: number): void
   /** Settings changed here and not saved yet: queued, in flight, or failed and awaiting retry. */
-  hasPendingSettings(): boolean
-  /** Tell persistence the settings now match the DB (applied from another window): no save. */
-  markSettingsSynced(): void
+  unsavedSettings(): (keyof Settings)[]
+  /** Tell persistence these settings came from the DB (sent by another window): no save. */
+  markSettingsSynced(values: Partial<Settings>): void
   /** Write the tab session now (e.g. this window just became the session owner). */
   saveSession(): Promise<void>
 }
@@ -95,6 +104,16 @@ export function startPersistence(
   const s = () => store.getState()
 
   let journaled = false
+  // When the session and settings last changed in this window, for the journal (0: not yet).
+  let sessionAt = 0
+  let settingsAt = 0
+  // The settings as this window last knew them stored. Any that differ were changed here: only
+  // those are saved, over what's stored, so another window's changes in the meantime stay.
+  let savedSettings: Settings = { ...s().settings }
+  const unsavedSettings = () =>
+    (Object.keys(s().settings) as (keyof Settings)[]).filter(
+      (k) => s().settings[k] !== savedSettings[k],
+    )
 
   /** Once nothing is queued, in flight or failed, show "Saved" (deferred past the writer's bookkeeping). */
   const settle = () =>
@@ -189,11 +208,27 @@ export function startPersistence(
   const writeMeta = async (key: string) => {
     try {
       if (key === 'session') {
-        if (!shouldPersistSession()) return
-        await putKv(db, 'session', s().session)
+        // Another window saves the tab session now: this one has nothing left to save.
+        if (shouldPersistSession()) {
+          const row: TimedRow = { key: 'session', value: s().session, at: now() }
+          await db.kv.put(row)
+        }
       } else {
-        await putKv(db, 'settings', s().settings)
-        emit({ t: 'settings' })
+        const local = s().settings
+        const mine = Object.fromEntries(
+          unsavedSettings().map((k) => [k, local[k]]),
+        ) as Partial<Settings>
+        if (Object.keys(mine).length) {
+          await db.transaction('rw', db.kv, async () => {
+            const stored = (await db.kv.get('settings'))?.value as Partial<Settings> | undefined
+            // Ones never saved yet are saved as they are here.
+            const value = { ...local, ...stored, ...mine }
+            const row: TimedRow = { key: 'settings', value, at: now() }
+            await db.kv.put(row)
+          })
+          savedSettings = { ...savedSettings, ...mine }
+          emit({ t: 'settings' })
+        }
       }
       markOk(`meta:${key}`)
     } catch (e) {
@@ -206,7 +241,6 @@ export function startPersistence(
   const anyPending = () => notes.hasPending() || meta.hasPending()
   /** Unsaved local changes for this note: queued, in flight, or failed and awaiting retry. */
   const hasPendingFor = (id: string) => notes.hasPending(id) || failed.has(noteKey(id))
-  const hasPendingSettings = () => meta.hasPending('settings') || failed.has('meta:settings')
 
   const flush = async () => {
     await Promise.all([notes.flush(), meta.flush()])
@@ -247,11 +281,20 @@ export function startPersistence(
     }
 
     if (next.session !== prev.session) {
+      sessionAt = now()
       meta.schedule('session', null)
       if (next.session.activeTabId !== prev.session.activeTabId) flushNow = true
       if (next.session.openTabIds.length < prev.session.openTabIds.length) flushNow = true
     }
-    if (next.settings !== prev.settings) meta.schedule('settings', null)
+    if (next.settings !== prev.settings) {
+      const changed = (k: keyof Settings) =>
+        next.settings[k] !== prev.settings[k] && next.settings[k] !== savedSettings[k]
+      // Settings sent from another window are stored already: those aren't saved again.
+      if ((Object.keys(next.settings) as (keyof Settings)[]).some(changed)) {
+        settingsAt = now()
+        meta.schedule('settings', null)
+      }
+    }
 
     if (flushNow) void notes.flush()
   }
@@ -260,12 +303,16 @@ export function startPersistence(
 
   /** Synchronous safety net: IndexedDB may not finish before the page is gone. */
   const journalUnsaved = () => {
+    // All data was cleared under this window (see bootstrap): nothing it holds is kept.
+    if (db.hasBeenClosed()) return
     const dirty = Object.values(s().notes).filter((n) => hasPendingFor(n.id))
     journaled = writeJournal({
       at: now(),
       notes: dirty,
       session: shouldPersistSession() ? s().session : undefined,
+      sessionAt,
       settings: s().settings,
+      settingsAt,
     })
   }
 
@@ -304,7 +351,7 @@ export function startPersistence(
       return () => writeListeners.delete(cb)
     },
     hasPendingFor,
-    hasPendingSettings,
+    unsavedSettings,
     async saveSession() {
       meta.schedule('session', null)
       await meta.flush()
@@ -314,8 +361,8 @@ export function startPersistence(
       notes.cancel(id)
       failed.delete(noteKey(id))
     },
-    markSettingsSynced() {
-      meta.cancel('settings')
+    markSettingsSynced(values) {
+      savedSettings = { ...savedSettings, ...values }
     },
   }
 }

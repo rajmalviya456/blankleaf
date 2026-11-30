@@ -20,15 +20,27 @@ export function isFreshVisit(type: NavigationType = currentNavigation()): boolea
 export function startOnBlankLeaf(store: StoreApi<AppStore>): void {
   const s = () => store.getState()
   const previous = s().session.activeTabId
-  const isEmpty = (id: string | null) => {
+  // Only a blank page never saved is this window's own: a saved one, emptied, may be open in
+  // another window, which would then write into the same note.
+  const isOwnBlank = (id: string | null) => {
     const note = id ? s().notes[id] : undefined
-    return !!note && note.title === null && !note.content.trim() && !note.locked && !note.pinned
+    return (
+      !!note &&
+      note.rev === 0 &&
+      note.title === null &&
+      !note.content.trim() &&
+      !note.locked &&
+      !note.pinned
+    )
   }
-  const blank = isEmpty(previous) ? previous! : s().newNote()
+  const blank = isOwnBlank(previous) ? previous! : s().newNote()
   s().setActive(blank)
   // Closed together, so "Reopen closed tab" brings them back in their order. The tab used last
-  // closes last, so it comes back first.
-  s().closeTabs(s().session.openTabIds.filter((id) => id !== blank && id !== previous))
-  if (previous && previous !== blank) s().closeTab(previous)
+  // closes last, so it comes back first. None goes to Trash: it may be open in another window.
+  s().closeTabs(
+    s().session.openTabIds.filter((id) => id !== blank && id !== previous),
+    true,
+  )
+  if (previous && previous !== blank) s().closeTabs([previous], true)
   s().setSplitNote(null)
 }

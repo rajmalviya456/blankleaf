@@ -78,8 +78,11 @@ export interface AppActions {
   openNote(id: string): void
   setActive(id: string): void
   closeTab(id: string): void
-  /** Close these tabs together: "Reopen closed tab" brings them back in their order. */
-  closeTabs(ids: string[]): void
+  /**
+   * Close these tabs together: "Reopen closed tab" brings them back in their order. With `keep`,
+   * a saved note that was emptied closes like any other, instead of going to Trash.
+   */
+  closeTabs(ids: string[], keep?: boolean): void
   closeOthers(id: string): void
   closeToRight(id: string): void
   reopenClosedTab(): void
@@ -166,6 +169,42 @@ function isBlank(note: Note): boolean {
   return note.title === null && note.content.trim() === '' && !note.locked
 }
 
+/**
+ * A new note for text that can't go into its own note, which another window saved as `current`
+ * meanwhile: a conflict copy beside it, or, when that window moved it to Trash, a note of its own
+ * named after this text. Null when no copy may be made: a readable copy of a note locked
+ * elsewhere would undo the lock.
+ */
+export function copyForEdits(local: Note, current: Note): Partial<Note> | null {
+  if (current.locked && !local.locked) return null
+  // A locked copy is named after the locked note: the other window's title may be its text.
+  const named = local.locked && !current.locked ? local : current
+  const title =
+    current.deletedAt !== null && local.deletedAt === null
+      ? { title: local.title, titleFromText: local.titleFromText }
+      : {
+          title: `${displayTitle(named)} (conflict copy)`,
+          // Made from the first line, it's marked so locking drops it; made from a title of the
+          // note's own, it's marked as that one is.
+          titleFromText: named.title?.trim() ? named.titleFromText : true,
+        }
+  return {
+    ...title,
+    content: local.content,
+    mode: local.mode,
+    language: local.language,
+    wrap: local.wrap,
+    spellcheck: local.spellcheck,
+    tags: local.tags,
+    wordGoal: local.wordGoal,
+    fontSize: local.fontSize,
+    phoneFontSize: local.phoneFontSize,
+    font: local.font,
+    locked: local.locked,
+    pinned: false,
+  }
+}
+
 /** Insert `id` right after the active tab (or at the end), then normalize. */
 function insertTab(session: Session, id: string, notes: Record<string, Note>): string[] {
   const ids = session.openTabIds.filter((x) => x !== id)
@@ -219,12 +258,12 @@ export function createAppStore(
       return { ...next, closedStack: next.closedStack.filter((x) => x !== id) }
     }
 
-    const closeOne = (id: string) => {
+    const closeOne = (id: string, keep = false) => {
       const { notes, session } = get()
       const note = notes[id]
       if (!note || note.pinned || !session.openTabIds.includes(id)) return
       const next = withoutTab(session, id)
-      if (isBlank(note)) {
+      if (isBlank(note) && !(keep && note.rev > 0)) {
         // Never saved: an unused tab, gone without a trace. Saved, then emptied: it may have
         // version history worth keeping, so it goes to Trash like any other note.
         if (note.rev > 0) {
@@ -244,7 +283,8 @@ export function createAppStore(
      * Close several tabs, right to left: "Reopen closed tab" opens each tab it brings back
      * right of the one before, so together they come back in their left-to-right order.
      */
-    const closeMany = (ids: string[]) => [...ids].reverse().forEach(closeOne)
+    const closeMany = (ids: string[], keep = false) =>
+      [...ids].reverse().forEach((id) => closeOne(id, keep))
 
     const openExisting = (id: string) => {
       const { notes, session } = get()
@@ -295,7 +335,7 @@ export function createAppStore(
         set({ session: { ...session, activeTabId: id, splitNoteId } })
       },
 
-      closeTab: closeOne,
+      closeTab: (id) => closeOne(id),
       closeTabs: closeMany,
 
       closeOthers(id) {
@@ -358,7 +398,8 @@ export function createAppStore(
 
       renameNote(id, title) {
         const trimmed = title.trim()
-        patchNote(id, { title: trimmed || null }, true)
+        // Typed by the person: a title that stays when the note is locked.
+        patchNote(id, { title: trimmed || null, titleFromText: trimmed ? false : undefined }, true)
       },
 
       togglePin(id) {
@@ -388,6 +429,9 @@ export function createAppStore(
           phoneFontSize: src.phoneFontSize,
           font: src.font,
           title: `${displayTitle(src)} (copy)`,
+          // Made from the first line, it's marked so locking drops it; made from a title of the
+          // note's own, it's marked as that one is.
+          titleFromText: src.title?.trim() ? src.titleFromText : true,
         })
       },
 
@@ -419,7 +463,11 @@ export function createAppStore(
         get().setViewState(id, { wrapTouched: true })
       },
       applyLock(id, locked, title) {
-        patchNote(id, { content: '', locked, title })
+        const note = get().notes[id]
+        if (!note) return
+        // A title that's replaced takes its mark with it.
+        const titleFromText = title === note.title ? note.titleFromText : undefined
+        patchNote(id, { content: '', locked, title, titleFromText })
       },
       updateLocked(id, locked) {
         // Text typed in the unlocked note, sealed again.

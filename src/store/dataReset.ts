@@ -55,15 +55,41 @@ function clearAppKeys(): void {
 }
 
 /**
+ * Set from the start of Clear all data until its last key is gone. A window opening meanwhile
+ * (another one reloading at once, say) waits for it: opened before the notes are deleted, it
+ * would load them and save them again.
+ */
+const CLEARING_KEY = 'blankleaf:clearing'
+/** A window that stopped mid-clear (closed, crashed) holds the others up no longer than this. */
+const CLEARING_MAX_MS = 10_000
+
+/** Wait while another window clears all data (see bootstrap). */
+export async function clearingDone(): Promise<void> {
+  for (;;) {
+    let since = 0
+    try {
+      since = Number(localStorage.getItem(CLEARING_KEY)) || 0
+    } catch {
+      // Storage blocked: no window could have said so.
+    }
+    if (!since || Date.now() - since > CLEARING_MAX_MS) return
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
+
+/**
  * Permanently erase every note, the session and settings, then reload.
  * Persistence is stopped first so page-hide doesn't journal the old session back.
  */
 export async function clearAllData(reload: () => void = () => location.reload()): Promise<void> {
-  // Other windows must stop saving first, or they would write their notes straight back.
-  if (announceCleared) {
-    announceCleared()
-    await new Promise((r) => setTimeout(r, 150))
+  try {
+    localStorage.setItem(CLEARING_KEY, String(Date.now()))
+  } catch {
+    // Storage blocked: windows still stop once the database is gone (see bootstrap).
   }
+  // Other windows stop saving and reload; a window that misses this stops when the database is
+  // deleted under it.
+  announceCleared?.()
   activePersistence?.stop()
   activePersistence = null
   // Without IndexedDB, the journal would save every note again as the page unloads.
