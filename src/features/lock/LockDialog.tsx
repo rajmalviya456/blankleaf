@@ -7,7 +7,8 @@ import { displayTitle } from '../../domain/title'
 import { useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { toast } from '../../ui/toast'
-import { lockNote, PASSWORD_MIN, type Leftover, type LockResult } from './lockNote'
+import { PASSWORD_MIN } from '../../domain/password'
+import { lockNote, type Leftover, type LockResult } from './lockNote'
 import { focusPassword, lockStore } from './lockStore'
 
 const field =

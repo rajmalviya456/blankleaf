@@ -12,7 +12,6 @@ import { newLockKey, seal } from './lockCrypto'
 import { lockStore } from './lockStore'
 
 export { keptTitle, LOCKED_TITLE }
-export const PASSWORD_MIN = 8
 
 /** Locked notes with earlier versions or share links still to remove. */
 const leftovers = new Set<string>()

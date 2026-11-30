@@ -5,12 +5,11 @@ import { useStore } from 'zustand'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { setBackupPassword } from './backupKey'
 import { backupPasswordStore } from './backupPasswordStore'
+import { PASSWORD_MIN } from '../../domain/password'
 
 const field =
   'mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent aria-[invalid=true]:border-danger max-sm:h-11'
 
-/** As for a locked note or a share link. */
-const PASSWORD_MIN = 8
 /** How long typing stops before a mistake is pointed out. */
 const PAUSE_MS = 1000
 
