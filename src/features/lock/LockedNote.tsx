@@ -376,7 +376,7 @@ export function LockedNote({ noteId }: { noteId: string }) {
             // Typing again: the last try's error no longer applies.
             setError(null)
           }}
-          className="h-10 rounded-md border border-border-field bg-bg px-3 text-ui-14 text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11 max-sm:text-ui-16"
+          className="h-10 rounded-md border border-border-field bg-bg px-3 text-ui-14 text-fg outline-none placeholder:text-fg-faint focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-11 max-sm:text-ui-16"
         />
         {error && (
           <p id={errorId} role="alert" className="text-center text-ui-12.5 text-danger">

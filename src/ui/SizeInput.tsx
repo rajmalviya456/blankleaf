@@ -39,7 +39,7 @@ export function SizeInput({ value, min, max, label, onCommit, className = '' }: 
         }
       }}
       className={
-        'rounded border border-border-field bg-transparent text-center tabular-nums text-fg-muted outline-none [appearance:textfield] hover:border-fg-faint focus:border-accent focus:text-fg [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ' +
+        'rounded border border-border-field bg-transparent text-center tabular-nums text-fg-muted outline-none [appearance:textfield] hover:border-fg-faint focus:border-accent focus:text-fg focus:shadow-[0_0_0_3px_var(--accent-soft)] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ' +
         className
       }
     />

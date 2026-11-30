@@ -49,7 +49,7 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
           <Dialog.Title className="px-3 pb-1 text-ui-12 font-semibold uppercase tracking-wider text-fg-faint">
             Format
           </Dialog.Title>
-          <label className="mx-1 mb-2 flex h-11 items-center gap-2 rounded-lg border border-border bg-bg px-3 focus-within:border-accent">
+          <label className="mx-1 mb-2 flex h-11 items-center gap-2 rounded-lg border border-border bg-bg px-3 focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
             <Search size={16} className="text-fg-faint" />
             <input
               type="search"

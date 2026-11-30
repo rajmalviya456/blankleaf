@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ACCENTS } from '../domain/accents'
 import { DEFAULT_SETTINGS } from '../domain/defaults'
-import { accentShade, contrast } from '../lib/color'
+import { ACCENT_TINT, accentShade, contrast } from '../lib/color'
 import { applySettingsToDocument } from '../lib/theme'
 
 // The test setup leaves CSS out of imports, so read the file itself (tests run from the root).
@@ -165,7 +165,7 @@ describe.each([
       [t.accent, t['accent-soft']],
       ...ACCENTS.filter((a) => a.value)
         .map((a) => accentShade(a.value, theme))
-        .map((a) => [a, `${a}24`]),
+        .map((a) => [a, `${a}${ACCENT_TINT}`]),
     ]
     const low = accents.flatMap(([accent, tint]) => {
       const around =
@@ -211,7 +211,7 @@ describe.each([
     t.accent,
     ...ACCENTS.filter((a) => a.value).map((a) => accentShade(a.value, theme)),
   ]
-  const tints = [t['accent-soft'], ...shades.slice(1).map((a) => `${a}24`)]
+  const tints = [t['accent-soft'], ...shades.slice(1).map((a) => `${a}${ACCENT_TINT}`)]
 
   // Code is drawn on the editor and every other surface (code blocks are --bg-sunken), and on
   // the line with the cursor: the accent's soft tint over the editor, in whichever accent is
@@ -226,6 +226,21 @@ describe.each([
     const behind = [...SURFACES.map((s) => over(t.selection, t[s])), ...selectedLines]
     const low = behind.map((b) => ({ b, ratio: contrast(t[name], b) })).filter((r) => r.ratio < 4.5)
     expect(low, `--${name} ${t[name]} on --selection ${t.selection}`).toEqual([])
+  })
+
+  // A chosen accent as text: links on selected text, and the accent on its own tint (the rail's
+  // chosen button, a link on the line with the cursor). Every accent reads at 4.5:1 there too.
+  it('every chosen accent reads (4.5:1) on selected text and on its own tint', () => {
+    const chosen = ACCENTS.filter((a) => a.value).map((a) => accentShade(a.value, theme))
+    const low = chosen.flatMap((accent) =>
+      [
+        ...SURFACES.map((s) => over(t.selection, t[s])),
+        ...SURFACES.map((s) => over(`${accent}${ACCENT_TINT}`, t[s])),
+      ]
+        .map((b) => ({ accent, b, ratio: Number(contrast(accent, b).toFixed(2)) }))
+        .filter((r) => r.ratio < 4.5),
+    )
+    expect(low).toEqual([])
   })
 
   // The accent's tint marks the row a menu or list is on, the current note, the palette's

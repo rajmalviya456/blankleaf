@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
@@ -16,7 +16,7 @@ import { printStore } from './printStore'
 let media: ReturnType<typeof stubMedia> | undefined
 const print = vi.fn()
 beforeEach(() => {
-  print.mockClear()
+  print.mockReset()
   window.print = print
   document.title = 'Blankleaf'
 })
@@ -148,6 +148,31 @@ describe('what goes on paper', () => {
     // One that can't load doesn't hold printing up.
     act(() => void fireEvent.error(route))
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+  })
+
+  it('measures each formula before printing, so one wider than the page can be fitted to it', async () => {
+    // A formula 900px wide; everything else as jsdom lays it out.
+    const rect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('katex-display')
+        ? ({ width: 900 } as DOMRect)
+        : rect.call(this)
+    })
+    const { id } = setup('$$\nx + y\n$$', true)
+    let width = ''
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    print.mockImplementation(() => {
+      width =
+        root()
+          .querySelector<HTMLElement>('.katex-display')
+          ?.style.getPropertyValue('--formula-width') ?? ''
+    })
+    await printed(id)
+    expect(Number(width)).toBeGreaterThan(0)
   })
 
   it('prints links to notes as their titles, with no brackets and nothing to follow', async () => {
@@ -283,9 +308,12 @@ describe('print styles', () => {
     expect(printed('.md-preview .md-table')).toMatch(/overflow:\s*visible;/)
   })
 
-  it('let a wide formula break between its parts rather than be cut off', () => {
+  it('shrink a formula wider than the page to fit it, rather than cut it off', () => {
     expect(printed('.md-preview .katex-display')).toMatch(/overflow:\s*visible;/)
-    expect(printed('.md-preview .katex-display > .katex')).toMatch(/white-space:\s*normal;/)
+    expect(printed('.md-preview .katex-display')).toMatch(/container-type:\s*inline-size;/)
+    expect(printed('.md-preview .katex-display math')).toMatch(
+      /font-size:\s*min\(1em,\s*90cqi \/ var\(--formula-width\)\);/,
+    )
   })
 
   it('leave what the screen says about formulas and diagrams off paper', () => {

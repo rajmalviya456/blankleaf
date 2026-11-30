@@ -29,7 +29,7 @@ describe('accentShade', () => {
   })
 
   it('leaves a colour alone when it already reads well', () => {
-    expect(accentShade('#3d5ce6', 'light')).toBe('#3d5ce6')
+    expect(accentShade('#2447e3', 'light')).toBe('#2447e3')
     expect(accentShade('#7c9cff', 'dark')).toBe('#7c9cff')
   })
 
@@ -51,4 +51,8 @@ it('measures against the theme’s own colours', () => {
   expect(token(':root', 'accent-fg')).toBe(SURFACE_EDGES.light.onAccent)
   expect(token(":root[data-theme='dark']", 'bg-hover')).toBe(SURFACE_EDGES.dark.surface)
   expect(token(":root[data-theme='dark']", 'accent-fg')).toBe(SURFACE_EDGES.dark.onAccent)
+  const tint = (block: string) =>
+    /--selection:\s*(#[0-9a-f]{8})/i.exec(css.slice(css.indexOf(`${block} {`)))?.[1]
+  expect(tint(':root')).toBe(SURFACE_EDGES.light.selection)
+  expect(tint(":root[data-theme='dark']")).toBe(SURFACE_EDGES.dark.selection)
 })

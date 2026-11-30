@@ -191,6 +191,9 @@ describe('text fields', () => {
       'features/backup/BackupPasswordDialog.tsx',
       'features/backup/ImportDialog.tsx',
       'features/symbols/SymbolPicker.tsx',
+      'features/lock/LockedNote.tsx',
+      'features/phone/FormatSheet.tsx',
+      'ui/SizeInput.tsx',
     ]
     for (const f of files) {
       const src = readFileSync(join(process.cwd(), 'src', f), 'utf8')
