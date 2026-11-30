@@ -1,0 +1,1 @@
+import{n as e}from"./dist-RmZ6MDrS.js";import{F as t}from"./dist-FSOPnx9X.js";var n=t.define();async function r(e){for(let t of e.state.facet(n)){let n=await t(e);if(n)return n}return null}var i=e({override:[r],icons:!1});export{n,i as t};
