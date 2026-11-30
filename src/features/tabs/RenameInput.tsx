@@ -83,7 +83,7 @@ export function RenameInput({ initial, onCommit, onCancel, onKeyboardDone, ancho
       }
       className={
         'min-w-0 rounded-sm border border-accent bg-bg-sunken px-1 text-fg outline-none' +
-        (rect ? ' z-50 text-[12.5px]' : '')
+        (rect ? ' z-50 text-ui-12.5' : '')
       }
     />
   )

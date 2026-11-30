@@ -7,13 +7,16 @@ import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import * as Dialog from '@radix-ui/react-dialog'
 import { GitCompare, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
+import { editorFontStack } from '../../domain/defaults'
+import { lastEdited } from '../../domain/edited'
 import { displayTitle } from '../../domain/title'
 import { useIsPhone } from '../../lib/media'
 import { useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { calmEditorTheme } from '../editor/theme'
+import { useNoteFont } from '../editor/useNoteFont'
 import { compareStore, type CompareSide } from './compareStore'
 
 const readOnly: Extension = [
@@ -31,11 +34,14 @@ function Differences({
   before,
   after,
   combined,
+  font,
   onCount,
 }: {
   before: string
   after: string
   combined: boolean
+  /** The note's editor font, for both texts. */
+  font: string
   onCount(n: number): void
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -68,6 +74,7 @@ function Differences({
       role="region"
       aria-label="Differences"
       className="np-compare min-h-0 flex-1 overflow-auto rounded-md border border-border bg-bg"
+      style={{ '--editor-font': font } as CSSProperties}
     />
   )
 }
@@ -80,7 +87,7 @@ function NotePicker({ noteId }: { noteId: string }) {
   const options = Object.values(notes)
     .filter((n) => n.id !== noteId && n.deletedAt === null && !n.locked)
     .filter((n) => !q || displayTitle(n).toLowerCase().includes(q))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .sort((a, b) => lastEdited(b) - lastEdited(a))
     .slice(0, 100)
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -90,11 +97,11 @@ function NotePicker({ noteId }: { noteId: string }) {
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Find a note to compare with…"
         aria-label="Find a note"
-        className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-[13px] text-fg outline-none focus:border-accent"
+        className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent"
       />
       <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border p-1">
         {options.length === 0 && (
-          <p className="px-2 py-1.5 text-[12.5px] text-fg-muted">No other notes to compare with.</p>
+          <p className="px-2 py-1.5 text-ui-12.5 text-fg-muted">No other notes to compare with.</p>
         )}
         {options.map((n) => (
           <button
@@ -103,7 +110,7 @@ function NotePicker({ noteId }: { noteId: string }) {
             onClick={() =>
               compareStore.getState().pick({ label: displayTitle(n), text: n.content })
             }
-            className="block min-h-9 w-full truncate rounded px-2 py-1.5 text-left text-[13px] text-fg hover:bg-bg-hover"
+            className="block min-h-9 w-full truncate rounded px-2 py-1.5 text-left text-ui-13 text-fg hover:bg-bg-hover"
           >
             {displayTitle(n)}
           </button>
@@ -117,6 +124,7 @@ export function CompareDialog() {
   const noteId = useStore(compareStore, (s) => s.noteId)
   const other = useStore(compareStore, (s) => s.other)
   const note = useAppStore((s) => (noteId ? s.notes[noteId] : undefined))
+  const font = useNoteFont(noteId)
   const phone = useIsPhone()
   // The count belongs to one comparison, so a new one never shows the last one's count.
   const [counted, setCounted] = useState<{ of: unknown; n: number } | null>(null)
@@ -136,7 +144,7 @@ export function CompareDialog() {
             <GitCompare size={16} className="shrink-0 text-fg-muted" />
             <Dialog.Title className="text-sm font-medium text-fg">Compare</Dialog.Title>
             {other && count !== null && (
-              <span className="text-[12px] text-fg-muted">{changes(count)}</span>
+              <span className="text-ui-12 text-fg-muted">{changes(count)}</span>
             )}
             <Dialog.Close
               aria-label="Close"
@@ -153,6 +161,7 @@ export function CompareDialog() {
                 before={other.text}
                 after={note.content}
                 combined={phone}
+                font={editorFontStack(font)}
                 onCount={onCount}
               />
             </>
@@ -172,10 +181,10 @@ function Labels({
   current: string
   combined: boolean
 }) {
-  const label = 'min-w-0 truncate text-[12px] text-fg-muted'
+  const label = 'min-w-0 truncate text-ui-12 text-fg-muted'
   if (combined)
     return (
-      <p className="text-[12px] text-fg-muted">
+      <p className="text-ui-12 text-fg-muted">
         <span className="text-danger">− {other.label}</span> ·{' '}
         <span className="text-ok">+ {current}</span>
       </p>

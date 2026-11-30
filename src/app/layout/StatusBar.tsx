@@ -133,7 +133,7 @@ function GoalButton({ note, words }: { note: Note; words: number }) {
 }
 
 const menuItem =
-  'flex min-h-8 cursor-default items-center gap-2 rounded px-2 py-1 text-[12.5px] text-fg outline-none data-[highlighted]:bg-bg-hover'
+  'flex min-h-8 cursor-default items-center gap-2 rounded px-2 py-1 text-ui-12.5 text-fg outline-none data-[highlighted]:bg-bg-hover'
 
 /** On narrower windows the settings that don't fit in the bar live here (shown below 1280px). */
 function MoreSettings({ note, line, col }: { note: Note; line: number; col: number }) {
@@ -156,7 +156,7 @@ function MoreSettings({ note, line, col }: { note: Note; line: number; col: numb
           sideOffset={4}
           className="z-50 min-w-48 rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
-          <DropdownMenu.Label className="px-2 py-1 text-[11px] text-fg-faint md:hidden">
+          <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint md:hidden">
             Ln {line}, Col {col}
           </DropdownMenu.Label>
           <DropdownMenu.CheckboxItem
@@ -314,7 +314,7 @@ export function StatusBar() {
     // text, wider letter and word spacing): the save state is always shown in full.
     <footer
       aria-label="Status bar"
-      className="flex min-h-6 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap border-t border-border bg-bg-sunken px-3 text-[11px] text-fg-faint tabular-nums"
+      className="flex min-h-6 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap border-t border-border bg-bg-sunken px-3 text-ui-11 text-fg-faint tabular-nums"
     >
       {note && <NoteInfo note={note} />}
       <div className="ml-auto flex shrink-0 items-center gap-2 bg-bg-sunken pl-2">

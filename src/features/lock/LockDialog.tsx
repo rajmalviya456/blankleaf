@@ -11,7 +11,7 @@ import { lockNote, PASSWORD_MIN } from './lockNote'
 import { lockStore } from './lockStore'
 
 const field =
-  'h-9 w-full rounded-md border border-border-field bg-bg px-2.5 text-[13px] text-fg outline-none focus:border-accent max-sm:h-11'
+  'h-9 w-full rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11'
 
 function Form({ noteId }: { noteId: string }) {
   const note = useAppStore((s) => s.notes[noteId])
@@ -47,10 +47,10 @@ function Form({ noteId }: { noteId: string }) {
         <LockKeyhole size={16} className="shrink-0 text-fg-muted" />
         <div className="min-w-0">
           <Dialog.Title className="text-sm font-medium text-fg">Lock with password</Dialog.Title>
-          {note && <p className="truncate text-[12px] text-fg-muted">{displayTitle(note)}</p>}
+          {note && <p className="truncate text-ui-12 text-fg-muted">{displayTitle(note)}</p>}
         </div>
       </div>
-      <Dialog.Description className="flex gap-2 rounded-md bg-warn/10 p-2.5 text-[12.5px] leading-snug text-fg">
+      <Dialog.Description className="flex gap-2 rounded-md bg-warn/10 p-2.5 text-ui-12.5 leading-snug text-fg">
         <TriangleAlert size={15} className="mt-0.5 shrink-0 text-warn" />
         <span>
           <strong>If you forget this password, this note is gone for good.</strong> Nobody can reset
@@ -58,7 +58,7 @@ function Form({ noteId }: { noteId: string }) {
           visible.
         </span>
       </Dialog.Description>
-      <div className="flex flex-col gap-1 text-[12.5px] text-fg-muted">
+      <div className="flex flex-col gap-1 text-ui-12.5 text-fg-muted">
         <label htmlFor="lock-password">Password</label>
         <input
           id="lock-password"
@@ -77,7 +77,7 @@ function Form({ noteId }: { noteId: string }) {
           </span>
         )}
       </div>
-      <div className="flex flex-col gap-1 text-[12.5px] text-fg-muted">
+      <div className="flex flex-col gap-1 text-ui-12.5 text-fg-muted">
         <label htmlFor="lock-repeat">Repeat password</label>
         <input
           id="lock-repeat"
@@ -95,7 +95,7 @@ function Form({ noteId }: { noteId: string }) {
           </span>
         )}
       </div>
-      <label className="flex items-start gap-2 text-[12.5px] text-fg max-sm:min-h-11">
+      <label className="flex items-start gap-2 text-ui-12.5 text-fg max-sm:min-h-11">
         <input
           type="checkbox"
           checked={understood}
@@ -108,14 +108,14 @@ function Form({ noteId }: { noteId: string }) {
         <button
           type="button"
           onClick={close}
-          className="rounded-md px-3 py-1.5 text-[12.5px] text-fg-muted hover:bg-bg-hover max-sm:min-h-11"
+          className="rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover max-sm:min-h-11"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={!ready}
-          className="rounded-md bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40 max-sm:min-h-11"
+          className="rounded-md bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 max-sm:min-h-11"
         >
           {busy ? 'Locking…' : 'Lock note'}
         </button>

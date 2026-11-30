@@ -3,25 +3,78 @@
  * field outline 3:1 on every surface they're drawn on. A token change that breaks this fails
  * here, before anyone has to spot it in a screenshot.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ACCENTS } from '../domain/accents'
+import { DEFAULT_SETTINGS } from '../domain/defaults'
 import { accentShade, contrast } from '../lib/color'
+import { applySettingsToDocument } from '../lib/theme'
 
 // The test setup leaves CSS out of imports, so read the file itself (tests run from the root).
 const css = readFileSync(join(process.cwd(), 'src/styles/index.css'), 'utf8')
 
-/** The `--name: #hex` tokens (#rrggbb, or #rrggbbaa) in the first block opened by `selector`. */
+const editorTheme = readFileSync(join(process.cwd(), 'src/features/editor/theme.ts'), 'utf8')
+
+/** The colour tokens one part of the editor theme is given: { color: 'fg', … }. */
+function editorColours(selector: string): Record<string, string> {
+  const start = editorTheme.indexOf(`'${selector}': {`)
+  if (start < 0) return {}
+  const body = editorTheme.slice(start, editorTheme.indexOf('}', start))
+  return Object.fromEntries(
+    [...body.matchAll(/(\w+): 'var\(--([\w-]+)\)'/g)].map((m) => [m[1], m[2]]),
+  )
+}
+
+/**
+ * Every class list in the components that fills with --danger, and the text colour it sets
+ * (text-ui-* is a size, not a colour).
+ */
+const dangerFills = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' })
+  .filter((file) => file.endsWith('.tsx') && !file.includes('.test.'))
+  .flatMap((file) =>
+    [
+      ...readFileSync(join(process.cwd(), 'src', file), 'utf8').matchAll(
+        /['"`]([^'"`]*\bbg-danger(?![\w/-])[^'"`]*)['"`]/g,
+      ),
+    ].map((m) => ({ file, text: /(?:^|\s)text-(?!ui-)([a-z][\w-]*)/.exec(m[1])?.[1] })),
+  )
+
+/**
+ * The `--name: #hex` tokens (#rrggbb, or #rrggbbaa) in the first block opened by `selector`. A
+ * `var(--chosen, #hex)` token counts as its own colour, the #hex.
+ */
 function tokens(selector: string): Record<string, string> {
   const start = css.indexOf(`${selector} {`)
   const body = css.slice(start, css.indexOf('\n}', start))
   return Object.fromEntries(
-    [...body.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6}(?:[0-9a-f]{2})?)\s*;/gi)].map((m) => [
-      m[1],
-      m[2],
-    ]),
+    [
+      ...body.matchAll(
+        /--([\w-]+):\s*(?:var\(--[\w-]+,\s*)?(#[0-9a-f]{6}(?:[0-9a-f]{2})?)\)?\s*;/gi,
+      ),
+    ].map((m) => [m[1], m[2]]),
   )
+}
+
+/** What `--name` is set to in the first block opened by `selector`, as written. */
+function declared(selector: string, name: string): string | undefined {
+  const start = css.indexOf(`${selector} {`)
+  const body = css.slice(start, css.indexOf('\n}', start))
+  return new RegExp(`--${name}:\\s*([^;]+);`).exec(body)?.[1]
+}
+
+/** A value with each var(--name, fallback) in it taken from <html>'s own style, as a page would. */
+const fromRoot = (value: string) =>
+  value.replace(
+    /var\((--[\w-]+),\s*([^)]+)\)/g,
+    (_, name: string, fallback: string) =>
+      document.documentElement.style.getPropertyValue(name).trim() || fallback.trim(),
+  )
+
+/** The declarations of the first rule written for exactly `selector`. */
+function rule(selector: string): string {
+  const start = css.indexOf(`${selector} {`)
+  return start < 0 ? '' : css.slice(start, css.indexOf('}', start))
 }
 
 /** The see-through colour `top` (#rrggbbaa) painted over the solid `base`. */
@@ -53,8 +106,69 @@ describe.each([
     expect(low, `--${name} ${t[name]}`).toEqual([])
   })
 
+  // Danger buttons (Delete, Clear all data): their label on the danger fill, wherever there's one.
+  it('a danger button’s label is readable (4.5:1) on its fill', () => {
+    expect(dangerFills.length, 'buttons filled with --danger').toBeGreaterThan(0)
+    const low = dangerFills
+      .map(({ file, text }) => ({
+        file,
+        text,
+        ratio: text === 'white' ? contrast('#ffffff', t.danger) : contrast(t[text!], t.danger),
+      }))
+      .filter((r) => !(r.ratio >= 4.5))
+    expect(low, `--danger ${t.danger}`).toEqual([])
+  })
+
+  // Tailwind's reset draws a placeholder in the field's text colour at half strength: one rule
+  // gives every field's placeholder a colour that reads, so none can be left out.
+  it('placeholder text is readable (4.5:1) on every surface', () => {
+    const token = /color:\s*var\(--([\w-]+)\)/.exec(rule('  ::placeholder'))?.[1]
+    const low = SURFACES.map((s) => {
+      const colour = token ? t[token] : over(`${t.fg}80`, t[s])
+      return { s, colour, ratio: contrast(colour, t[s]) }
+    }).filter((r) => r.ratio < 4.5)
+    expect(low).toEqual([])
+  })
+
   it('text field outlines stand out (3:1) on every surface', () => {
     for (const s of SURFACES) expect(contrast(t['border-field'], t[s])).toBeGreaterThanOrEqual(3)
+  })
+
+  // Find's Aa, ab and .* show "on" with an edge, not by colour alone (the on and off letters
+  // are about 1.1:1 apart): the edge stands out from the Find field they sit in.
+  it('a pressed find option’s edge stands out (3:1) from the Find field', () => {
+    const edge = /box-shadow:[^;]*var\(--([\w-]+)\)/.exec(
+      rule(".np-find-opt[aria-pressed='true']"),
+    )?.[1]
+    const field = /background:\s*var\(--([\w-]+)\)/.exec(rule('.np-find-field'))?.[1]
+    expect(edge, 'pressed edge').toBeDefined()
+    expect(field, 'field background').toBeDefined()
+    expect(contrast(t[edge!], t[field!])).toBeGreaterThanOrEqual(3)
+  })
+
+  // A filled button is accent or danger all over, and a switch is accent when on: the outline
+  // drawn inside everything else would be the fill's own colour there. Theirs has to stand out
+  // from what it's drawn on, in any accent: around them, that's a surface or the share page's
+  // accent-tinted banner.
+  it('focus on a filled button or a switch stands out (3:1) from what’s around it', () => {
+    const own = rule(":is(.bg-accent, .bg-danger, [role='switch']):focus-visible")
+    const ring = /outline:[^;]*var\(--([\w-]+)\)/.exec(rule(':focus-visible'))?.[1]
+    const offset = /outline-offset:\s*(-?[\d.]+)px/.exec(own || rule(':focus-visible'))?.[1]
+    expect(ring, 'focus outline colour').toBe('accent')
+    const accents = [
+      [t.accent, t['accent-soft']],
+      ...ACCENTS.filter((a) => a.value)
+        .map((a) => accentShade(a.value, theme))
+        .map((a) => [a, `${a}24`]),
+    ]
+    const low = accents.flatMap(([accent, tint]) => {
+      const around =
+        Number(offset) > 0 ? [...SURFACES.map((s) => t[s]), over(tint, t.bg)] : [accent, t.danger]
+      return around
+        .map((b) => ({ accent, b, ratio: contrast(accent, b) }))
+        .filter((r) => r.ratio < 3)
+    })
+    expect(low, `outline-offset ${offset}px`).toEqual([])
   })
 
   // Code is drawn on the editor and every other surface (code blocks are --bg-sunken), and on
@@ -70,10 +184,58 @@ describe.each([
     const low = behind.map((b) => ({ b, ratio: contrast(t[name], b) })).filter((r) => r.ratio < 4.5)
     expect(low, `--${name} ${t[name]}`).toEqual([])
   })
+
+  // The editor's tooltips (a JSON error, say) and the … that stands for folded code: CodeMirror
+  // draws them light grey in either theme unless the editor theme gives them the app's colours.
+  it.each(['.cm-tooltip', '.cm-foldPlaceholder'])(
+    'the editor’s %s is in the app’s colours, readable (4.5:1)',
+    (selector) => {
+      const { backgroundColor, color } = editorColours(selector)
+      expect(backgroundColor, 'background').toBeDefined()
+      expect(color, 'text').toBeDefined()
+      expect(contrast(t[color], t[backgroundColor])).toBeGreaterThanOrEqual(4.5)
+    },
+  )
+
+  // Find tints the matches under their text: the text and code on them still have to read, on
+  // the other matches and on the one the cursor is on.
+  it.each(['find-match', 'find-current'])('text and code are readable (4.5:1) on --%s', (name) => {
+    const behind = over(t[name], t.bg)
+    const low = ['fg', ...SYNTAX]
+      .map((n) => ({ n, ratio: contrast(t[n], behind) }))
+      .filter((r) => r.ratio < 4.5)
+    expect(low, `--${name} ${behind}`).toEqual([])
+  })
+
+  // With both tints that light (or dark), the match the cursor is on is told from the others by
+  // its edge: 3:1 against the editor, and against another match right beside it.
+  it('the current find match’s edge stands out (3:1) from the editor and the other matches', () => {
+    for (const b of [t.bg, over(t['find-match'], t.bg), over(t['find-match-ring'], t.bg)])
+      expect(contrast(t['find-current-ring'], b), `on ${b}`).toBeGreaterThanOrEqual(3)
+  })
 })
 
 it('prints with the light colours, whatever the theme', () => {
   const light = tokens(':root')
   const print = tokens("  :root[data-theme='dark']")
-  for (const name of [...SURFACES, ...TEXT, ...SYNTAX]) expect(print[name], name).toBe(light[name])
+  const find = ['find-match', 'find-match-ring', 'find-current', 'find-current-ring']
+  for (const name of [...SURFACES, ...TEXT, 'danger-fg', ...SYNTAX, ...find])
+    expect(print[name], name).toBe(light[name])
 })
+
+// A chosen accent is light on paper too: links and task boxes in the shade the light theme gives
+// it, which reads on white. (One set on <html> itself would beat the print rules.)
+it.each(ACCENTS.filter((a) => a.value))(
+  'prints $label links in their light shade (4.5:1 on white), whatever the theme',
+  ({ value }) => {
+    const root = document.documentElement
+    applySettingsToDocument({ ...DEFAULT_SETTINGS, theme: 'dark', accent: value }, false, false)
+    const printed =
+      root.style.getPropertyValue('--accent') ||
+      fromRoot(declared("  :root[data-theme='dark']", 'accent') ?? '')
+    root.removeAttribute('style')
+    root.removeAttribute('data-theme')
+    expect(contrast(printed, '#ffffff'), printed).toBeGreaterThanOrEqual(4.5)
+    expect(printed).toBe(accentShade(value, 'light'))
+  },
+)

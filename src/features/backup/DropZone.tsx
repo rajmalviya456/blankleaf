@@ -48,7 +48,7 @@ export function DropZone() {
       <div className="flex flex-col items-center gap-2 text-fg">
         <FileDown size={28} className="text-accent" />
         <p className="text-sm font-medium">Drop to import</p>
-        <p className="text-[12px] text-fg-muted">
+        <p className="text-ui-12 text-fg-muted">
           Text files open as notes · Blankleaf backups can be merged
         </p>
       </div>

@@ -13,7 +13,7 @@ import { DialogSurface } from '../../ui/DialogSurface'
 import { tagsStore } from './tagsStore'
 
 const chip =
-  'inline-flex items-center gap-1 rounded-full bg-accent-soft py-0.5 pl-2.5 pr-1 text-[12.5px] text-fg'
+  'inline-flex items-center gap-1 rounded-full bg-accent-soft py-0.5 pl-2.5 pr-1 text-ui-12.5 text-fg'
 
 function TagsForm({ noteId }: { noteId: string }) {
   const note = useAppStore((s) => s.notes[noteId])
@@ -70,7 +70,7 @@ function TagsForm({ noteId }: { noteId: string }) {
     <>
       <div>
         <Dialog.Title className="text-sm font-medium text-fg">Tags</Dialog.Title>
-        {note && <p className="truncate text-[12px] text-fg-muted">{displayTitle(note)}</p>}
+        {note && <p className="truncate text-ui-12 text-fg-muted">{displayTitle(note)}</p>}
       </div>
       {tags.length > 0 && (
         <ul aria-label="Tags on this note" className="flex flex-wrap gap-1.5">
@@ -105,11 +105,11 @@ function TagsForm({ noteId }: { noteId: string }) {
         enterKeyHint="done"
         onChange={(e) => onType(e.target.value)}
         onKeyDown={onKeyDown}
-        className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-[13px] text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11"
+        className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11"
       />
       {suggestions.length > 0 && (
         <div>
-          <p className="mb-1 text-[11.5px] text-fg-muted">Your tags</p>
+          <p className="mb-1 text-ui-11.5 text-fg-muted">Your tags</p>
           <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
             {suggestions.map((t) => (
               <button
@@ -117,7 +117,7 @@ function TagsForm({ noteId }: { noteId: string }) {
                 type="button"
                 aria-label={`Add tag ${t}`}
                 onClick={() => add(t)}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2.5 py-0.5 text-[12.5px] text-fg-muted hover:bg-bg-hover hover:text-fg max-sm:min-h-9"
+                className="inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2.5 py-0.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover hover:text-fg max-sm:min-h-9"
               >
                 <Plus size={11} className="shrink-0" />
                 <span className="truncate">{t}</span>
@@ -130,7 +130,7 @@ function TagsForm({ noteId }: { noteId: string }) {
         <button
           type="button"
           onClick={() => tagsStore.getState().close()}
-          className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg max-sm:min-h-11 max-sm:px-5"
+          className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg max-sm:min-h-11 max-sm:px-5"
         >
           Done
         </button>

@@ -17,7 +17,7 @@ export function ZenExitHint() {
       <button
         type="button"
         onClick={() => getStore().getState().toggleZen()}
-        className="fixed right-3 top-[calc(env(safe-area-inset-top)+8px)] z-30 h-11 rounded-full border border-border bg-bg-elev/90 px-4 text-[14px] text-fg-muted shadow"
+        className="fixed right-3 top-[calc(env(safe-area-inset-top)+8px)] z-30 h-11 rounded-full border border-border bg-bg-elev/90 px-4 text-ui-14 text-fg-muted shadow"
       >
         Exit zen
       </button>
@@ -26,7 +26,7 @@ export function ZenExitHint() {
     <div
       aria-live="polite"
       className={[
-        'pointer-events-none fixed left-1/2 top-4 z-30 -translate-x-1/2 rounded-full border border-border bg-bg-elev/90 px-3 py-1 text-[11.5px] text-fg-muted shadow transition-opacity duration-500',
+        'pointer-events-none fixed left-1/2 top-4 z-30 -translate-x-1/2 rounded-full border border-border bg-bg-elev/90 px-3 py-1 text-ui-11.5 text-fg-muted shadow transition-opacity duration-500',
         visible ? 'opacity-100' : 'opacity-0',
       ].join(' ')}
     >

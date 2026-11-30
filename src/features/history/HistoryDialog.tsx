@@ -97,7 +97,7 @@ export function HistoryDialog() {
             <History size={16} className="shrink-0 text-fg-muted" />
             <div className="min-w-0 flex-1">
               <Dialog.Title className="text-sm font-medium text-fg">Version history</Dialog.Title>
-              {note && <p className="truncate text-[12px] text-fg-muted">{displayTitle(note)}</p>}
+              {note && <p className="truncate text-ui-12 text-fg-muted">{displayTitle(note)}</p>}
             </div>
             <Dialog.Close
               aria-label="Close"
@@ -125,19 +125,19 @@ export function HistoryDialog() {
                   onClick={() => pick(i)}
                   className="cursor-pointer rounded px-2 py-1.5 text-left aria-selected:bg-accent-soft max-sm:py-2.5"
                 >
-                  <span className="block text-[12.5px] text-fg">{e.label}</span>
-                  <span className="block truncate text-[11.5px] text-fg-muted">
+                  <span className="block text-ui-12.5 text-fg">{e.label}</span>
+                  <span className="block truncate text-ui-11.5 text-fg-muted">
                     {firstLine(e.content)}
                   </span>
                 </div>
               ))}
               {versions?.length === 0 && (
-                <p className="px-2 py-1.5 text-[12px] text-fg-muted">
+                <p className="px-2 py-1.5 text-ui-12 text-fg-muted">
                   No earlier versions yet. They’re saved every few minutes while you write.
                 </p>
               )}
               {!db && (
-                <p className="px-2 py-1.5 text-[12px] text-fg-muted">
+                <p className="px-2 py-1.5 text-ui-12 text-fg-muted">
                   Version history needs browser storage, which isn’t available here.
                 </p>
               )}
@@ -146,14 +146,14 @@ export function HistoryDialog() {
               role="region"
               aria-label="Version text"
               tabIndex={0}
-              className="min-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-bg p-3 font-mono text-[12.5px] leading-relaxed text-fg"
+              className="min-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-bg p-3 font-mono text-ui-12.5 leading-relaxed text-fg"
             >
               {current?.content}
             </pre>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <p id="history-hint" className="mr-auto text-[11.5px] text-fg-faint">
+            <p id="history-hint" className="mr-auto text-ui-11.5 text-fg-faint">
               Saved every few minutes while you write · the latest 50 are kept, on this device only.
             </p>
             <button
@@ -167,7 +167,7 @@ export function HistoryDialog() {
                   text: current.content,
                 })
               }}
-              className="rounded-md border border-border px-3 py-1.5 text-[12.5px] text-fg hover:bg-bg-hover disabled:opacity-40 max-sm:min-h-11"
+              className="rounded-md border border-border px-3 py-1.5 text-ui-12.5 text-fg hover:bg-bg-hover disabled:opacity-40 max-sm:min-h-11"
             >
               Compare with now
             </button>
@@ -175,7 +175,7 @@ export function HistoryDialog() {
               type="button"
               disabled={!current || current.at === null}
               onClick={restore}
-              className="rounded-md bg-accent px-3 py-1.5 text-[12.5px] text-accent-fg disabled:opacity-40 max-sm:min-h-11"
+              className="rounded-md bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 max-sm:min-h-11"
             >
               Restore this version
             </button>

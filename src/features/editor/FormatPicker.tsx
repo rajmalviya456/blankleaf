@@ -9,14 +9,14 @@ function Item({ value, label, ext }: { value: string; label: string; ext?: strin
   return (
     <DropdownMenu.RadioItem
       value={value}
-      className="grid h-7 cursor-default select-none grid-cols-[14px_1fr_auto] items-center gap-2 rounded px-2 text-[12.5px] text-fg outline-none data-[highlighted]:bg-accent-soft"
+      className="grid h-7 cursor-default select-none grid-cols-[14px_1fr_auto] items-center gap-2 rounded px-2 text-ui-12.5 text-fg outline-none data-[highlighted]:bg-accent-soft"
     >
       <DropdownMenu.ItemIndicator className="text-accent">
         <Check size={12} />
       </DropdownMenu.ItemIndicator>
       <span className="col-start-2 truncate">{label}</span>
       {ext && (
-        <span aria-hidden className="col-start-3 font-mono text-[11px] text-fg-faint">
+        <span aria-hidden className="col-start-3 font-mono text-ui-11 text-fg-faint">
           .{ext}
         </span>
       )}
@@ -59,7 +59,7 @@ export function FormatPicker({ noteId }: { noteId: string }) {
               onValueChange={choose}
             >
               <DropdownMenu.Separator className="my-1 h-px bg-border" />
-              <DropdownMenu.Label className="pb-0.5 pl-[30px] pr-2 pt-1 text-[10.5px] font-semibold uppercase tracking-wider text-fg-faint">
+              <DropdownMenu.Label className="pb-0.5 pl-[30px] pr-2 pt-1 text-ui-10.5 font-semibold uppercase tracking-wider text-fg-faint">
                 {g.label}
               </DropdownMenu.Label>
               {LANGUAGES.filter((l) => l.group === g.id).map((l) => (

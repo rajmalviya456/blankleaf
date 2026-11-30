@@ -29,7 +29,7 @@ export function TabOverflowMenu({ tabs, activeId }: { tabs: Note[]; activeId: st
                 value={n.id}
                 onSelect={() => getStore().getState().setActive(n.id)}
                 className={[
-                  'flex cursor-default select-none items-center gap-2 rounded py-1.5 pl-1.5 pr-2 text-[12.5px] outline-none data-[highlighted]:bg-accent-soft',
+                  'flex cursor-default select-none items-center gap-2 rounded py-1.5 pl-1.5 pr-2 text-ui-12.5 outline-none data-[highlighted]:bg-accent-soft',
                   n.id === activeId ? 'text-accent' : 'text-fg',
                 ].join(' ')}
               >

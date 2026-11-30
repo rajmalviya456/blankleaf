@@ -44,8 +44,8 @@ function Fact({
     <li className="flex gap-3">
       <Icon size={15} className="mt-0.5 shrink-0 text-accent" />
       <div>
-        <div className="text-[12.5px] font-medium text-fg">{title}</div>
-        <div className="text-[12px] leading-snug text-fg-muted">{children}</div>
+        <div className="text-ui-12.5 font-medium text-fg">{title}</div>
+        <div className="text-ui-12 leading-snug text-fg-muted">{children}</div>
       </div>
     </li>
   )
@@ -65,7 +65,7 @@ function LinkRow({
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] text-fg hover:bg-bg-hover"
+      className="flex items-center gap-2 rounded-md px-2 py-1.5 text-ui-12.5 text-fg hover:bg-bg-hover"
     >
       <Icon size={14} className="text-fg-muted" />
       <span className="flex-1">{children}</span>
@@ -97,13 +97,13 @@ export function AboutDialog() {
           <div className="flex items-center gap-3">
             <Logo />
             <div>
-              <Dialog.Title className="text-[15px] font-semibold text-fg">
+              <Dialog.Title className="text-ui-15 font-semibold text-fg">
                 About Blankleaf
               </Dialog.Title>
-              <p className="text-[12px] tabular-nums text-fg-muted">Version {__APP_VERSION__}</p>
+              <p className="text-ui-12 tabular-nums text-fg-muted">Version {__APP_VERSION__}</p>
             </div>
           </div>
-          <p id="about-tagline" className="mt-3 text-[12.5px] leading-snug text-fg-muted">
+          <p id="about-tagline" className="mt-3 text-ui-12.5 leading-snug text-fg-muted">
             A free online notepad: full-window and tabbed, for quick scratch text, code and logs,
             and long-lived notes.
           </p>
@@ -139,7 +139,7 @@ export function AboutDialog() {
             <button
               type="button"
               onClick={() => s().setUi({ aboutOpen: false, whatsNewOpen: true })}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] text-fg hover:bg-bg-hover"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui-12.5 text-fg hover:bg-bg-hover"
             >
               <Sparkles size={14} className="text-fg-muted" />
               What’s new
@@ -147,14 +147,14 @@ export function AboutDialog() {
             <button
               type="button"
               onClick={() => s().setUi({ aboutOpen: false, shortcutsOpen: true })}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] text-fg hover:bg-bg-hover"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui-12.5 text-fg hover:bg-bg-hover"
             >
               <Keyboard size={14} className="text-fg-muted" />
               Keyboard shortcuts
             </button>
           </div>
 
-          <p className="mt-3 text-[11px] leading-snug text-fg-faint">
+          <p className="mt-3 text-ui-11 leading-snug text-fg-faint">
             Built with React, CodeMirror, Dexie, Radix UI and PeerJS.
           </p>
         </DialogSurface>

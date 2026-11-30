@@ -224,7 +224,7 @@ export function App() {
                 aria-label={`Command palette ${formatShortcut({ code: 'KeyK', mod: true }, platform())}`}
                 title="Command palette"
                 onClick={() => s().setUi({ paletteOpen: true, paletteMode: 'commands' })}
-                className="mr-1 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-fg-muted hover:bg-bg-hover hover:text-fg"
+                className="mr-1 rounded-md border border-border px-1.5 py-0.5 text-ui-11 text-fg-muted hover:bg-bg-hover hover:text-fg"
               >
                 {formatShortcut({ code: 'KeyK', mod: true }, platform())}
               </button>

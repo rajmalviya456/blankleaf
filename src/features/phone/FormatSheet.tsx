@@ -25,11 +25,11 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
       key={value}
       type="button"
       onClick={() => pick(value)}
-      className="grid h-12 w-full grid-cols-[22px_1fr_auto] items-center gap-2 rounded-lg px-3 text-left text-[15px] text-fg active:bg-bg-hover"
+      className="grid h-12 w-full grid-cols-[22px_1fr_auto] items-center gap-2 rounded-lg px-3 text-left text-ui-15 text-fg active:bg-bg-hover"
     >
       <span className="text-accent">{lang === value && <Check size={16} />}</span>
       <span>{label}</span>
-      {ext && <span className="font-mono text-[12px] text-fg-faint">.{ext}</span>}
+      {ext && <span className="font-mono text-ui-12 text-fg-faint">.{ext}</span>}
     </button>
   )
 
@@ -38,9 +38,7 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
       <Dialog.Portal>
         <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
         <DialogSurface aria-describedby={undefined} className="fixed left-1/2 top-[8vh] w-96 px-2">
-          <Dialog.Title className="px-3 pb-2 text-[15px] font-semibold text-fg">
-            Format
-          </Dialog.Title>
+          <Dialog.Title className="px-3 pb-2 text-ui-15 font-semibold text-fg">Format</Dialog.Title>
           <label className="mx-1 mb-2 flex h-11 items-center gap-2 rounded-lg border border-border bg-bg px-3 focus-within:border-accent">
             <Search size={16} className="text-fg-faint" />
             <input
@@ -49,7 +47,7 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
               placeholder="Find a format"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-[16px] text-fg outline-none placeholder:text-fg-faint"
+              className="min-w-0 flex-1 bg-transparent text-ui-16 text-fg outline-none placeholder:text-fg-faint"
             />
           </label>
           {match('Auto-detect', '') && option('auto', 'Auto-detect')}
@@ -58,7 +56,7 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
             if (!items.length) return null
             return (
               <section key={g.id} aria-label={g.label}>
-                <h3 className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-fg-faint">
+                <h3 className="px-3 pb-1 pt-3 text-ui-11 font-semibold uppercase tracking-wider text-fg-faint">
                   {g.label}
                 </h3>
                 {items.map((l) => option(l.id, l.label, l.ext))}

@@ -29,7 +29,7 @@ export function ActionSheet({
       <Dialog.Portal>
         <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
         <DialogSurface aria-describedby={undefined} className={SHEET}>
-          <Dialog.Title className="truncate px-3 pb-1 pt-1 text-[12px] font-medium text-fg-muted">
+          <Dialog.Title className="truncate px-3 pb-1 pt-1 text-ui-12 font-medium text-fg-muted">
             {title}
           </Dialog.Title>
           <ul>
@@ -43,7 +43,7 @@ export function ActionSheet({
                     onSelect()
                   }}
                   className={[
-                    'flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-[15px] active:bg-bg-hover disabled:opacity-40',
+                    'flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-ui-15 active:bg-bg-hover disabled:opacity-40',
                     danger ? 'text-danger' : 'text-fg',
                   ].join(' ')}
                 >

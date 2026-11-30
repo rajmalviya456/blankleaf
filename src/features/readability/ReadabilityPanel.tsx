@@ -20,11 +20,11 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
   return (
     <section
       aria-label="Readability"
-      className="absolute bottom-3 left-3 z-10 w-[min(300px,calc(100%-24px))] rounded-lg border border-border bg-bg-elev p-3 text-[12.5px] text-fg-muted shadow-lg"
+      className="absolute bottom-3 left-3 z-10 w-[min(300px,calc(100%-24px))] rounded-lg border border-border bg-bg-elev p-3 text-ui-12.5 text-fg-muted shadow-lg"
     >
       <div className="mb-2 flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium text-fg">
+          <p className="text-ui-13 font-medium text-fg">
             {!r.words
               ? 'Nothing to read yet'
               : r.english

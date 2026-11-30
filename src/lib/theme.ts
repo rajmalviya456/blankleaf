@@ -48,6 +48,9 @@ export function nextThemePref(pref: ThemePref): ThemePref {
 
 const HEX = /^#[0-9a-f]{6}$/i
 
+/** Interface size M, in px: the size the interface's own text sizes are written for. */
+const UI_FONT_M = 13
+
 /** Push appearance settings onto <html>: theme attribute plus CSS variables. */
 /** Browser bar colour per theme (matches --bg). */
 export const THEME_COLOR = { light: '#ffffff', dark: '#111318' } as const
@@ -69,13 +72,18 @@ export function applySettingsToDocument(s: Settings, systemDark: boolean, persis
   root.style.setProperty('--editor-font-size', `${s.editorFontSize}px`)
   root.style.setProperty('--editor-line-height', String(s.lineHeight))
   root.style.setProperty('--ui-font-size', `${s.uiFontSize}px`)
-  if (HEX.test(s.accent)) {
-    // The chosen colour, darker or lighter as this theme needs for text and buttons to read.
-    const accent = accentShade(s.accent.toLowerCase(), theme)
-    root.style.setProperty('--accent', accent)
-    root.style.setProperty('--accent-soft', `${accent}24`)
-  } else {
-    root.style.removeProperty('--accent')
-    root.style.removeProperty('--accent-soft')
+  // Text with a size of its own (text-ui-* in index.css) is that size at M, times this.
+  root.style.setProperty('--ui-scale', String(s.uiFontSize / UI_FONT_M))
+  // The chosen colour in each theme's shade, darker or lighter for text and buttons to read. The
+  // stylesheet picks the one for the theme on screen, and the light one on paper (index.css).
+  for (const t of ['light', 'dark'] as const) {
+    if (HEX.test(s.accent)) {
+      const accent = accentShade(s.accent.toLowerCase(), t)
+      root.style.setProperty(`--accent-${t}`, accent)
+      root.style.setProperty(`--accent-soft-${t}`, `${accent}24`)
+    } else {
+      root.style.removeProperty(`--accent-${t}`)
+      root.style.removeProperty(`--accent-soft-${t}`)
+    }
   }
 }

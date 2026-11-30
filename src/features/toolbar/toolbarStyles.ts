@@ -10,7 +10,7 @@ export const menuBtn = btn
 
 /** A menu row; its text colour is added where it's used (normal or danger). */
 export const itemBase =
-  'flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 text-[12.5px] outline-none data-[highlighted]:bg-accent-soft data-[disabled]:opacity-40'
+  'flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 text-ui-12.5 outline-none data-[highlighted]:bg-accent-soft data-[disabled]:opacity-40'
 export const item = `${itemBase} text-fg`
 export const menuContent = 'z-50 min-w-44 rounded-md border border-border bg-bg-elev p-1 shadow-lg'
 

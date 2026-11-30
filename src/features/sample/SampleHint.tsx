@@ -17,7 +17,7 @@ export function SampleHint({ noteId }: { noteId: string }) {
   )
   if (hidden || !empty || !newcomer) return null
   return (
-    <div className="absolute bottom-3 right-3 z-10 flex items-center rounded-full border border-border bg-bg-elev text-[12.5px] text-fg-muted shadow-sm">
+    <div className="absolute bottom-3 right-3 z-10 flex items-center rounded-full border border-border bg-bg-elev text-ui-12.5 text-fg-muted shadow-sm">
       <button
         type="button"
         onClick={() => openSample(getStore())}

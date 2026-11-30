@@ -30,8 +30,8 @@ const EDITOR_KEYS: [string, string[], string[]][] = [
   ['Spelling fixes for the underlined word at the cursor', ['⇧F10'], ['Shift+F10']],
 ]
 
-const kbdClass = 'rounded border border-border bg-bg-sunken px-1.5 py-px text-[11px] text-fg-muted'
-const rowClass = 'flex items-center gap-3 px-3 py-1.5 text-[12.5px]'
+const kbdClass = 'rounded border border-border bg-bg-sunken px-1.5 py-px text-ui-11 text-fg-muted'
+const rowClass = 'flex items-center gap-3 px-3 py-1.5 text-ui-12.5'
 
 /** Cheat sheet generated from the command registry. */
 export function ShortcutsSheet() {
@@ -62,12 +62,12 @@ export function ShortcutsSheet() {
             if (!items.length) return null
             return (
               <section key={section} className="mb-3">
-                <h3 className="pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-fg-faint">
+                <h3 className="pb-1 text-ui-10.5 font-semibold uppercase tracking-wider text-fg-faint">
                   {section}
                 </h3>
                 <dl className="divide-y divide-border rounded-lg border border-border bg-bg">
                   {items.map((c) => (
-                    <div key={c.id} className="flex items-center gap-3 px-3 py-1.5 text-[12.5px]">
+                    <div key={c.id} className="flex items-center gap-3 px-3 py-1.5 text-ui-12.5">
                       <dt className="flex-1 text-fg">
                         {c.id === 'tab.goto1'
                           ? 'Go to tab 1–9'
@@ -81,7 +81,7 @@ export function ShortcutsSheet() {
                           .map((s) => (
                             <kbd
                               key={s.code}
-                              className="rounded border border-border bg-bg-sunken px-1.5 py-px text-[11px] text-fg-muted"
+                              className="rounded border border-border bg-bg-sunken px-1.5 py-px text-ui-11 text-fg-muted"
                             >
                               {c.id === 'tab.goto1'
                                 ? formatShortcut(s, p).replace(/1$/, '1…9')
@@ -98,7 +98,7 @@ export function ShortcutsSheet() {
           <section aria-labelledby="np-editor-keys" className="mb-3">
             <h3
               id="np-editor-keys"
-              className="pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-fg-faint"
+              className="pb-1 text-ui-10.5 font-semibold uppercase tracking-wider text-fg-faint"
             >
               In the editor
             </h3>
@@ -120,7 +120,7 @@ export function ShortcutsSheet() {
           <section aria-labelledby="np-markdown-keys" className="mb-3">
             <h3
               id="np-markdown-keys"
-              className="pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-fg-faint"
+              className="pb-1 text-ui-10.5 font-semibold uppercase tracking-wider text-fg-faint"
             >
               Formatting in Markdown notes
             </h3>
@@ -135,7 +135,7 @@ export function ShortcutsSheet() {
               ))}
             </dl>
           </section>
-          <p className="text-[11px] text-fg-faint">
+          <p className="text-ui-11 text-fg-faint">
             {p === 'mac'
               ? '⌃⌥ is Control+Option. Option alone is left alone so you can type [ ] | @.'
               : 'Alt shortcuts ignore AltGr, so you can still type [ ] | @ on any layout.'}

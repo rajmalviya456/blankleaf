@@ -29,7 +29,7 @@ function FooterRow({ icon, label, onClick }: { icon: ReactNode; label: string; o
     <button
       type="button"
       onClick={onClick}
-      className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-[15px] text-fg active:bg-bg-hover"
+      className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-ui-15 text-fg active:bg-bg-hover"
     >
       <span className="text-fg-muted">{icon}</span>
       {label}
@@ -83,9 +83,7 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
             >
               <ChevronLeft size={22} />
             </Dialog.Close>
-            <Dialog.Title className="flex-1 text-[15px] font-semibold text-fg">
-              Library
-            </Dialog.Title>
+            <Dialog.Title className="flex-1 text-ui-15 font-semibold text-fg">Library</Dialog.Title>
           </header>
           <div
             role="tablist"
@@ -99,7 +97,7 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
                 role="tab"
                 aria-selected={section === id}
                 onClick={() => phoneStore.getState().setLibrarySection(id)}
-                className="h-10 rounded-md text-[14px] text-fg-muted aria-selected:bg-bg-elev aria-selected:font-medium aria-selected:text-fg aria-selected:shadow-sm"
+                className="h-10 rounded-md text-ui-14 text-fg-muted aria-selected:bg-bg-elev aria-selected:font-medium aria-selected:text-fg aria-selected:shadow-sm"
               >
                 {label}
               </button>

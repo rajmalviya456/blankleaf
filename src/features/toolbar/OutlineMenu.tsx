@@ -53,7 +53,7 @@ export function OutlineMenu({
           className="z-50 max-h-[min(420px,var(--radix-dropdown-menu-content-available-height))] min-w-48 max-w-[min(360px,calc(100vw-16px))] overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
           {headings.length === 0 ? (
-            <p className="px-2 py-1.5 text-[12.5px] text-fg-faint">
+            <p className="px-2 py-1.5 text-ui-12.5 text-fg-faint">
               No headings yet. Start a line with # to add one.
             </p>
           ) : (
@@ -62,7 +62,7 @@ export function OutlineMenu({
                 key={h.from}
                 onSelect={() => jumpTo(noteId, h.from)}
                 style={{ paddingLeft: `${8 + (h.level - 1) * 12}px` }}
-                className={`flex min-h-8 cursor-default items-center truncate rounded py-1 pr-2 text-[12.5px] outline-none data-[highlighted]:bg-bg-hover ${
+                className={`flex min-h-8 cursor-default items-center truncate rounded py-1 pr-2 text-ui-12.5 outline-none data-[highlighted]:bg-bg-hover ${
                   h.level === 1 ? 'font-medium text-fg' : 'text-fg-muted'
                 }`}
               >
@@ -78,7 +78,7 @@ export function OutlineMenu({
                 onCheckedChange={() =>
                   getStore().getState().updateSettings({ showOutline: !pinned })
                 }
-                className="flex min-h-8 cursor-default items-center gap-2 rounded px-2 py-1 text-[12.5px] text-fg-muted outline-none data-[highlighted]:bg-bg-hover data-[highlighted]:text-fg"
+                className="flex min-h-8 cursor-default items-center gap-2 rounded px-2 py-1 text-ui-12.5 text-fg-muted outline-none data-[highlighted]:bg-bg-hover data-[highlighted]:text-fg"
               >
                 <span aria-hidden className="w-3">
                   {pinned ? '✓' : ''}

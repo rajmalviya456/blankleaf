@@ -22,7 +22,7 @@ export function OutlinePanel({ noteId }: { noteId: string }) {
   return (
     <nav
       aria-label="Outline"
-      className="flex w-56 shrink-0 flex-col border-l border-border bg-bg text-[12.5px] max-md:hidden"
+      className="flex w-56 shrink-0 flex-col border-l border-border bg-bg text-ui-12.5 max-md:hidden"
     >
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border pl-3 pr-1 text-fg-muted">
         <span aria-hidden="true" className="flex-1 font-medium">

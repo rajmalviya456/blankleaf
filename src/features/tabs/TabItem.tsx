@@ -43,7 +43,7 @@ export function TabItem({ note, active, onRequestClose }: Props) {
   }, [active, node])
 
   const tabClass = [
-    'group relative flex h-7 max-w-56 min-w-24 shrink-0 cursor-default select-none items-center gap-1 rounded-t-md pl-3 pr-1.5 text-[12.5px]',
+    'group relative flex h-7 max-w-56 min-w-24 shrink-0 cursor-default select-none items-center gap-1 rounded-t-md pl-3 pr-1.5 text-ui-12.5',
     active
       ? 'bg-bg text-fg shadow-[inset_0_2px_0_var(--accent)]'
       : 'text-fg-muted hover:bg-bg-hover hover:text-fg',

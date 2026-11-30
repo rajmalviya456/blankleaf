@@ -20,7 +20,7 @@ export function VoiceStatus({ noteId }: { noteId: string }) {
     <div
       role="status"
       aria-label="Voice typing"
-      className="absolute inset-x-0 bottom-3 z-10 mx-auto flex w-fit max-w-[min(560px,calc(100%-24px))] items-center gap-2 rounded-full border border-border bg-bg-elev py-1 pl-3 pr-1 text-[12.5px] text-fg shadow-lg"
+      className="absolute inset-x-0 bottom-3 z-10 mx-auto flex w-fit max-w-[min(560px,calc(100%-24px))] items-center gap-2 rounded-full border border-border bg-bg-elev py-1 pl-3 pr-1 text-ui-12.5 text-fg shadow-lg"
     >
       <Mic size={14} className="shrink-0 animate-pulse text-danger" aria-hidden />
       <span className="min-w-0 truncate">{interim || 'Listening…'}</span>

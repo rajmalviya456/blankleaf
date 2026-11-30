@@ -6,6 +6,7 @@ import { App } from '../../app/App'
 import { COMMANDS, commandEnabled } from '../../commands/registry'
 import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions, saveVersion } from '../../db/versionsRepo'
+import { editorFontStack } from '../../domain/defaults'
 import { cleanLocked } from '../../domain/locked'
 import { registerStorage } from '../../store/dataReset'
 import {
@@ -223,6 +224,20 @@ it('removing the lock gives the note back as normal text', async () => {
   await user.click(await screen.findByRole('button', { name: 'Remove lock' }))
   expect(s().notes[id].content).toBe(SECRET)
   expect(s().notes[id].locked).toBeUndefined()
+})
+
+it('an unlocked note is shown in its own font, like any other note', async () => {
+  const { id } = setup({ font: 'serif' })
+  lockStore.getState().open(id)
+  await lockNote(id, PASSWORD)
+  act(() => lockStore.getState().close())
+  const user = userEvent.setup()
+  const { container } = render(<App />)
+  await user.type(await screen.findByLabelText('Password'), `${PASSWORD}{Enter}`)
+  await waitFor(() => expect(container).toHaveTextContent(SECRET))
+  const editor = container.querySelector('.cm-editor')!
+  const font = editor.closest<HTMLElement>('[style*="--editor-font:"]')
+  expect(font?.style.getPropertyValue('--editor-font')).toBe(editorFontStack('serif'))
 })
 
 it('words typed just before leaving the page are saved as soon as they’re sealed', async () => {
