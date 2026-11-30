@@ -1,4 +1,5 @@
 import { TRASH_RETENTION_DAYS } from '../domain/defaults'
+import { lastEdited } from '../domain/edited'
 import type { Note } from '../domain/types'
 import type { KvKey, KvMap, Meta, BlankleafDB } from './db'
 import { deleteVersions, saveVersion } from './versionsRepo'
@@ -20,9 +21,12 @@ export function saveNote(db: BlankleafDB, note: Note, expectedRev: number): Prom
     // A missing row with expectedRev > 0 was deleted elsewhere: re-insert so no text is lost.
     const rev = (current ? storedRev : 0) + 1
     await db.notes.put({ ...note, rev })
-    await saveVersion(db, note.id, note.content, note.updatedAt, {
-      replaced: current && { content: current.content, at: current.updatedAt },
-    })
+    // Locking replaces the text with nothing: that text must never be kept as a version.
+    // Versions are dated by when their text was written, not by a later pin or trip to Trash.
+    if (!note.locked)
+      await saveVersion(db, note.id, note.content, lastEdited(note), {
+        replaced: current && { content: current.content, at: lastEdited(current) },
+      })
     return { ok: true, rev }
   })
 }

@@ -56,6 +56,12 @@ export interface Note {
   id: string
   /** Explicit name; null means "derive from first line" (see displayTitle). */
   title: string | null
+  /**
+   * Where `title` came from: true when the app made it from the note's text (a copy's
+   * "<first line> (copy)"), false when the person typed it. Locking keeps only a typed title.
+   * Titles from before this was kept don't say (see keptTitle in features/lock).
+   */
+  titleFromText?: boolean
   content: string
   mode: NoteMode
   language: LanguageId

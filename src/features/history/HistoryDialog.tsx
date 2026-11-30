@@ -20,21 +20,30 @@ import { whenLabel } from './whenLabel'
 
 const firstLine = (text: string) => text.trim().split('\n')[0].slice(0, 80) || '(blank lines)'
 
-/** Save the text a restore replaced, so it can always be found again. */
-const keepReplaced = (db: BlankleafDB, noteId: string, text: string) =>
-  saveVersion(db, noteId, text, Date.now(), { force: true })
+/** A version's time mid-sentence: "today, 14:05", but a date keeps its capitals ("Nov 27"). */
+const midSentence = (label: string) =>
+  /^(Just now|Today|Yesterday)\b/.test(label) ? label[0].toLowerCase() + label.slice(1) : label
 
-type Entry = { key: string; label: string; content: string; at: number | null }
+/**
+ * Save the text a restore replaced, so it can always be found again. The version restored
+ * stays too, even the oldest of a full history, so Undo loses nothing.
+ */
+const keepReplaced = (db: BlankleafDB, noteId: string, text: string, restored?: number) =>
+  saveVersion(db, noteId, text, Date.now(), { force: true, keep: restored })
+
+type Entry = { key: string; label: string; content: string; at: number | null; id?: number }
 
 export function HistoryDialog() {
   const noteId = useStore(historyStore, (s) => s.noteId)
+  const opened = useStore(historyStore, (s) => s.opened)
   const note = useAppStore((s) => (noteId ? s.notes[noteId] : undefined))
   // Loaded versions, tagged with the note they belong to (so a stale list never shows) and the
   // time they were read (relative times like "12 min ago" are measured from then).
   const [loaded, setLoaded] = useState<{ noteId: string; list: VersionRow[]; now: number } | null>(
     null,
   )
-  const [picked, setPicked] = useState({ noteId: '', index: 0 })
+  // The version picked, tagged with the opening it was picked in: each opening starts on "Now".
+  const [picked, setPicked] = useState({ opened: 0, index: 0 })
   const close = () => historyStore.getState().close()
   const db = getActiveDb()
 
@@ -43,14 +52,19 @@ export function HistoryDialog() {
     let alive = true
     void listVersions(db, noteId).then(
       (list) => alive && setLoaded({ noteId, list, now: Date.now() }),
+      (e) => {
+        // Storage closed or failing (cleared in another window, say): nothing earlier to show.
+        console.error('Blankleaf: could not load versions', e)
+        if (alive) setLoaded({ noteId, list: [], now: Date.now() })
+      },
     )
     return () => {
       alive = false
     }
   }, [noteId, db])
   const versions = loaded && loaded.noteId === noteId ? loaded.list : null
-  const pickedIndex = picked.noteId === noteId ? picked.index : 0
-  const pick = (index: number) => setPicked({ noteId: noteId ?? '', index })
+  const pickedIndex = picked.opened === opened ? picked.index : 0
+  const pick = (index: number) => setPicked({ opened, index })
 
   const entries: Entry[] = note
     ? [
@@ -62,6 +76,7 @@ export function HistoryDialog() {
             label: whenLabel(v.at),
             content: v.content,
             at: v.at,
+            id: v.id,
           })),
       ]
     : []
@@ -72,17 +87,26 @@ export function HistoryDialog() {
     const before = note.content
     getStore().getState().updateContent(noteId, current.content)
     close()
-    toast(`Restored the version from ${current.label.toLowerCase()}.`, {
+    toast(`Restored the version from ${midSentence(current.label)}.`, {
       action: { label: 'Undo', run: () => getStore().getState().updateContent(noteId, before) },
     })
-    if (db) void keepReplaced(db, noteId, before)
+    // The restore stands either way (and Undo still has the text); a full disk only means the
+    // replaced text isn't kept in History.
+    if (db)
+      void keepReplaced(db, noteId, before, current.id).catch((e) =>
+        console.error('Blankleaf: could not keep the replaced text as a version', e),
+      )
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
     if (!step) return
     e.preventDefault()
-    pick(Math.max(0, Math.min(entries.length - 1, pickedIndex + step)))
+    const index = Math.max(0, Math.min(entries.length - 1, pickedIndex + step))
+    pick(index)
+    // Focus stays on the list itself, so the chosen version is brought into view here.
+    const next = entries[index]
+    if (next) document.getElementById(`version-${next.key}`)?.scrollIntoView({ block: 'nearest' })
   }
 
   return (
@@ -131,7 +155,8 @@ export function HistoryDialog() {
                   </span>
                 </div>
               ))}
-              {versions?.length === 0 && (
+              {/* Only "Now": the one version saved can be the text as it is now. */}
+              {versions && entries.length === 1 && (
                 <p className="px-2 py-1.5 text-ui-12 text-fg-muted">
                   No earlier versions yet. They’re saved every few minutes while you write.
                 </p>
@@ -163,7 +188,7 @@ export function HistoryDialog() {
                 if (!current || !note) return
                 close()
                 compareStore.getState().open(note.id, {
-                  label: `Version from ${current.label.toLowerCase()}`,
+                  label: `Version from ${midSentence(current.label)}`,
                   text: current.content,
                 })
               }}

@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, newNoteDraft } from '../domain/defaults'
-import type { Note } from '../domain/types'
+import type { LockedContent, Note } from '../domain/types'
 import { openDb, type BlankleafDB } from './db'
 import { hardDeleteNote, purgeExpiredTrash, purgeNote, saveNote } from './notesRepo'
 import { listVersions, saveVersion, SNAPSHOT_EVERY_MS, VERSIONS_KEPT } from './versionsRepo'
@@ -58,6 +58,98 @@ describe('version snapshots', () => {
     const v = await listVersions(db, n.id)
     expect(v.map((x) => x.content)).toEqual(['PASTED OVER', 'Hello, a long draft', 'H'])
     expect(v.map((x) => x.at)).toEqual([60 * MIN, 3 * MIN, 0])
+  })
+
+  it('keeps the text from before most of it is replaced at once, even between versions', async () => {
+    const n = note()
+    await edits(n, [
+      ['H', 0],
+      ['Hello, a long draft', 2 * MIN], // too soon for a version of its own
+      ['PASTED OVER', 4 * MIN], // select all and paste: still too soon, but the draft goes
+      ['PASTED OVER!', 10 * MIN],
+    ])
+    const v = await listVersions(db, n.id)
+    expect(v.map((x) => x.content)).toEqual([
+      'PASTED OVER!',
+      'PASTED OVER',
+      'Hello, a long draft',
+      'H',
+    ])
+    expect(v.map((x) => x.at)).toEqual([10 * MIN, 4 * MIN, 2 * MIN, 0])
+  })
+
+  it('keeps the text from before it is all deleted', async () => {
+    const n = note()
+    await edits(n, [
+      ['H', 0],
+      ['Hello, a long draft', 2 * MIN],
+      ['', 3 * MIN], // select all and delete
+      ['Something else', 10 * MIN],
+    ])
+    expect((await listVersions(db, n.id)).map((x) => x.content)).toEqual([
+      'Something else',
+      'Hello, a long draft',
+      'H',
+    ])
+  })
+
+  it('still waits 5 minutes through ordinary typing and small fixes', async () => {
+    const n = note()
+    await edits(n, [
+      ['Milk', 0],
+      ['Milk, eggs', 0.5 * MIN],
+      ['Milk', 1 * MIN], // more than half deleted, but only a word
+      ['Milk\neggs\nbread\nbutter', 2 * MIN],
+      ['Milk\neggs\nbutter', 3 * MIN], // a line deleted
+      ['Milk\neggs\nsalted butter', 3.5 * MIN],
+      ['- Milk\n- eggs\n- salted butter', 4 * MIN], // typed on every line at once
+    ])
+    expect((await listVersions(db, n.id)).map((x) => x.content)).toEqual(['Milk'])
+  })
+
+  it('dates a version by when its text was written, not by a later pin', async () => {
+    const n = note()
+    const HOUR = 60 * MIN
+    const morning = 10 * HOUR + 3 * MIN
+    const afternoon = 14 * HOUR + 10 * MIN
+    let rev = 0
+    for (const patch of [
+      { content: 'first words', editedAt: 10 * HOUR, updatedAt: 10 * HOUR },
+      { content: 'written in the morning', editedAt: morning, updatedAt: morning },
+      // A pin (or a tag, Trash, a new format) moves only `updatedAt`.
+      { content: 'written in the morning', editedAt: morning, updatedAt: 14 * HOUR, pinned: true },
+      { content: 'written after lunch', editedAt: afternoon, updatedAt: afternoon, pinned: true },
+    ]) {
+      const r = await saveNote(db, { ...n, ...patch }, rev)
+      if (!r.ok) throw new Error('conflict')
+      rev = r.rev
+    }
+    const v = await listVersions(db, n.id)
+    expect(v.find((x) => x.content === 'written in the morning')?.at).toBe(morning)
+    expect(v.map((x) => x.at)).toEqual([afternoon, morning, 10 * HOUR])
+  })
+
+  it('never keeps the text a lock replaces', async () => {
+    const n = note()
+    const locked: LockedContent = {
+      v: 1,
+      salt: 's',
+      iv: 'i',
+      data: 'd',
+      iterations: 1,
+      origin: n.id,
+    }
+    let rev = 0
+    for (const patch of [
+      { content: 'v1', updatedAt: 0 },
+      { content: 'secret plans for the weekend', updatedAt: MIN },
+      { content: '', locked, updatedAt: 2 * MIN },
+    ]) {
+      const r = await saveNote(db, { ...n, ...patch }, rev)
+      if (!r.ok) throw new Error('conflict')
+      rev = r.rev
+    }
+    expect((await listVersions(db, n.id)).map((x) => x.content)).toEqual(['v1'])
   })
 
   it('skips empty notes', async () => {

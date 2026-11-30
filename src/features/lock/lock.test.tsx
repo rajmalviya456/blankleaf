@@ -15,9 +15,12 @@ import {
   type PersistenceOptions,
 } from '../../store/persistence'
 import { createAppStore, initStore } from '../../store/store'
+import { toastStore } from '../../ui/toast'
 import { backupText, parseBackup } from '../backup/backup'
 import { searchNotes } from '../sidebar/search'
 import { phoneStore } from '../phone/phoneStore'
+import type { ShareHost } from '../share/host'
+import { setShareHost } from '../share/shareStore'
 import {
   __setLockIterations,
   LOCK_ITERATIONS,
@@ -26,6 +29,7 @@ import {
   unseal,
   WrongPasswordError,
 } from './lockCrypto'
+import { LockDialog } from './LockDialog'
 import { LOCKED_TITLE, lockNote } from './lockNote'
 import { lockStore } from './lockStore'
 
@@ -138,6 +142,39 @@ describe('locking a note leaves no readable copy', () => {
     expect(s().notes[id].title).toBe('Passwords')
   })
 
+  it('drops a title made from the text, as a copy’s is, and keeps one typed', async () => {
+    const { s, id } = setup()
+    const lockIt = async (noteId: string) => {
+      lockStore.getState().open(noteId)
+      await lockNote(noteId, PASSWORD)
+      act(() => lockStore.getState().close())
+    }
+    const copy = s().duplicateNote(id)
+    expect(s().notes[copy].title).toBe(`${SECRET} (copy)`)
+    await lockIt(copy)
+    await persistence.flush()
+    expect(s().notes[copy].title).not.toContain('bank')
+    expect(searchNotes([s().notes[copy]], 'bank')).toEqual([])
+    expect(JSON.stringify(await db.notes.get(copy))).not.toContain('bank')
+
+    // Typed by the person, even ending like a copy's: that one stays.
+    const named = s().duplicateNote(id)
+    act(() => s().renameNote(named, 'Bank PIN (copy)'))
+    await lockIt(named)
+    expect(s().notes[named].title).toBe('Bank PIN (copy)')
+  })
+
+  it('drops made titles saved before titles were marked: copies, conflict copies, shares', async () => {
+    const { s } = setup()
+    for (const ending of ['(copy)', '(conflict copy)', '(shared)']) {
+      const id = s().newNote({ title: `${SECRET} ${ending}`, content: SECRET })
+      lockStore.getState().open(id)
+      await lockNote(id, PASSWORD)
+      act(() => lockStore.getState().close())
+      expect(s().notes[id].title).toBe(LOCKED_TITLE)
+    }
+  })
+
   it('survives a backup and can still be opened afterwards', async () => {
     const { s, id } = setup()
     lockStore.getState().open(id)
@@ -213,6 +250,72 @@ describe.each([
   })
 })
 
+describe('focus on a locked note', () => {
+  async function locked() {
+    const ctx = setup()
+    lockStore.getState().open(ctx.id)
+    await lockNote(ctx.id, PASSWORD)
+    act(() => lockStore.getState().close())
+    return ctx
+  }
+
+  it('goes to its Password field as the app opens on it', async () => {
+    await locked()
+    render(<App />)
+    expect(await screen.findByLabelText('Password')).toHaveFocus()
+  })
+
+  it('goes back to the Password field after Lock now', async () => {
+    await locked()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(await screen.findByLabelText('Password'), `${PASSWORD}{Enter}`)
+    await user.click(await screen.findByRole('button', { name: 'Lock now' }))
+    expect(await screen.findByLabelText('Password')).toHaveFocus()
+  })
+
+  it('goes to the Password field once the Lock dialog closes', async () => {
+    const { id } = setup()
+    const user = userEvent.setup()
+    render(<App />)
+    act(() => lockStore.getState().open(id))
+    const dialog = await screen.findByRole('dialog', { name: 'Lock with password' })
+    await user.type(within(dialog).getByLabelText('Password'), PASSWORD)
+    await user.type(within(dialog).getByLabelText('Repeat password'), PASSWORD)
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: 'Lock note' }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByLabelText('Password')).toHaveFocus())
+  })
+
+  it('stays on the tabs while the arrow keys move along them', async () => {
+    const { s, id } = await locked()
+    s().newNote({ content: 'another note' })
+    const user = userEvent.setup()
+    render(<App />)
+    const tabs = screen.getAllByRole('tab')
+    act(() => tabs.find((t) => t.getAttribute('aria-selected') === 'true')!.focus())
+    await user.keyboard('{ArrowLeft}')
+    await screen.findByLabelText('Password')
+    expect(s().session.activeTabId).toBe(id)
+    expect(document.activeElement).toHaveAttribute('role', 'tab')
+  })
+
+  it('says a wrong password beside the field, until it’s typed again', async () => {
+    await locked()
+    const user = userEvent.setup()
+    render(<App />)
+    const field = await screen.findByLabelText('Password')
+    await user.type(field, 'not it{Enter}')
+    const alert = await screen.findByRole('alert')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field).toHaveAccessibleDescription(alert.textContent!)
+    await user.type(field, 'x')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(field).toHaveAttribute('aria-invalid', 'false')
+  })
+})
+
 it('removing the lock gives the note back as normal text', async () => {
   const { s, id } = setup()
   lockStore.getState().open(id)
@@ -267,6 +370,91 @@ it('words typed just before leaving the page are saved as soon as they’re seal
   expect(savedAt - sealedAt).toBeLessThan(300)
   const stored = await db.notes.get(id)
   expect((await unseal(PASSWORD, stored!.locked!)).text).toContain('last words')
+})
+
+describe('a storage problem while locking', () => {
+  const storageFull = () =>
+    vi.spyOn(db.versions, 'where').mockImplementation(() => {
+      throw new DOMException('Storage is full', 'QuotaExceededError')
+    })
+  afterEach(() => vi.restoreAllMocks())
+
+  async function lockInDialog(id: string) {
+    const user = userEvent.setup()
+    act(() => lockStore.getState().open(id))
+    const dialog = await screen.findByRole('dialog', { name: 'Lock with password' })
+    await user.type(within(dialog).getByLabelText('Password'), PASSWORD)
+    await user.type(within(dialog).getByLabelText('Repeat password'), PASSWORD)
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: 'Lock note' }))
+    return dialog
+  }
+
+  it('says the note is locked, never sticks, and removes the versions when tried again', async () => {
+    const { s, id } = setup()
+    await persistence.flush()
+    await saveVersion(db, id, 'an older secret', 5)
+    const full = storageFull()
+    render(<App />)
+    const dialog = await lockInDialog(id)
+    await waitFor(() => expect(s().notes[id].locked).toBeDefined())
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    const said = toastStore.getState().toasts.map((t) => t.msg)
+    expect(said.join(' ')).not.toMatch(/hasn’t changed/)
+    expect(said.at(-1)).toMatch(/^Note locked\. .*versions/)
+
+    // Locked by then (in another window, say): Lock closes the dialog, and tries again.
+    full.mockRestore()
+    const again = await lockInDialog(id)
+    await waitFor(() => expect(again).not.toBeInTheDocument())
+    expect(await listVersions(db, id)).toEqual([])
+  })
+
+  it('removes the versions it couldn’t once a later save goes through', async () => {
+    const { s, id } = setup()
+    await persistence.flush()
+    await saveVersion(db, id, 'an older secret', 5)
+    const full = storageFull()
+    lockStore.getState().open(id)
+    expect(await lockNote(id, PASSWORD)).toEqual({ outcome: 'locked', left: ['versions'] })
+    act(() => lockStore.getState().close())
+    // The lock's own save settles while storage is still full: its try fails too.
+    await waitFor(() => expect(s().ui.saveStatus).toBe('saved'))
+    full.mockRestore()
+    expect(await listVersions(db, id)).toHaveLength(1)
+    act(() => s().togglePin(id))
+    await waitFor(async () => expect(await listVersions(db, id)).toEqual([]))
+  })
+
+  it('says so when a share link couldn’t be stopped, and stops it after a later save', async () => {
+    const { s, id } = setup()
+    const stop = vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(undefined)
+    setShareHost({ active: () => [{ id: 'link-1', noteId: id }], stop } as unknown as ShareHost)
+    try {
+      render(<LockDialog />)
+      await lockInDialog(id)
+      await waitFor(() =>
+        expect(toastStore.getState().toasts.at(-1)?.msg).toBe(
+          'Note locked. Its share links couldn’t all be stopped yet. Blankleaf will try again.',
+        ),
+      )
+      act(() => s().togglePin(id))
+      await waitFor(() => expect(stop).toHaveBeenCalledTimes(2))
+    } finally {
+      setShareHost(null)
+    }
+  })
+
+  it('a locked note that still has versions (from before a restart) loses them when shown', async () => {
+    const { s, id } = setup()
+    await persistence.flush()
+    await saveVersion(db, id, 'an older secret', 5)
+    const sealed = await seal(await newLockKey(PASSWORD, id), SECRET)
+    act(() => s().applyLock(id, sealed, LOCKED_TITLE))
+    render(<App />)
+    await screen.findByLabelText('Password')
+    await waitFor(async () => expect(await listVersions(db, id)).toEqual([]))
+  })
 })
 
 it('the lock dialog insists on a matching password and the warning', async () => {
