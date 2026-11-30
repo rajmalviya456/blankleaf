@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.4](https://github.com/rajmalviya456/blankleaf/compare/v1.25.3...v1.25.4) (2026-11-30)
+
+
+### Bug Fixes
+
+* rounds 6–12 — notes list, search, find, settings, appearance, sharing ([#143](https://github.com/rajmalviya456/blankleaf/issues/143)) ([75aaea1](https://github.com/rajmalviya456/blankleaf/commit/75aaea15d3709fb3d72997193367cd554ce1d0e2))
+
 ## [1.25.3](https://github.com/rajmalviya456/blankleaf/compare/v1.25.2...v1.25.3) (2026-11-29)
 
 
