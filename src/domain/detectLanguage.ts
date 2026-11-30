@@ -26,6 +26,19 @@ function looksLikeYaml(lines: string[]): boolean {
   return body.length >= 3 && keys >= 2 && (keys + items) / body.length >= 0.8 && structured
 }
 
+/**
+ * YAML that a Markdown note wouldn't be: nested mappings, a `---` document start, or several
+ * top-level keys. "Shopping:" over "- milk: 2" items is a Markdown list.
+ */
+function looksLikeRealYaml(lines: string[]): boolean {
+  const body = lines.filter((l) => !/^\s*#/.test(l))
+  return (
+    body.some((l) => /^\s+[\w-]+:(\s|$)/.test(l)) ||
+    body.some((l) => /^---\s*$/.test(l)) ||
+    body.filter((l) => /^[\w-]+:(\s|$)/.test(l)).length >= 3
+  )
+}
+
 function looksLikeJson(text: string): boolean {
   const t = text.trim()
   if (!/^[[{]/.test(t)) return false
@@ -38,14 +51,18 @@ function looksLikeJson(text: string): boolean {
   }
 }
 
-/** Best-effort guess of a note's format from its first 4KB. Order matters: most specific first. */
-export function detectLanguage(text: string): LanguageId {
+/**
+ * Best-effort guess of a note's format from its first 4KB. Order matters: most specific first.
+ * `markdown`: the note already shows Markdown, so YAML has to look like more than a list.
+ */
+export function detectLanguage(text: string, markdown = false): LanguageId {
   const sample = text.slice(0, SAMPLE_CHARS)
   if (!sample.trim()) return 'plaintext'
   const lines = nonEmptyLines(sample, 10)
   const first = lines[0]?.trim() ?? ''
   const has = (re: RegExp) => re.test(sample)
   const share = (re: RegExp) => lines.filter((l) => re.test(l)).length / lines.length
+  const yaml = looksLikeYaml(lines) && (!markdown || looksLikeRealYaml(lines))
 
   if (looksLikeJson(sample)) return 'json'
   if (lines.filter((l) => LOG_LINE.test(l.trim())).length >= 3) return 'log'
@@ -60,11 +77,13 @@ export function detectLanguage(text: string): LanguageId {
   if (has(/^```/m)) return 'markdown'
   if (/^#{1,6} \S/.test(first) && has(/\*\*\S|`[^`\n]+`|\[[^\]]+\]\([^)]+\)|^\s*[-*] \[[ x]\]/m))
     return 'markdown'
-  // JSX: tags inside JavaScript.
+  // JSX: tags inside JavaScript, where a value goes (`return <div>`, `= <Card />`) and closed.
+  // Not `#include <stdio.h>`, `List<String>` or `Vec<i32>`, which have no closing tag.
   const jsLines = /^\s*(import|export|const|let|function|return)\b/m
-  if (has(jsLines) && has(/<[A-Za-z][\w.]*[\s>/]/))
+  const jsxTag = /(^|\breturn|[(=?:,{[>&|])\s*<[A-Za-z][\w.]*[\s>/]/m
+  if (has(jsLines) && has(jsxTag) && has(/<\/[A-Za-z][\w.]*\s*>|\/>/))
     return has(/\w+\s*:\s*(string|number|boolean)\b/) ? 'typescript' : 'javascript'
-  if (/^#{1,6} \S/.test(first) && (has(/\*\*\S/) || (has(/^\s*[-*] \S/m) && !looksLikeYaml(lines))))
+  if (/^#{1,6} \S/.test(first) && (has(/\*\*\S/) || (has(/^\s*[-*] \S/m) && !yaml)))
     return 'markdown'
   if (has(/<(div|span|body|head|p|a|ul|li|table|section)[\s>]/i) && has(/<\/\w+>/)) return 'html'
   if (/^diff --git /.test(first) || (has(/^@@ -\d+(,\d+)? \+\d+/m) && has(/^[+-]/m))) return 'diff'
@@ -134,7 +153,9 @@ export function detectLanguage(text: string): LanguageId {
   if (
     has(/^\s*(export )?(interface \w+\s*(\{|extends\b)|type \w+\s*(<[^>\n]*>)?\s*=)/m) ||
     has(/(\b(const|let|var)\s+[\w$]+|\(\s*[\w$]+)\s*:\s*(string|number|boolean|void)\b/) ||
-    has(/\)\s*:\s*(string|number|boolean|void)\s*\{/)
+    has(/\)\s*:\s*(string|number|boolean|void)\s*\{/) ||
+    // A function with type parameters: `function first<T>(xs: T[])`.
+    has(/^\s*(export\s+)?(async\s+)?function\s*[\w$]+\s*<[\w$\s,]+>\s*\(/m)
   )
     return 'typescript'
   if (
@@ -152,7 +173,7 @@ export function detectLanguage(text: string): LanguageId {
     return 'css'
   }
   if (has(/^\[[\w.-]+\]\s*$/m) && has(/^[\w-]+\s*=\s*\S/m)) return 'toml'
-  if (looksLikeYaml(lines)) return 'yaml'
+  if (yaml) return 'yaml'
   if (has(/^#{1,6} \S/m) || (has(/^\s*[-*] \S/m) && has(/\*\*\S|`\S|\[.+\]\(.+\)|^#/m)))
     return 'markdown'
   return 'plaintext'

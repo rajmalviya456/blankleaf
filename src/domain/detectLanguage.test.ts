@@ -97,11 +97,42 @@ const cases: [string, string][] = [
   ['cpp', '#include <vector>\n\nclass Stack {\npublic:\n  void push(int v);\n};'],
   ['sql', 'SELECT id,\n       name\nFROM users\nWHERE active = 1;'],
   ['dockerfile', '# syntax=docker/dockerfile:1\nFROM node:24\nRUN npm ci'],
+  // <stdio.h> and List<String> aren't JSX tags.
+  ['cpp', '#include <stdio.h>\n\nint main(void) {\n    return 0;\n}'],
+  [
+    'java',
+    'import java.util.List;\n\npublic class Names {\n    public static List<String> all() {\n        return List.of("Ann");\n    }\n}',
+  ],
+  [
+    'csharp',
+    'using System;\n\npublic class Greeter\n{\n    public List<string> Names()\n    {\n        return new List<string>();\n    }\n}',
+  ],
+  [
+    'rust',
+    'fn main() -> Result<(), String> {\n    let v: Vec<i32> = vec![1, 2, 3];\n    println!("{:?}", v);\n    Ok(())\n}',
+  ],
+  [
+    'typescript',
+    'export function Hello({ name }: { name: string }) {\n  return <h1 className="hi">Hi {name}</h1>\n}',
+  ],
+  ['javascript', 'const App = () => (\n  <div>\n    <Header title="x" />\n  </div>\n)'],
+  ['typescript', 'function first<T>(xs: T[]): T {\n  return xs[0]\n}'],
 ]
 
 describe('detectLanguage', () => {
   it.each(cases)('detects %s', (expected, text) => {
     expect(detectLanguage(text)).toBe(expected)
+  })
+
+  it('in a Markdown note, a short list of "key: value" items stays Markdown', () => {
+    const list = 'Shopping:\n- milk: 2\n- eggs: 12'
+    expect(detectLanguage(list)).toBe('yaml')
+    expect(detectLanguage(list, true)).not.toBe('yaml')
+    expect(detectLanguage('# Groceries\n- milk: 2\n- eggs: 12\n- tea: 1', true)).toBe('markdown')
+    // Real YAML still is: nested mappings, a document start, several top-level keys.
+    expect(detectLanguage('server:\n  port: 80\n  host: x', true)).toBe('yaml')
+    expect(detectLanguage('---\n- milk: 2\n- eggs: 12\n- tea: 1', true)).toBe('yaml')
+    expect(detectLanguage('name: ci\nversion: 2\nprivate: true', true)).toBe('yaml')
   })
 
   it('only inspects the first 4KB', () => {

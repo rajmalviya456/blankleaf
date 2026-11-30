@@ -1,8 +1,10 @@
+import { toggleComment } from '@codemirror/commands'
 import { ensureSyntaxTree } from '@codemirror/language'
 import type { SyntaxNode } from '@lezer/common'
 import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import { LANGUAGES } from '../../domain/languages'
-import { loadLanguage } from './languages'
+import { hasComments, loadLanguage } from './languages'
 
 describe('loadLanguage', () => {
   it('every LANGUAGES id loads an extension, except plain text', async () => {
@@ -15,6 +17,28 @@ describe('loadLanguage', () => {
 
   it('auto resolves to no language', async () => {
     expect(await loadLanguage('auto')).toBeNull()
+  })
+})
+
+describe('comments', () => {
+  it.each(['ini', 'nginx'] as const)('%s notes comment a line out with #', async (id) => {
+    const view = new EditorView({
+      state: EditorState.create({ doc: 'API_KEY=abc', extensions: [(await loadLanguage(id))!] }),
+    })
+    expect(toggleComment(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe('# API_KEY=abc')
+    view.destroy()
+  })
+
+  it('every code format has comments, except JSON and Diff', async () => {
+    for (const { id, kind } of LANGUAGES) {
+      if (kind !== 'code') continue
+      const state = EditorState.create({ extensions: [(await loadLanguage(id))!] })
+      expect(hasComments(id), id).toBe(state.languageDataAt('commentTokens', 0).length > 0)
+    }
+    expect(hasComments('json')).toBe(false)
+    expect(hasComments('diff')).toBe(false)
+    expect(hasComments('markdown')).toBe(false)
   })
 })
 

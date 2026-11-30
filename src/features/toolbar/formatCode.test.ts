@@ -2,6 +2,7 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import type { LanguageId } from '../../domain/types'
+import { toastStore } from '../../ui/toast'
 import { canFormat, formatCode, runFormatCode } from './formatCode'
 import { TransformError } from './transforms'
 
@@ -34,6 +35,42 @@ describe('formatCode', () => {
     expect(await formatCode('select id,name from users where id=1', 'sql')).toBe(
       'SELECT\n  id,\n  name\nFROM\n  users\nWHERE\n  id = 1',
     )
+  })
+
+  it('formats the SQL of Postgres, SQL Server, MySQL and SQLite', async () => {
+    expect(await formatCode('select id::text from users where id = $1', 'sql')).toBe(
+      'SELECT\n  id::text\nFROM\n  users\nWHERE\n  id = $1',
+    )
+    expect(await formatCode('select * from users where id = @id', 'sql')).toBe(
+      'SELECT\n  *\nFROM\n  users\nWHERE\n  id = @id',
+    )
+    expect(await formatCode('select * from users where id = :id', 'sql')).toBe(
+      'SELECT\n  *\nFROM\n  users\nWHERE\n  id = :id',
+    )
+    expect(await formatCode('select [name] from users', 'sql')).toBe(
+      'SELECT\n  [name]\nFROM\n  users',
+    )
+    expect(await formatCode('create table t (tags text[])', 'sql')).toBe(
+      'CREATE TABLE t (tags TEXT[])',
+    )
+  })
+
+  it('keeps whole what only some databases write: ->>, #temp, E’…’', async () => {
+    expect(await formatCode("select data->>'name' from t", 'sql')).toBe(
+      "SELECT\n  data ->> 'name'\nFROM\n  t",
+    )
+    expect(await formatCode('select #x from t', 'sql')).toBe('SELECT\n  #x\nFROM\n  t')
+    expect(await formatCode("select E'a\\'b'", 'sql')).toBe("SELECT\n  E'a\\'b'")
+    expect(await formatCode('select * from t where a=-1', 'sql')).toBe(
+      'SELECT\n  *\nFROM\n  t\nWHERE\n  a = -1',
+    )
+  })
+
+  it('names the line of a mistake in SQL once', async () => {
+    const e = await formatCode('select 1;\nselect (1', 'sql').catch((x) => x)
+    expect(e).toBeInstanceOf(TransformError)
+    expect(e.message).toMatch(/^Couldn’t format: .+, line 2$/)
+    expect(e.message.match(/\bline\b/g)).toHaveLength(1)
   })
 
   it('formats YAML and Markdown', async () => {
@@ -99,6 +136,45 @@ describe('Format code on a selection', () => {
     expect(await formatted(doc, doc.indexOf('{'), doc.length, 'yaml')).toBe(
       'a:\n  b: { x: 1, y: 2 }',
     )
+  })
+
+  it('names a mistake by its line in the note, not in the selection', async () => {
+    const doc = '-- one\n-- two\nselect 1;\nselect 2;\nselect (1\n-- end'
+    const from = doc.indexOf('select 1')
+    expect(await formatted(doc, from, doc.indexOf('\n-- end'), 'sql')).toBe(doc)
+    expect(toastStore.getState().toasts.at(-1)?.msg).toMatch(/^Couldn’t format: .+, line 5$/)
+  })
+})
+
+describe('Format code keeps the cursor where it was', () => {
+  /** The note and its cursor after formatting `doc`, with the cursor at `at`, as `language`. */
+  async function formatAt(doc: string, at: number, language: LanguageId) {
+    const view = new EditorView({
+      state: EditorState.create({ doc, selection: EditorSelection.cursor(at) }),
+    })
+    await runFormatCode(view, language)
+    const out = { text: view.state.doc.toString(), head: view.state.selection.main.head }
+    view.destroy()
+    return out
+  }
+
+  it('before the same character, though semicolons were added above it', async () => {
+    const doc = 'let a=1\nlet b=2\nlet c=3'
+    const { text, head } = await formatAt(doc, doc.indexOf('=3'), 'javascript')
+    expect(text).toBe('let a = 1;\nlet b = 2;\nlet c = 3;\n')
+    expect(head).toBe(text.indexOf('= 3'))
+  })
+
+  it('at the end of a line, after what was added there', async () => {
+    const doc = 'let a=1\nlet b=2'
+    const { text, head } = await formatAt(doc, doc.indexOf('\n'), 'javascript')
+    expect(head).toBe(text.indexOf(';') + 1)
+  })
+
+  it('in SQL, whose keywords change case', async () => {
+    const doc = 'select id,name from users where id=1'
+    const { text, head } = await formatAt(doc, doc.indexOf('users'), 'sql')
+    expect(head).toBe(text.indexOf('users'))
   })
 })
 

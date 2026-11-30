@@ -13,8 +13,19 @@ import { markdownKeys, unlessReadOnly } from './markdownKeys'
 
 type Loader = () => Promise<Extension>
 
-const legacy = async (pick: () => Promise<Parameters<typeof StreamLanguage.define>[0]>) =>
-  StreamLanguage.define(await pick())
+const legacy = async (
+  pick: () => Promise<Parameters<typeof StreamLanguage.define>[0]>,
+  // What a mode doesn't say about itself, such as how to comment a line out.
+  extra?: Record<string, unknown>,
+) => {
+  const mode = await pick()
+  return StreamLanguage.define(
+    extra ? { ...mode, languageData: { ...mode.languageData, ...extra } } : mode,
+  )
+}
+
+/** In .env, INI and nginx files a line is commented out with #. */
+const hashComments = { commentTokens: { line: '#' } }
 
 const LOADERS: Partial<Record<LanguageId, Loader>> = {
   markdown: async () => {
@@ -87,9 +98,13 @@ const LOADERS: Partial<Record<LanguageId, Loader>> = {
   powershell: () =>
     legacy(async () => (await import('@codemirror/legacy-modes/mode/powershell')).powerShell),
   r: () => legacy(async () => (await import('@codemirror/legacy-modes/mode/r')).r),
-  nginx: () => legacy(async () => (await import('@codemirror/legacy-modes/mode/nginx')).nginx),
+  nginx: () =>
+    legacy(async () => (await import('@codemirror/legacy-modes/mode/nginx')).nginx, hashComments),
   ini: () =>
-    legacy(async () => (await import('@codemirror/legacy-modes/mode/properties')).properties),
+    legacy(
+      async () => (await import('@codemirror/legacy-modes/mode/properties')).properties,
+      hashComments,
+    ),
   ruby: () => legacy(async () => (await import('@codemirror/legacy-modes/mode/ruby')).ruby),
   shell: () => legacy(async () => (await import('@codemirror/legacy-modes/mode/shell')).shell),
   toml: () => legacy(async () => (await import('@codemirror/legacy-modes/mode/toml')).toml),
@@ -97,6 +112,13 @@ const LOADERS: Partial<Record<LanguageId, Loader>> = {
   dockerfile: () =>
     legacy(async () => (await import('@codemirror/legacy-modes/mode/dockerfile')).dockerFile),
 }
+
+/** Formats that have no comments at all, so Comment line has nothing to do there. */
+const NO_COMMENTS: ReadonlySet<LanguageId> = new Set<LanguageId>(['json', 'diff'])
+
+/** Whether Comment line (Cmd/Ctrl+/) works in a format: code, if it has comments. */
+export const hasComments = (id: LanguageId): boolean =>
+  languageMeta(id).kind === 'code' && !NO_COMMENTS.has(id)
 
 const cache = new Map<LanguageId, Promise<Extension | null>>()
 

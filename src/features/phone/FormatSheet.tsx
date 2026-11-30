@@ -23,7 +23,7 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
     !q || label.toLowerCase().includes(q) || ext.toLowerCase().includes(q)
   const none = !match('Auto-detect', '') && !LANGUAGES.some((l) => match(l.label, l.ext))
   const pick = (value: string) => {
-    if (noteId) chooseFormat(noteId, value)
+    if (noteId) void chooseFormat(noteId, value)
     phoneStore.getState().closeAll()
   }
   // The note's format is pressed, as the laptop picker checks it.
