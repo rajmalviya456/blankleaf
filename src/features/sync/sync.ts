@@ -6,6 +6,8 @@
  *   edits to that note, in which case its next save hits a rev conflict instead.
  * - A rev conflict never drops text: the other window's version stays in the note and this
  *   window's text is saved as a new "(conflict copy)" note.
+ * - Settings work the same way, minus the copy: a window keeps the settings it hasn't saved
+ *   yet, and doesn't save back the ones it was sent.
  */
 import type { StoreApi } from 'zustand'
 import type { BlankleafDB } from '../../db/db'
@@ -125,10 +127,16 @@ export function startSync(
     s().removeRemoteNote(id)
   }
 
+  // Like notes: settings changed here and not saved yet win; their save reaches the others.
   const applySettings = async () => {
+    if (persistence.hasPendingSettings()) return
     const row = await db.kv.get('settings')
+    if (persistence.hasPendingSettings()) return
     const next = mergeSettings(row?.value as Partial<Settings> | undefined)
-    if (!sameSettings(next, s().settings)) s().updateSettings(next)
+    if (sameSettings(next, s().settings)) return
+    s().updateSettings(next)
+    // Already stored: saving it back could land over a newer change from another window.
+    persistence.markSettingsSynced()
   }
 
   channel.onmessage = (e: MessageEvent) => {

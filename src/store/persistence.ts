@@ -45,6 +45,10 @@ export interface Persistence {
   hasPendingFor(id: string): boolean
   /** Tell persistence a note now matches the DB at `rev` (e.g. applied from another window). */
   markSynced(id: string, rev: number): void
+  /** Settings changed here and not saved yet: queued, in flight, or failed and awaiting retry. */
+  hasPendingSettings(): boolean
+  /** Tell persistence the settings now match the DB (applied from another window): no save. */
+  markSettingsSynced(): void
   /** Write the tab session now (e.g. this window just became the session owner). */
   saveSession(): Promise<void>
 }
@@ -202,6 +206,7 @@ export function startPersistence(
   const anyPending = () => notes.hasPending() || meta.hasPending()
   /** Unsaved local changes for this note: queued, in flight, or failed and awaiting retry. */
   const hasPendingFor = (id: string) => notes.hasPending(id) || failed.has(noteKey(id))
+  const hasPendingSettings = () => meta.hasPending('settings') || failed.has('meta:settings')
 
   const flush = async () => {
     await Promise.all([notes.flush(), meta.flush()])
@@ -299,6 +304,7 @@ export function startPersistence(
       return () => writeListeners.delete(cb)
     },
     hasPendingFor,
+    hasPendingSettings,
     async saveSession() {
       meta.schedule('session', null)
       await meta.flush()
@@ -307,6 +313,9 @@ export function startPersistence(
       knownRev.set(id, rev)
       notes.cancel(id)
       failed.delete(noteKey(id))
+    },
+    markSettingsSynced() {
+      meta.cancel('settings')
     },
   }
 }

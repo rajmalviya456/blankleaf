@@ -151,6 +151,43 @@ function FromStore({
   )
 }
 
+/**
+ * A dialog that stays open (Settings) with a button that opens a second one on top of it, as
+ * Set password… does. "Gone" in the second takes that button away (the row swapped it).
+ */
+function Stacked() {
+  const [inner, setInner] = useState(false)
+  const [opener, setOpener] = useState(true)
+  return (
+    <>
+      <input aria-label="Note" />
+      <Dialog.Root open>
+        <Dialog.Portal>
+          <DialogSurface aria-describedby={undefined} className="fixed w-80">
+            <Dialog.Title>Outer</Dialog.Title>
+            {opener && (
+              <button type="button" onClick={() => setInner(true)}>
+                Open inner
+              </button>
+            )}
+            <button type="button">Stays</button>
+          </DialogSurface>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <Dialog.Root open={inner} onOpenChange={setInner}>
+        <Dialog.Portal>
+          <DialogSurface aria-describedby={undefined} className="fixed w-80">
+            <Dialog.Title>Inner</Dialog.Title>
+            <button type="button" onClick={() => setOpener(false)}>
+              Gone
+            </button>
+          </DialogSurface>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  )
+}
+
 describe('focus when a dialog closes', () => {
   const note = () => screen.getByRole('textbox', { name: 'Note' })
   async function openFromNote() {
@@ -212,6 +249,31 @@ describe('focus when a dialog closes', () => {
   it('falls back to the note’s editor when what had focus is gone', async () => {
     media = stubMedia({ phone: false })
     expect(await closeWithOpenerGone(true)).toBe(true)
+  })
+
+  it('with a dialog still open under it, it falls back inside that dialog, not to the note', async () => {
+    media = stubMedia({ phone: false })
+    const view = new EditorView({ doc: 'hello', parent: document.body })
+    setActiveView(view)
+    const restore = pointer(true)
+    try {
+      render(<Stacked />)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Open inner' }))
+      const inner = await screen.findByRole('dialog', { name: 'Inner' })
+      await user.click(screen.getByRole('button', { name: 'Gone' }))
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(inner).not.toBeInTheDocument())
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(view.hasFocus).toBe(false)
+      expect(screen.getByRole('dialog', { name: 'Outer' })).toContainElement(
+        document.activeElement as HTMLElement,
+      )
+    } finally {
+      restore()
+      releaseActiveView(view)
+      view.destroy()
+    }
   })
 
   it('on a touch-only phone it doesn’t focus the note in its place (no keyboard popping up)', async () => {

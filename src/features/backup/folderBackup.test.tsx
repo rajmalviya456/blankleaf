@@ -302,6 +302,31 @@ describe('the setting', () => {
     expect(await screen.findByText(/Saving to “Backups”/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back up now' })).toBeInTheDocument()
   })
+
+  it('Turn off leaves focus on the button that takes the row’s place', async () => {
+    await setup()
+    await chooseBackupFolder()
+    render(<FolderBackupRow />)
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    const choose = await screen.findByRole('button', { name: 'Choose folder…' })
+    expect(choose).toHaveFocus()
+  })
+
+  it('says when it last saved, in words', async () => {
+    await setup()
+    render(<FolderBackupRow />)
+    await userEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+    expect(await screen.findByText(/ Last saved just now\.$/)).toBeInTheDocument()
+    // Five and a half: the row's clock is read once a minute, so it can be a moment behind.
+    act(() => folderBackupStore.setState({ savedAt: Date.now() - 5.5 * 60_000 }))
+    expect(screen.getByText(/ Last saved 5 minutes ago\.$/)).toBeInTheDocument()
+    act(() => folderBackupStore.setState({ savedAt: Date.now() - 2.5 * 86_400_000 }))
+    expect(screen.getByText(/ Last saved 2 days ago\.$/)).toBeInTheDocument()
+    act(() => folderBackupStore.setState({ savedAt: Date.now() - 10 * 86_400_000 }))
+    expect(
+      screen.getByText(/ Last saved on [A-Z][a-z]{2} \d{1,2}(, \d{4})?\.$/),
+    ).toBeInTheDocument()
+  })
 })
 
 describe('encrypted automatic backups', () => {

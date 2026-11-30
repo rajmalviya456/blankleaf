@@ -4,7 +4,8 @@
  * drops its centring and width, and adds a drag handle; dragging it down closes the dialog by
  * sending Escape, so each dialog's own close logic runs.
  *
- * Closing hands focus back to what had it when the dialog opened, or else to the note.
+ * Closing hands focus back to what had it when the dialog opened, or else to a dialog still
+ * open under it, or else to the note.
  */
 import * as AlertDialog from '@radix-ui/react-alert-dialog'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -55,6 +56,10 @@ function returnFocus(e: Event, opener: Element | null) {
   const now = document.activeElement
   if (now && now !== document.body) return
   if (refocus(opener)) return
+  // A dialog still open under this one (Settings, say) keeps focus: the note behind it would
+  // take the typing while it can't be seen.
+  const under = [...document.querySelectorAll<HTMLElement>('[data-surface][data-state="open"]')]
+  if (under.length) return void under.at(-1)!.focus({ preventScroll: true })
   // Else the note, but on a touch-only phone only if it had focus: that would raise the
   // keyboard the reader had put away.
   if (finePointer() || opener?.closest('.cm-editor')) getActiveView()?.focus()

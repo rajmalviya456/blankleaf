@@ -49,6 +49,18 @@ export function mergeSettings(stored: Partial<Settings> | undefined): Settings {
   if (![0, 80, 100, 120].includes(out.codeRuler)) out.codeRuler = DEFAULT_SETTINGS.codeRuler
   if (!['auto', 'en-US', 'en-GB', 'en-AU', 'en-CA', 'es'].includes(out.spellLanguage))
     out.spellLanguage = 'auto'
+  // Sizes and choices from a damaged backup or an old version: one out of range could make the
+  // app unreadable (an interface size of 0, text 1000px tall), so it goes back to the default.
+  const keep = <K extends keyof Settings>(key: K, ok: (v: Settings[K]) => boolean) => {
+    if (!ok(out[key])) (out as Settings)[key] = DEFAULT_SETTINGS[key]
+  }
+  const within = (lo: number, hi: number) => (n: number) => Number.isFinite(n) && n >= lo && n <= hi
+  keep('uiFontSize', (n) => [12, 13, 14, 15].includes(n))
+  keep('editorFontSize', within(EDITOR_FONT_MIN, EDITOR_FONT_MAX))
+  keep('phoneEditorFontSize', within(PHONE_FONT_MIN, PHONE_FONT_MAX))
+  keep('lineHeight', within(1.2, 2.2))
+  keep('tabSize', (n) => [2, 4, 8].includes(n))
+  keep('backupReminderDays', (n) => [0, 3, 7, 14, 30].includes(n))
   return out
 }
 

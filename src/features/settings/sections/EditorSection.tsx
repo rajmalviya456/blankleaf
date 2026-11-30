@@ -79,6 +79,20 @@ export function EditorSection({ settings: s, update }: Props) {
           onChange={(spellcheck) => update({ spellcheck })}
         />
       </Row>
+      <Row
+        label="Spell check language"
+        hint="Which dictionary spell check uses. It downloads the first time it’s needed."
+      >
+        <SelectBox
+          label="Spell check language"
+          value={s.spellLanguage}
+          onChange={(spellLanguage) => update({ spellLanguage })}
+          options={[
+            { value: 'auto', label: 'Automatic' },
+            ...SPELL_LANGUAGES.map((l) => ({ value: l.id, label: l.label })),
+          ]}
+        />
+      </Row>
       <Row label="Line numbers">
         <Toggle
           label="Line numbers"
@@ -109,20 +123,6 @@ export function EditorSection({ settings: s, update }: Props) {
           options={[
             { value: 0, label: 'Off' },
             ...[80, 100, 120].map((n) => ({ value: n, label: `${n} characters` })),
-          ]}
-        />
-      </Row>
-      <Row
-        label="Spell check language"
-        hint="For notes with spell check on. The dictionary downloads the first time it's used."
-      >
-        <SelectBox
-          label="Spell check language"
-          value={s.spellLanguage}
-          onChange={(spellLanguage) => update({ spellLanguage })}
-          options={[
-            { value: 'auto', label: 'Automatic' },
-            ...SPELL_LANGUAGES.map((l) => ({ value: l.id, label: l.label })),
           ]}
         />
       </Row>
