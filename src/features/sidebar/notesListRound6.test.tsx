@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, newNoteDraft, WELCOME_CONTENT } from '../../domain/de
 import type { Note } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
+import { DropStaleTagFilter } from './NotesList'
 import { searchNotes } from './search'
 
 afterEach(() => toastStore.getState().clear())
@@ -22,6 +23,8 @@ function setup(notes: Partial<Note>[] = []) {
     <>
       <Rail />
       <SidePanel />
+      {/* As the app mounts it, beside the layout. */}
+      <DropStaleTagFilter />
     </>,
   )
   const list = () => screen.getByRole('list', { name: 'Notes' })

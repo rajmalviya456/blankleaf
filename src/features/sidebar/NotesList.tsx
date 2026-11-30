@@ -8,6 +8,7 @@ import { displayTitle, titleText } from '../../domain/title'
 import type { Note } from '../../domain/types'
 import { relativeTime } from '../../lib/relativeTime'
 import { useNow } from '../../lib/useNow'
+import { useScrollEdges } from '../../lib/useScrollEdges'
 import { liveNotesSorted } from '../../store/selectors'
 import { getStore, useAppStore } from '../../store/store'
 import { PanelHeader } from './panelParts'
@@ -48,7 +49,8 @@ function preview(note: Note): string {
 
 /**
  * Drops the tag filter once no note has its tag, so it can't turn itself back on when the tag is
- * used again. The side panel keeps one too, for tags changed while the list isn't showing.
+ * used again. Mounted once with the app (App.tsx): tags change while no notes list is showing
+ * too, on a phone with the Library closed and in zen mode.
  */
 export function DropStaleTagFilter() {
   const stale = useAppStore((s) => {
@@ -63,6 +65,74 @@ export function DropStaleTagFilter() {
     if (stale && s.ui.tagFilter !== null) s.setUi({ tagFilter: null })
   }, [stale])
   return null
+}
+
+/** Pixels a wheel "line" scrolls, for wheels that count in lines rather than pixels. */
+const LINE_PX = 40
+
+/**
+ * The row of tags to filter the list by. It scrolls sideways when they don't fit, fading at an
+ * edge with more past it, and a plain mouse wheel scrolls it too, as on the tab strip.
+ */
+function TagFilter({
+  tags,
+  filter,
+}: {
+  tags: ReturnType<typeof tagCounts>
+  filter: string | null
+}) {
+  const touch = useIsTouch()
+  const row = useRef<HTMLDivElement>(null)
+  const edges = useScrollEdges(row)
+  // A mouse wheel only goes up and down: over a row that overflows, it moves it sideways.
+  // Trackpads, tilting wheels and Shift+wheel scroll sideways already; Ctrl+wheel zooms. A
+  // listener of its own: React's onWheel can't keep the page from scrolling as well.
+  useEffect(() => {
+    const el = row.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if (e.shiftKey || e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+      if (el.scrollWidth <= el.clientWidth) return
+      e.preventDefault()
+      const unit =
+        e.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? LINE_PX
+          : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? el.clientWidth
+            : 1
+      el.scrollLeft += e.deltaY * unit
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+  return (
+    <div
+      ref={row}
+      role="group"
+      aria-label="Filter by tag"
+      data-fade={edges}
+      // Scrolled to by the keyboard, a chip stops clear of the fade.
+      className="np-fade-x flex shrink-0 scroll-px-7 gap-1 overflow-x-auto px-2 pb-1.5 [scrollbar-width:none]"
+    >
+      {tags.map(({ tag, count }) => (
+        <button
+          key={tag}
+          type="button"
+          aria-pressed={tag === filter}
+          aria-label={`${tag}, ${count} ${count === 1 ? 'note' : 'notes'}`}
+          onClick={() =>
+            getStore()
+              .getState()
+              .setUi({ tagFilter: tag === filter ? null : tag })
+          }
+          // A finger needs 44px; a mouse pointer, much less.
+          className={`max-w-40 shrink-0 truncate rounded-full border border-border text-fg-muted hover:bg-bg-hover hover:text-fg aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-fg ${touch ? 'min-h-11 min-w-11 px-3 text-ui-13' : 'px-2 py-0.5 text-ui-11.5'}`}
+        >
+          {tag}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 /**
@@ -107,7 +177,6 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
 
   return (
     <>
-      <DropStaleTagFilter />
       <PanelHeader
         title="Notes"
         count={notes.length}
@@ -129,26 +198,7 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
           </>
         }
       />
-      {tags.length > 0 && (
-        <div
-          role="group"
-          aria-label="Filter by tag"
-          className="flex shrink-0 gap-1 overflow-x-auto px-2 pb-1.5 [scrollbar-width:none]"
-        >
-          {tags.map(({ tag, count }) => (
-            <button
-              key={tag}
-              type="button"
-              aria-pressed={tag === filter}
-              aria-label={`${tag}, ${count} ${count === 1 ? 'note' : 'notes'}`}
-              onClick={() => s().setUi({ tagFilter: tag === filter ? null : tag })}
-              className="max-w-40 shrink-0 truncate rounded-full border border-border px-2 py-0.5 text-ui-11.5 text-fg-muted hover:bg-bg-hover hover:text-fg aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-fg max-sm:min-h-11 max-sm:min-w-11 max-sm:px-3 max-sm:text-ui-13"
-            >
-              {tag}
-            </button>
-          ))}
-        </div>
-      )}
+      {tags.length > 0 && <TagFilter tags={tags} filter={filter} />}
       <ul
         ref={list}
         aria-label="Notes"
@@ -211,7 +261,10 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
                   {n.locked && (
                     <LockKeyhole size={10} className="shrink-0 text-fg-muted" aria-label="Locked" />
                   )}
-                  <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
+                  {/* Cut short to fit, it's there in full on hover. */}
+                  <span title={title} className="min-w-0 flex-1 truncate text-fg">
+                    {title}
+                  </span>
                   {openIds.includes(n.id) && (
                     <span
                       className="size-1.5 shrink-0 rounded-full bg-accent group-focus-within:invisible group-hover:invisible"

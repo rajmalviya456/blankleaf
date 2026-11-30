@@ -2,24 +2,37 @@
 import { composing } from '../../lib/ime'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Plus, X } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore } from 'zustand'
-import { addTag, noteHasTag, TAG_MAX_LENGTH, tagCounts } from '../../domain/tags'
+import {
+  addTag,
+  normalizeTag,
+  noteHasTag,
+  sameTag,
+  TAG_MAX_LENGTH,
+  TAGS_PER_NOTE,
+  tagCounts,
+} from '../../domain/tags'
 import { displayTitle } from '../../domain/title'
+import { useIsTouch } from '../../lib/media'
 import { liveNotesSorted } from '../../store/selectors'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { toast } from '../../ui/toast'
 import { tagsStore } from './tagsStore'
 
 const chip =
-  'inline-flex items-center gap-1 rounded-full bg-accent-soft py-0.5 pl-2.5 pr-1 text-ui-12.5 text-fg'
+  'inline-flex items-center gap-1 rounded-full bg-accent-soft pl-2.5 text-ui-12.5 text-fg'
 
 function TagsForm({ noteId }: { noteId: string }) {
   const note = useAppStore((s) => s.notes[noteId])
   const notes = useAppStore(useShallow(liveNotesSorted))
+  // A finger needs 44px; a mouse pointer, much less.
+  const touch = useIsTouch()
   const [draft, setDraft] = useState('')
   const tags = note?.tags ?? []
+  const field = useRef<HTMLInputElement>(null)
   const typed = useRef('')
   useEffect(() => {
     typed.current = draft
@@ -36,8 +49,24 @@ function TagsForm({ noteId }: { noteId: string }) {
     [noteId],
   )
 
+  /** Adds what it can; says so when the note has no room left for some of them. */
+  const addAll = (raws: string[]) => {
+    const left = new Set<string>()
+    const next = raws.reduce<string[]>((all, raw) => {
+      const tag = normalizeTag(raw)
+      if (tag && all.length >= TAGS_PER_NOTE && !all.some((t) => sameTag(t, tag)))
+        left.add(tag.toLowerCase())
+      return addTag(all, raw)
+    }, tags)
+    getStore().getState().setNoteTags(noteId, next)
+    if (left.size)
+      toast(
+        `A note can have ${TAGS_PER_NOTE} tags at most, so ${left.size} ${left.size === 1 ? 'wasn’t' : 'weren’t'} added.`,
+        { tone: 'warn' },
+      )
+  }
   const add = (raw: string) => {
-    getStore().getState().setNoteTags(noteId, addTag(tags, raw))
+    addAll([raw])
     setDraft('')
   }
   // A comma ends a tag however it arrives: typed, pasted, or from a phone keyboard that sends
@@ -45,11 +74,19 @@ function TagsForm({ noteId }: { noteId: string }) {
   const onType = (value: string) => {
     const parts = value.split(',')
     const rest = parts.pop() ?? ''
-    if (parts.length) {
-      const next = parts.reduce<string[]>((all, raw) => addTag(all, raw), tags)
-      getStore().getState().setNoteTags(noteId, next)
-    }
+    if (parts.length) addAll(parts)
     setDraft(rest)
+  }
+  // A pasted list (text with a comma) is added whole, its last tag too. The field's length
+  // limit is there for one tag being typed: it doesn't cut a list short.
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text')
+    if (!text.includes(',')) return
+    e.preventDefault()
+    const { value, selectionStart, selectionEnd } = e.currentTarget
+    const from = selectionStart ?? value.length
+    addAll((value.slice(0, from) + text + value.slice(selectionEnd ?? from)).split(','))
+    setDraft('')
   }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (composing(e)) return
@@ -57,8 +94,14 @@ function TagsForm({ noteId }: { noteId: string }) {
       e.preventDefault()
       add(draft)
     } else if (e.key === 'Backspace' && !draft && tags.length) {
-      getStore().getState().setNoteTags(noteId, tags.slice(0, -1))
+      // Held down, the key repeats: once the field is empty, it takes no tags off. A fresh
+      // press takes off the last one.
+      if (!e.repeat) getStore().getState().setNoteTags(noteId, tags.slice(0, -1))
     }
+  }
+  /** Focus on a button that's about to go moves to `to` instead of being lost to the dialog. */
+  const keepFocus = (from: HTMLElement, to: HTMLElement | null | undefined) => {
+    if (from.contains(document.activeElement)) to?.focus()
   }
   const suggestions = note
     ? tagCounts(notes)
@@ -75,20 +118,26 @@ function TagsForm({ noteId }: { noteId: string }) {
       {tags.length > 0 && (
         <ul aria-label="Tags on this note" className="flex flex-wrap gap-1.5">
           {tags.map((t) => (
-            <li key={t} className={chip}>
+            <li key={t} className={touch ? chip : `${chip} py-0.5 pr-1`}>
               <span className="max-w-56 truncate">{t}</span>
               <button
                 type="button"
                 aria-label={`Remove tag ${t}`}
-                onClick={() =>
+                onClick={(e) => {
+                  // On to the next tag's ×, else the one before, else the field.
+                  const li = e.currentTarget.closest('li')
+                  const to = (li?.nextElementSibling ?? li?.previousElementSibling)?.querySelector(
+                    'button',
+                  )
                   getStore()
                     .getState()
                     .setNoteTags(
                       noteId,
                       tags.filter((x) => x !== t),
                     )
-                }
-                className="grid size-5 place-items-center rounded-full text-fg-muted hover:bg-bg-hover hover:text-fg max-sm:size-9"
+                  keepFocus(e.currentTarget, to ?? field.current)
+                }}
+                className={`grid place-items-center rounded-full text-fg-muted hover:bg-bg-hover hover:text-fg ${touch ? 'size-11' : 'size-5'}`}
               >
                 <X size={12} />
               </button>
@@ -97,13 +146,17 @@ function TagsForm({ noteId }: { noteId: string }) {
         </ul>
       )}
       <input
+        ref={field}
         type="text"
         aria-label="Add a tag"
         placeholder="Add a tag, then press Enter"
         value={draft}
         maxLength={TAG_MAX_LENGTH + 2}
         enterKeyHint="done"
+        // Typing goes here from the start, not to the first tag's ×, where Enter would remove it.
+        autoFocus
         onChange={(e) => onType(e.target.value)}
+        onPaste={onPaste}
         onKeyDown={onKeyDown}
         className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none placeholder:text-fg-faint focus:border-accent max-sm:h-11"
       />
@@ -116,8 +169,12 @@ function TagsForm({ noteId }: { noteId: string }) {
                 key={t}
                 type="button"
                 aria-label={`Add tag ${t}`}
-                onClick={() => add(t)}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2.5 py-0.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover hover:text-fg max-sm:min-h-9"
+                onClick={(e) => {
+                  add(t)
+                  // Added, it leaves this list: back to the field, for the next tag.
+                  keepFocus(e.currentTarget, field.current)
+                }}
+                className={`inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2.5 py-0.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover hover:text-fg ${touch ? 'min-h-11 min-w-11' : ''}`}
               >
                 <Plus size={11} className="shrink-0" />
                 <span className="truncate">{t}</span>
