@@ -102,6 +102,9 @@ function Link({ node: _node, href, ...props }: ComponentProps<'a'> & ExtraProps)
   return <a {...props} href={href} target="_blank" rel="noopener noreferrer" />
 }
 const link: Components['a'] = Link
+/** On paper a `[[Title]]` link is its title alone: there's no note to open there. */
+const printedLink: Components['a'] = (props) =>
+  props.href?.startsWith(NOTE_HREF) ? <span>{props.children}</span> : <Link {...props} />
 
 /** The source offset of the task item a checkbox belongs to (set by its <li>). */
 const TaskItem = createContext<number | null>(null)
@@ -303,6 +306,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   extras,
   remoteImages = true,
   onOpenNote,
+  noteLinksAsText = false,
   bare = false,
 }: {
   source: string
@@ -315,10 +319,13 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   remoteImages?: boolean
   /** Makes `[[Title]]` links open notes. Left out for shared, printed and exported notes. */
   onOpenNote?(title: string): void
+  /** Shows `[[Title]]` as the title alone, without its brackets: for printed notes. */
+  noteLinksAsText?: boolean
   /** One chunk of a bigger preview: no landmark of its own. */
   bare?: boolean
 }) {
   const { math, failed: mathFailed } = useMath(source, extras?.math)
+  const shown = remoteImages ? components : noRemoteImages
   const tasks = useMemo(() => ({ source, onToggleTask }), [source, onToggleTask])
   return (
     // Not only around the editor's preview: shared and printed notes are drawn here too, and in
@@ -342,7 +349,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
                 remarkPlugins={[
                   remarkGfm,
                   remarkBlankTasks,
-                  ...(onOpenNote ? [remarkNoteLinks] : []),
+                  ...(onOpenNote || noteLinksAsText ? [remarkNoteLinks] : []),
                   ...(math?.remark ?? []),
                 ]}
                 remarkRehypeOptions={REMARK_REHYPE}
@@ -356,7 +363,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
                   ...(math?.rehype ?? []),
                   [rehypeHighlight, { detect: false, languages: FENCE_LANGUAGES }],
                 ]}
-                components={remoteImages ? components : noRemoteImages}
+                components={noteLinksAsText ? { ...shown, a: printedLink } : shown}
               >
                 {source}
               </ReactMarkdown>

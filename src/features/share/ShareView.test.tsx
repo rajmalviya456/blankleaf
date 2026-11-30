@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DB_NAME, openDb, type BlankleafDB } from '../../db/db'
 import { DEFAULT_SETTINGS, editorFontStack, newNoteDraft } from '../../domain/defaults'
@@ -152,6 +152,27 @@ describe('ShareView', () => {
     expect(screen.getByRole('button', { name: /save to my notes/i })).toBeEnabled()
   })
 
+  it('a long title is cut short on its own: the time left, or that it’s over, always shows', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const long = 'Minutes of the planning meeting about the spring garden party, with every vote'
+    const t = createMemoryTransport()
+    const created = await host(t).create(note({ title: long }), {
+      expiresInMs: 60_000,
+      password: null,
+    })
+    view(t, created.link)
+    await screen.findByRole('textbox', { name: /shared note/i })
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading).toHaveClass('truncate')
+    // Shortened, the whole title is there on hover.
+    expect(within(heading).getByText(long)).toHaveAttribute('title', long)
+    const left = screen.getByText(/expires in \d+:\d\d/)
+    expect(left.closest('.truncate')).toBeNull()
+    act(() => void vi.advanceTimersByTime(70_000))
+    const over = screen.getByText(/this link has expired · you can still save your copy/i)
+    expect(over.closest('.truncate')).toBeNull()
+  })
+
   it('the waiting screen lets the recipient go to their notes', async () => {
     const t = createMemoryTransport()
     const h = host(t)
@@ -214,6 +235,22 @@ describe('ShareView', () => {
     const field = screen.getByLabelText(/^password$/i)
     expect(field).toHaveClass('border-border-field')
     expect(field).not.toHaveClass('border-border')
+  })
+
+  it('prints the whole text, not just the lines the source view has drawn', async () => {
+    const content = Array.from({ length: 400 }, (_, i) => `const step${i} = ${i}`).join('\n')
+    const t = createMemoryTransport()
+    const created = await host(t).create(note({ content }), {
+      expiresInMs: 300_000,
+      password: null,
+    })
+    view(t, created.link)
+    const editor = await screen.findByRole('textbox', { name: /shared note/i })
+    // On paper only (the print styles): the editor gives way to the text, and the page grows.
+    const paper = [...document.querySelectorAll('pre')].find((p) => p.textContent === content)
+    expect(paper).toHaveClass('hidden', 'print:block')
+    expect(editor.closest('.cm-theme')).toHaveClass('print:hidden')
+    expect(screen.getByRole('main', { name: 'Shared note' })).toHaveClass('print:overflow-visible')
   })
 })
 

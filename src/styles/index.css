@@ -775,13 +775,34 @@ input[type='search']::-webkit-search-decoration {
     --find-current: #ff9a1f40;
     --find-current-ring: #c25e00;
   }
-  html:has(#print-root),
-  body:has(#print-root) {
+  /* On paper the page grows to fit what's printed: no one-screen height, nothing cut off… */
+  html,
+  body,
+  #root,
+  #root > div {
     height: auto;
     overflow: visible;
+  }
+  /* …but an editor draws only the lines in view (the print view has the whole note), so with
+     no print view it keeps to a page rather than run on blank. */
+  #root .cm-editor {
+    height: 100vh;
+  }
+  html:has(#print-root),
+  body:has(#print-root) {
     background: #fff;
   }
   body:has(#print-root) > *:not(#print-root) {
+    display: none !important;
+  }
+  /* The app's bars and panels, and whatever is open over the page, stay off paper, with no
+     print view too (a share page, no note open). */
+  #root :is(header, nav, aside, footer, [role='toolbar'], [data-toaster], .cm-panels),
+  body > :not(#root, #print-root) {
+    display: none !important;
+  }
+  /* The browser's own Print while a locked note is open: none of its text goes on paper. */
+  :root[data-print-locked] body > * {
     display: none !important;
   }
   #print-root {
@@ -809,6 +830,28 @@ input[type='search']::-webkit-search-decoration {
     margin: 0;
     padding: 0;
     overflow: visible;
+    /* The print view's 11pt, not the text size chosen for the screen. */
+    font-size: inherit;
+  }
+  /* Markdown on paper (the print view, a share page): a long link or word wraps, as plain text
+     does, rather than running off the page, and no screenful of space follows the note. */
+  .md-preview {
+    overflow-wrap: anywhere;
+    padding-bottom: 0;
+  }
+  /* A wide table or formula isn't cut off by the box that scrolls it on screen. A formula
+     breaks between its parts instead, as a line of text does. */
+  .md-preview .md-table,
+  .md-preview .katex-display {
+    overflow: visible;
+  }
+  .md-preview .katex-display > .katex {
+    white-space: normal;
+  }
+  /* What the screen says about drawing formulas and diagrams isn't part of the note. */
+  .md-math-error,
+  .md-diagram-error {
+    display: none;
   }
   #print-root .md-preview :is(pre, table, blockquote, img) {
     break-inside: avoid;
@@ -953,6 +996,12 @@ input[type='search']::-webkit-search-decoration {
   color: var(--fg-muted);
   font-weight: 400;
 }
+/* Touch screens: fixes big enough to tap. */
+@media (any-pointer: coarse) {
+  .np-spell-tip button {
+    min-height: 44px;
+  }
+}
 
 /* A big preview's layout never depends on the editor beside it: keep typing from re-laying it out. */
 .np-preview-pane {
@@ -978,9 +1027,11 @@ input[type='search']::-webkit-search-decoration {
   left: calc(24px + 14px + var(--np-ruler));
 }
 
-/* Readability: sentences over 25 words. */
+/* Readability: sentences over 25 words. The tint hardly shows on its own: a line under them
+   stands out (3:1) in both themes, and differs from the wavy one under a misspelt word. */
 .np-long-sentence {
   background: color-mix(in srgb, var(--warn) 18%, transparent);
+  border-bottom: 2px solid var(--warn);
   border-radius: 2px;
 }
 
@@ -1104,6 +1155,11 @@ input[type='search']::-webkit-search-decoration {
   }
   .cm-searchMatch.cm-searchMatch-selected {
     outline: 2px solid Highlight;
+  }
+
+  /* Long sentences (Readability): the tint is gone, the line under them in the highlight colour. */
+  .np-long-sentence {
+    border-bottom-color: Highlight;
   }
 
   /* The time left on a share: the bar in the highlight colour, inside an outlined track. */

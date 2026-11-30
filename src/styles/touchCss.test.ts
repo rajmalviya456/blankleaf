@@ -22,4 +22,9 @@ describe('touch-sized CSS', () => {
     const rows = blocks(TOUCH_QUERY).find((b) => b.includes('cm-tooltip-autocomplete'))
     expect(rows).toMatch(/min-height:\s*44px/)
   })
+
+  it('gives spelling fixes a 44px target', () => {
+    const rows = blocks(TOUCH_QUERY).find((b) => b.includes('np-spell-tip'))
+    expect(rows).toMatch(/\.np-spell-tip button\s*\{[^}]*min-height:\s*44px/)
+  })
 })
