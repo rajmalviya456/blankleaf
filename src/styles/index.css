@@ -773,6 +773,11 @@ input[type='search']::-webkit-search-decoration {
   top: 0;
   left: 0;
   visibility: hidden;
+  /* At the size it prints at: text isn't drawn quite in proportion at every size. */
+  font-size: 11pt;
+}
+#print-root[data-measuring] .md-preview {
+  font-size: inherit;
 }
 #print-root[data-measuring] .katex-display {
   width: max-content;
@@ -885,8 +890,10 @@ input[type='search']::-webkit-search-decoration {
   .md-preview .katex-display {
     container-type: inline-size;
   }
+  /* 90%, not all of it: drawn smaller, text isn't quite in proportion (on Linux it runs up to
+     5% wider at 5–10px), and a formula a little narrower than the page beats one off its edge. */
   .md-preview .katex-display math {
-    font-size: min(1em, 100cqi / var(--formula-width));
+    font-size: min(1em, 90cqi / var(--formula-width));
   }
   /* What the screen says about drawing formulas and diagrams isn't part of the note. */
   .md-math-error,

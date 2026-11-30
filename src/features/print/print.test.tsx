@@ -312,7 +312,7 @@ describe('print styles', () => {
     expect(printed('.md-preview .katex-display')).toMatch(/overflow:\s*visible;/)
     expect(printed('.md-preview .katex-display')).toMatch(/container-type:\s*inline-size;/)
     expect(printed('.md-preview .katex-display math')).toMatch(
-      /font-size:\s*min\(1em,\s*100cqi \/ var\(--formula-width\)\);/,
+      /font-size:\s*min\(1em,\s*90cqi \/ var\(--formula-width\)\);/,
     )
   })
 

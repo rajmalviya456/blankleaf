@@ -104,15 +104,17 @@ test('Markdown prints at 11pt, long links wrap and a wide formula fits the page'
   expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   const fit = await page.locator('#print-root .katex-display').evaluate((box) => {
     const math = box.querySelector('math')!
+    const parts = [...math.querySelectorAll('*')].map((e) => e.getBoundingClientRect())
+    const page = box.getBoundingClientRect()
     return {
-      page: box.getBoundingClientRect().right,
-      formula: math.getBoundingClientRect().right,
-      ink: Math.max(...[...math.querySelectorAll('*')].map((e) => e.getBoundingClientRect().right)),
+      left: Math.min(...parts.map((r) => r.left)) - page.left,
+      right: page.right - Math.max(...parts.map((r) => r.right)),
       shrunk: parseFloat(getComputedStyle(math).fontSize) < 14.6,
     }
   })
   expect(fit.shrunk).toBe(true)
-  expect(fit.ink).toBeLessThanOrEqual(fit.page + 0.5)
+  expect(fit.left).toBeGreaterThanOrEqual(-0.5)
+  expect(fit.right).toBeGreaterThanOrEqual(-0.5)
 })
 
 test('a share link’s page prints the note’s whole text', async ({ page, context }) => {
