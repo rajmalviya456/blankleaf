@@ -3,6 +3,8 @@ import { createStore } from 'zustand'
 export interface CompareSide {
   label: string
   text: string
+  /** The note it's from, when it's another note (not an earlier version). */
+  noteId?: string
 }
 
 interface CompareState {
