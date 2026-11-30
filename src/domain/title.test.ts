@@ -135,3 +135,12 @@ describe('titles from a line with angle brackets', () => {
     expect(title('Press <kbd>Ctrl</kbd>')).toBe('Press Ctrl')
   })
 })
+
+describe('a title after a comment', () => {
+  it('starts after the comment, whichever way it ends', () => {
+    for (const end of ['-->', '--!>'])
+      expect(displayTitle({ title: null, content: `<!--\nold\n${end}Trip plan` }), end).toBe(
+        'Trip plan',
+      )
+  })
+})

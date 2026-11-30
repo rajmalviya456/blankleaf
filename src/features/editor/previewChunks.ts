@@ -26,11 +26,14 @@ const MATH = /^ {0,3}(\${2,})(.*)/
  * <pre>, <script>, <style> or <textarea> until any of their end tags.
  */
 const RAW_HTML = /^ {0,3}<(?:(!--)|(?:pre|script|style|textarea)(?=[\s>]|$))/i
-const COMMENT_END = /-->/
+/** A comment's end: `-->`, or `--!>`, which browsers take as one too. */
+const COMMENT_END = /--!?>/
 const TAG_END = /<\/(?:pre|script|style|textarea)>/i
-/** Elements whose start and end tags join the Markdown between them (`<details>…</details>`). */
-const OPEN_TAG = /<(?:details|div|table|blockquote|figure)\b/gi
-const CLOSE_TAG = /<\/(?:details|div|table|blockquote|figure)>/gi
+/**
+ * Elements whose start and end tags join the Markdown between them (`<details>…</details>`),
+ * read along a line with the code spans and comments that hide them (their tags are text).
+ */
+const LINE_TOKENS = /`+[^`]*`+|<!--|<(\/?)(?:details|div|table|blockquote|figure)\b/gi
 
 /**
  * Chunks of about `target` characters, cut only at a blank line outside code, math, HTML
@@ -74,9 +77,15 @@ export function previewChunks(text: string, target = TARGET_CHARS): Chunk[] {
     } else if (h && !(h[1] ? COMMENT_END : TAG_END).test(line)) {
       html = h[1] ? COMMENT_END : TAG_END
     } else {
-      // Tags in `code` or in a comment are text, not HTML.
-      const tags = line.replace(/`+[^`]*`+|<!--.*?-->/g, '')
-      elements += (tags.match(OPEN_TAG)?.length ?? 0) - (tags.match(CLOSE_TAG)?.length ?? 0)
+      // Tags in `code` or in a comment are text, not HTML: count the rest.
+      for (const t of line.matchAll(LINE_TOKENS)) {
+        if (t[0] === '<!--') {
+          // A comment that ends on this line: carry on after it; one that doesn't hides the rest.
+          const close = COMMENT_END.exec(line.slice((t.index ?? 0) + 4))
+          if (!close) break
+          LINE_TOKENS.lastIndex = (t.index ?? 0) + 4 + close.index + close[0].length
+        } else if (t[0][0] === '<') elements += t[1] ? -1 : 1
+      }
       if (elements < 0) elements = 0
       if (
         !line.trim() &&

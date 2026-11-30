@@ -70,9 +70,18 @@ describe('previewChunks', () => {
     return text
   }
 
+  it('ends a comment at --!> as browsers do, and chunks the text after it again', () => {
+    const text = `<!--\n\nhidden\n\n--!>\n\n${filler(9000)}\n\n${filler(9000)}\n\nLater`
+    const chunks = previewChunks(text)
+    expect(chunks.length).toBeGreaterThan(1)
+    expect(chunks.at(-1)!.text).not.toContain('<!--')
+  })
+
   it('never ends a chunk inside an HTML comment or an HTML block that spans blank lines', () => {
     for (const [open, close] of [
       ['<!--', '-->'],
+      // Browsers end a comment at --!> too.
+      ['<!--', '--!>'],
       ['<pre>', '</pre>'],
       ['<script>', '</script>'],
       ['<style>', '</style>'],

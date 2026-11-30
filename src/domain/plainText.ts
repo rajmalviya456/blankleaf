@@ -51,7 +51,9 @@ const HEADING = /^#{1,6}(?:[ \t]+|$)/
 const CLOSING_HASHES = /(?:^|[ \t]+)#+[ \t]*$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 /** A comment that goes on past its first line. */
-const COMMENT_START = /^ {0,3}<!--(?!.*-->)/
+/** A line that opens or closes a code fence. */
+const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})/
+const COMMENT_START = /^ {0,3}<!--(?!.*--!?>)/
 
 /** A line of Markdown as plain words (a line on its own: see shownLines for code blocks). */
 export function plainLine(line: string): string {
@@ -202,9 +204,9 @@ function lineReader(code: boolean): (raw: string) => { text: string; code: boole
     if (code) return { text: raw.trim(), code }
     if (comment) {
       // The preview shows nothing of a comment, but does show what follows it on its last line.
-      const end = raw.indexOf('-->')
-      if (end >= 0) comment = false
-      return { text: end < 0 ? '' : plainLine(raw.slice(end + 3)), code: false }
+      const end = /--!?>/.exec(raw)
+      if (end) comment = false
+      return { text: end ? plainLine(raw.slice(end.index + end[0].length)) : '', code: false }
     }
     const f = FENCE.exec(raw)
     if (fence) {
@@ -271,8 +273,8 @@ export function plainExcerpt(note: NoteText, at: number, length: number, size: n
   const read = lineReader(code)
   // Fences and comments before the window say whether it starts inside code or a comment.
   if (!code)
-    for (const m of content.slice(0, from).matchAll(/^ {0,3}(?:`{3,}|~{3,}|<!--).*$|^.*-->.*$/gm))
-      read(m[0])
+    for (const line of content.slice(0, from).split('\n'))
+      if (FENCE_LINE.test(line) || line.includes('<!--') || /--!?>/.test(line)) read(line)
   let text = ''
   let pos = 0
   for (let start = from; start <= to;) {
