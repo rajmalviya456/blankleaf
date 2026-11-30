@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!--
+      What the page may load: its own files, and the sharing service (PeerJS's server) to find
+      the other browser. The inline script below is allowed by its hash: change it and the hash
+      changes too (src/contentSecurityPolicy.test.ts says what it is). The dev server leaves
+      this out, since it adds scripts of its own (see vite.config.ts).
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'sha256-zW7j593YfKgaMQaKP0QfyyjeBL1q/sm1SQFcSjP4bEE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
+    />
     <title>Blankleaf — Free Online Notepad with Tabs, Markdown &amp; Autosave</title>
     <meta
       name="description"
@@ -76,16 +86,20 @@
       // Set the theme before first paint, so dark mode never flashes white.
       ;(function () {
         var saved = null
+        // A share link, or the share page this tab is reloading: that opens, not the notepad.
+        var share = location.hash.indexOf('#/s/') === 0
         try {
           saved = localStorage.getItem('blankleaf:theme')
+          share = share || !!sessionStorage.getItem('blankleaf:open-share')
         } catch (e) {}
         var dark =
           saved === 'dark' ||
           (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.dataset.theme = dark ? 'dark' : 'light'
         // Never opened here before (nothing saved yet): the app will open the welcome note, so
-        // the instant first paint shows its opening lines rather than an empty page.
-        if (saved === null) document.documentElement.dataset.firstVisit = '1'
+        // the instant first paint shows its opening lines rather than an empty page. The share
+        // page saves nothing, so it would show them on every visit.
+        if (saved === null && !share) document.documentElement.dataset.firstVisit = '1'
         document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
         // The browser bar's colour too (it matches --bg).
         var bar = document.querySelector('meta[name="theme-color"]')
@@ -96,25 +110,25 @@
     <noscript
       ><style>#np-shell{display:none}</style></noscript
     >
-    <script type="module" crossorigin src="/blankleaf/assets/index-Do7cPG6T.js"></script>
+    <script type="module" crossorigin src="/blankleaf/assets/index-CwB8LJt2.js"></script>
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/rolldown-runtime-COiEfhsA.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/react-C-U61RdZ.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/vanilla-DZJGj1NY.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/media-CQxDfsGp.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/defaults-4nnLtmX6.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/title-CVQ1BlFv.js">
-    <link rel="modulepreload" crossorigin href="/blankleaf/assets/store-ioqLWa01.js">
-    <link rel="modulepreload" crossorigin href="/blankleaf/assets/toast-zU0jq23L.js">
-    <link rel="modulepreload" crossorigin href="/blankleaf/assets/activeView-wXzb7pNA.js">
+    <link rel="modulepreload" crossorigin href="/blankleaf/assets/store-CBBPn99Y.js">
+    <link rel="modulepreload" crossorigin href="/blankleaf/assets/toast-C0-xqPmx.js">
+    <link rel="modulepreload" crossorigin href="/blankleaf/assets/activeView-DauAq3zI.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/ime-D8YBF839.js">
-    <link rel="modulepreload" crossorigin href="/blankleaf/assets/DialogSurface-CKBDj_M-.js">
+    <link rel="modulepreload" crossorigin href="/blankleaf/assets/DialogSurface-BchEyiK3.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/createLucideIcon-OFErmN9z.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/preload-helper-D5BgwTlA.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/dist-FSOPnx9X.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/dist-D2jAS_iM.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/dexie-CFA_TWhK.js">
     <link rel="modulepreload" crossorigin href="/blankleaf/assets/dnd-pKhE8ZZl.js">
-    <link rel="stylesheet" crossorigin href="/blankleaf/assets/index-D_PzTIAZ.css">
+    <link rel="stylesheet" crossorigin href="/blankleaf/assets/index-BjFK4p3j.css">
   <link rel="manifest" href="/blankleaf/manifest.webmanifest"></head>
   <body>
     <div id="root">

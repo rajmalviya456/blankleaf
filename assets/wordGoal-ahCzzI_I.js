@@ -1,0 +1,1 @@
+function e(e){return typeof e==`number`&&Number.isInteger(e)&&e>=1&&e<=1e6?e:void 0}export{e as t};
