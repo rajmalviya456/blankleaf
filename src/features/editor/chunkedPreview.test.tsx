@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
+import { ChunkedPreview } from './MarkdownPreview'
 
 function bigNote() {
   let text = '# Big\n\n'
@@ -75,5 +76,30 @@ describe('preview of a big note', () => {
     act(() => {})
     expect(article.querySelectorAll('.md-preview .md-preview').length).toBe(0)
     expect(article).toHaveClass('md-preview')
+  })
+
+  const filler = (n: number) => {
+    let text = ''
+    for (let i = 0; text.length < n; i++) text += `Paragraph ${i} has some words.\n\n`
+    return text
+  }
+
+  it('hides a comment’s text, as a small note’s preview does', () => {
+    const { container } = render(
+      <ChunkedPreview source={`<!--\n\n${filler(9000)}Secret\n\n-->\n\nAfter`} inPlace />,
+    )
+    expect(container.textContent).not.toContain('Secret')
+    expect(container.textContent).toContain('After')
+  })
+
+  it('gives repeated headings ids unique across the whole note, as GitHub does', () => {
+    const source = `## Notes\n\n${filler(9000)}## Notes\n\n${filler(9000)}## Notes\n\nEnd`
+    const { container } = render(<ChunkedPreview source={source} inPlace />)
+    expect(container.querySelectorAll('.md-preview').length).toBeGreaterThan(2)
+    expect([...container.querySelectorAll('h2')].map((h) => h.id)).toEqual([
+      'user-content-notes',
+      'user-content-notes-1',
+      'user-content-notes-2',
+    ])
   })
 })

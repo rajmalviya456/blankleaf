@@ -45,6 +45,52 @@ describe('fileToNote', () => {
   })
 })
 
+describe('fileToNote names', () => {
+  it('drops only an extension, not the rest of a name with a dot in it', () => {
+    expect(fileToNote('Dr. Smith notes', 'x', 1, DEFAULT_SETTINGS).title).toBe('Dr. Smith notes')
+    expect(fileToNote('notes.txt', 'x', 1, DEFAULT_SETTINGS).title).toBe('notes')
+    expect(fileToNote('v2. plan.md', 'x', 1, DEFAULT_SETTINGS).title).toBe('v2. plan')
+  })
+})
+
+describe('noteFileBase', () => {
+  const draft = newNoteDraft(1, DEFAULT_SETTINGS)
+  const base = (title: string) => noteFileBase({ ...draft, title })
+
+  it('leaves out control characters', () => {
+    expect(base('Name\tAge')).toBe('Name Age')
+    expect(base('a\u0000b')).toBe('a b')
+    expect(base('a\u0085b\u007f')).toBe('a b')
+  })
+
+  it('leaves out direction marks and zero-widths, so a name can’t read backwards', () => {
+    expect(base('\u202Egnp.exe')).toBe('gnp.exe')
+    for (const mark of ['\u202A', '\u202B', '\u202C', '\u202D', '\u2066', '\u2067', '\u2068'])
+      expect(base(`a${mark}b\u2069`), JSON.stringify(mark)).toBe('ab')
+    expect(base('a\u200Eb\u200Fc\u200Bd\uFEFF')).toBe('abcd')
+    // An emoji's joiners are part of it.
+    expect(base('👩‍👩‍👧 trip')).toBe('👩‍👩‍👧 trip')
+  })
+
+  it('makes no hidden dot-files, and no names ending in a dot or a space', () => {
+    expect(base('...and then')).toBe('and then')
+    expect(base('. hidden')).toBe('hidden')
+    expect(base('The end...')).toBe('The end')
+    expect(base('a\u0000')).toBe('a')
+    expect(base('...')).toBe('Untitled')
+  })
+
+  it('never uses a name Windows reserves for devices', () => {
+    for (const name of ['CON', 'prn', 'Aux', 'NUL', 'COM1', 'com9', 'LPT1', 'lpt9'])
+      expect(base(name).toLowerCase(), name).not.toBe(name.toLowerCase())
+    expect(base('con.txt')).not.toMatch(/^con\./i)
+    expect(base('nul.tar.gz')).not.toMatch(/^nul\./i)
+    // Names that only start like one are fine.
+    expect(base('Console')).toBe('Console')
+    expect(base('COM10')).toBe('COM10')
+  })
+})
+
 describe('noteExportFile', () => {
   const draft = newNoteDraft(1, DEFAULT_SETTINGS)
   it('picks a file name and extension from title and format', () => {

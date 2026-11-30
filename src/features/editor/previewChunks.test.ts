@@ -63,4 +63,38 @@ describe('previewChunks', () => {
       expect(previewChunks(text, 100).some((c) => c.text.includes(block))).toBe(true)
     }
   })
+
+  const filler = (n: number) => {
+    let text = ''
+    for (let i = 0; text.length < n; i++) text += `Paragraph ${i} has some words.\n\n`
+    return text
+  }
+
+  it('never ends a chunk inside an HTML comment or an HTML block that spans blank lines', () => {
+    for (const [open, close] of [
+      ['<!--', '-->'],
+      ['<pre>', '</pre>'],
+      ['<script>', '</script>'],
+      ['<style>', '</style>'],
+      ['<details>', '</details>'],
+      ['<div align="center">', '</div>'],
+    ]) {
+      const text = `${open}\n\n${filler(9000)}Secret\n\n${close}\n\nAfter`
+      const chunks = previewChunks(text)
+      expect(
+        chunks.some((c) => c.text.includes(open) && c.text.includes(close)),
+        open,
+      ).toBe(true)
+      expect(chunks.map((c) => c.text).join('')).toBe(text)
+    }
+    // A fence inside a comment opens nothing: the chunk after the comment can still be cut.
+    const text = `<!--\n\`\`\`\n-->\n\n${filler(9000)}`
+    expect(previewChunks(text).length).toBeGreaterThan(1)
+  })
+
+  it('doesn’t end a code block at a fence line with an info string, like the preview', () => {
+    const block = '```\ncode\n\n' + `${filler(5000)}\`\`\`js\n\n${filler(5000)}\`\`\``
+    const text = `Intro\n\n${block}\n\nOutro`
+    expect(previewChunks(text).some((c) => c.text.includes(block))).toBe(true)
+  })
 })

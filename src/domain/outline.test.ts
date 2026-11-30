@@ -17,6 +17,10 @@ describe('outline', () => {
     expect(outline(text).map((h) => h.text)).toEqual(['Real', 'After'])
   })
 
+  it('doesn’t end a code block at a fence line with an info string', () => {
+    expect(outline('```\ncode\n```js\n# not a heading\n```\n')).toEqual([])
+  })
+
   it('ignores hashtags and #s without a space', () => {
     expect(outline('#tag\n#hashtag text\n####### seven\n  # indented')).toEqual([
       { level: 1, text: 'indented', from: '#tag\n#hashtag text\n####### seven\n'.length },

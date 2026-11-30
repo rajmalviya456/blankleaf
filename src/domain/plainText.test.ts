@@ -55,11 +55,28 @@ describe('plainLine', () => {
       'a ~ b ~ c, ~5 minutes, ~/dir/~x',
       '*nix and **kwargs',
       'C:\\Users\\me',
-      '#hashtag [draft] a <b> c',
+      '#hashtag [draft] a < b, I <3 it, List<3>',
       '-5 degrees, 3.14 is pi, +1',
       '->',
     ])
       expect(plainLine(text)).toBe(text)
+  })
+})
+
+describe('HTML in a note', () => {
+  it('shows its text, as the preview does', () => {
+    expect(plainLine('<kbd>Ctrl</kbd> + <kbd>S</kbd> saves')).toBe('Ctrl + S saves')
+    expect(plainLine('Before <!-- a note to self --> after')).toMatch(/^Before +after$/)
+    expect(plainLine('a < b > c')).toBe('a < b > c')
+  })
+
+  it('skips a comment over several lines in excerpts', () => {
+    const note = { content: '<!--\nhidden words\n-->\nshown words' }
+    expect([...shownLines(note)].map((l) => l.text)).toEqual(['', '', '', 'shown words'])
+    expect(plainExcerpt(note, note.content.indexOf('shown'), 5, 40)).toBe('shown words')
+    // Starting inside the comment, too.
+    const long = { content: `<!--\n${'hidden words\n'.repeat(20)}-->\nshown words` }
+    expect(plainExcerpt(long, long.content.indexOf('shown'), 5, 12)).not.toContain('hidden')
   })
 })
 
