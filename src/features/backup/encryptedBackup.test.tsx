@@ -92,7 +92,8 @@ describe('exporting a backup', () => {
     await user.type(within(d).getByLabelText('Backup password'), PASSWORD)
     await user.type(within(d).getByLabelText('Repeat password'), 'something else')
     expect(save).toBeDisabled()
-    expect(d).toHaveTextContent('The passwords don’t match')
+    // Once typing pauses.
+    await waitFor(() => expect(d).toHaveTextContent('The passwords don’t match'))
   })
 
   it('can still save without a password, after a warning', async () => {

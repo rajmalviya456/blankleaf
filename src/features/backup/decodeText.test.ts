@@ -6,6 +6,11 @@ import { decodeText } from './decodeText'
 
 const bytes = (name: string, ...b: number[]) => new File([Uint8Array.from(b)], name)
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]
+/** Every character Windows-1252 has, at the byte it saves it as. */
+const ANSI = new TextDecoder('windows-1252').decode(Uint8Array.from({ length: 256 }, (_, i) => i))
+/** The file an older Windows program (“ANSI”) saves this text as. */
+const ansi = (text: string) =>
+  new File([Uint8Array.from([...text], (c) => ANSI.indexOf(c))], 'a.txt')
 
 describe('decodeText', () => {
   it('reads UTF-16 marked with a byte order mark (PowerShell 5.1, Excel “Unicode Text”)', async () => {
@@ -34,6 +39,22 @@ describe('decodeText', () => {
     expect(await decodeText(bytes('q.txt', 0x93, 0x68, 0x69, 0x94, 0x20, 0x80, 0x35))).toBe(
       '“hi” €5',
     )
+  })
+
+  it('reads Windows-1252 text even where two of its letters happen to be valid UTF-8', async () => {
+    // ß then “ is DF 93, one valid UTF-8 character (ߓ); every other accented letter isn’t.
+    const german = '„Viel Spaß“ – schöne Grüße'
+    expect(await decodeText(ansi(german))).toBe(german)
+    // So are É then », and É before a no-break space.
+    const french = 'Le «CAFÉ» est fermé.'
+    expect(await decodeText(ansi(french))).toBe(french)
+    const spaced = '«\u00a0Bon ÉTÉ\u00a0!\u00a0» — à bientôt'
+    expect(await decodeText(ansi(spaced))).toBe(spaced)
+  })
+
+  it('keeps a � the file itself holds', async () => {
+    const text = 'Lost in an old copy: ��'
+    expect(await decodeText(new File([text], 'r.txt'))).toBe(text)
   })
 })
 

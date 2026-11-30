@@ -1,17 +1,74 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useStore } from 'zustand'
+import { DEFAULT_SETTINGS } from '../../domain/defaults'
+import { getStore, useAppStore } from '../../store/store'
 import { toast } from '../../ui/toast'
 import { applyImport, unlockImport } from './actions'
+import { sameSettings, type ImportPlan } from './backup'
 import { importStore } from './importStore'
 import { DialogSurface } from '../../ui/DialogSurface'
 
 const plural = (n: number, word: string) => (n === 1 ? word : `${word}s`)
 
-/** Summary of what a backup import will change, with an explicit Import button. */
+/**
+ * The toast once a backup is in: how many notes came, how many went to Trash, whether its
+ * settings came too, and the tabs that closed.
+ */
+function importedMessage(
+  count: number,
+  trashed: number,
+  closed: number,
+  settings: boolean,
+): string {
+  if (!count && settings) return 'Settings restored.'
+  const where = !trashed ? '' : trashed === count ? ' to Trash' : `, ${trashed} of them to Trash`
+  const tabs = closed ? ` ${closed} open ${plural(closed, 'tab')} closed.` : ''
+  const restored = settings ? ' Settings restored.' : ''
+  return `Imported ${count} ${plural(count, 'note')}${where}.${restored}${tabs}`
+}
+
+/**
+ * Summary of what a backup import will change, with an explicit Import button. Backups picked
+ * together come one after another, each in a dialog of its own.
+ */
 export function ImportDialog() {
-  const { open, fileName, plan, error, encrypted, close } = useStore(importStore)
+  const { open, fileName, shown, at, of, close } = useStore(importStore)
+
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogSurface
+          // Described by the summary, the password it needs, or why it can't be read (below).
+          className="fixed left-1/2 top-[20vh] z-50 w-[min(400px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg-elev p-4 shadow-2xl outline-none"
+        >
+          <Dialog.Title className="text-sm font-medium text-fg">
+            {of > 1 ? `Import backup ${at} of ${of}` : 'Import backup'}
+          </Dialog.Title>
+          <p className="mt-0.5 truncate text-ui-11.5 text-fg-faint">{fileName}</p>
+          {/* Each backup shown starts fresh, however the last one was closed. */}
+          <Contents key={shown} />
+        </DialogSurface>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+/** The backup's summary and its Import button, or its password, or why it can't be read. */
+function Contents() {
+  const { plan, error, encrypted, close } = useStore(importStore)
   const [restoreDeleted, setRestoreDeleted] = useState(false)
+  // Offered when they differ from the ones here, as the backup is shown (once they're in, they
+  // don't). Ticked where nothing would be lost: this browser still has its first settings, as
+  // when it's new or was just cleared.
+  const [offerSettings] = useState(
+    () => plan !== null && !sameSettings(plan.settings, getStore().getState().settings),
+  )
+  const [restoreSettings, setRestoreSettings] = useState(() =>
+    sameSettings(getStore().getState().settings, DEFAULT_SETTINGS),
+  )
+  const settingsToo = offerSettings && restoreSettings
   const [password, setPassword] = useState('')
   const [wrong, setWrong] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -23,88 +80,122 @@ export function ImportDialog() {
     setWrong(!ok)
     if (ok) setPassword('')
   }
+  const [importing, setImporting] = useState(false)
+  // Set at once, so a second click before the button redraws finds it too.
+  const busy = useRef(false)
+  const runImport = async (plan: ImportPlan) => {
+    if (busy.current) return
+    busy.current = true
+    setImporting(true)
+    try {
+      const before = getStore().getState()
+      const count = await applyImport(plan, restoreDeleted, settingsToo)
+      // Closed while it ran, the next backup may be showing now: that one stays open.
+      if (importStore.getState().plan === plan) close()
+      // What went to Trash with it, and the tabs that closed as it did.
+      const { notes } = getStore().getState()
+      const ids = [...plan.add, ...plan.update, ...(restoreDeleted ? plan.deletedRestorable : [])]
+      const trashed = ids.filter(
+        (n) => notes[n.id]?.deletedAt != null && before.notes[n.id]?.deletedAt == null,
+      )
+      const closed = trashed.filter((n) => before.session.openTabIds.includes(n.id))
+      toast(importedMessage(count, trashed.length, closed.length, settingsToo))
+    } finally {
+      busy.current = false
+      setImporting(false)
+    }
+  }
 
   const nothing = plan && !plan.add.length && !plan.update.length && !plan.deletedRestorable.length
+  // Notes in Trash in the backup go to Trash here, closing their tabs: they're not "new".
+  const toTrash = new Set(plan?.toTrash)
+  const added = plan ? plan.add.filter((n) => !toTrash.has(n.id)).length : 0
+  const updated = plan ? plan.update.filter((n) => !toTrash.has(n.id)).length : 0
+  const closing = useAppStore(
+    (s) => plan?.toTrash.filter((id) => s.session.openTabIds.includes(id)).length ?? 0,
+  )
 
   return (
-    <Dialog.Root
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) {
-          close()
-          setRestoreDeleted(false)
-          setPassword('')
-          setWrong(false)
-        }
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
-        <DialogSurface
-          aria-describedby={undefined}
-          className="fixed left-1/2 top-[20vh] z-50 w-[min(400px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg-elev p-4 shadow-2xl outline-none"
+    <>
+      {encrypted ? (
+        <form
+          className="mt-3 space-y-2 text-ui-12.5 text-fg-muted"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void unlock()
+          }}
         >
-          <Dialog.Title className="text-sm font-medium text-fg">Import backup</Dialog.Title>
-          <p className="mt-0.5 truncate text-ui-11.5 text-fg-faint">{fileName}</p>
-
-          {encrypted ? (
-            <form
-              className="mt-3 space-y-2 text-ui-12.5 text-fg-muted"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void unlock()
+          <Dialog.Description>
+            This backup is encrypted. Enter the backup password it was saved with.
+          </Dialog.Description>
+          <label className="block text-ui-12">
+            Backup password
+            <input
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value)
+                setWrong(false)
               }}
-            >
-              <p>This backup is encrypted. Enter the backup password it was saved with.</p>
-              <label className="block text-ui-12">
-                Backup password
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  autoFocus
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value)
-                    setWrong(false)
-                  }}
-                  className="mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11"
-                />
-              </label>
-              {wrong && (
-                <p role="alert" className="text-danger">
-                  Wrong password. Try again.
-                </p>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
-                <Dialog.Close className="rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover">
-                  Cancel
-                </Dialog.Close>
-                <button
-                  type="submit"
-                  disabled={!password || opening}
-                  className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40"
-                >
-                  {opening ? 'Opening…' : 'Open backup'}
-                </button>
-              </div>
-            </form>
-          ) : error ? (
-            <p role="alert" className="mt-3 text-ui-12.5 text-danger">
-              {error} Nothing was changed.
+              className="mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11"
+            />
+          </label>
+          {wrong && (
+            <p role="alert" className="text-danger">
+              Wrong password. Try again.
             </p>
-          ) : plan ? (
-            <div className="mt-3 space-y-2 text-ui-12.5 text-fg-muted">
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Dialog.Close className="rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover max-sm:min-h-11">
+              Cancel
+            </Dialog.Close>
+            <button
+              type="submit"
+              disabled={!password || opening}
+              className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 max-sm:min-h-11"
+            >
+              {opening ? 'Opening…' : 'Open backup'}
+            </button>
+          </div>
+        </form>
+      ) : error ? (
+        <Dialog.Description role="alert" className="mt-3 text-ui-12.5 text-danger">
+          {error} Nothing was changed.
+        </Dialog.Description>
+      ) : plan ? (
+        <div className="mt-3 space-y-2 text-ui-12.5 text-fg-muted">
+          <Dialog.Description asChild>
+            <div className="space-y-2">
               <ul className="space-y-0.5">
-                {plan.add.length > 0 && (
+                {added > 0 && (
                   <li>
-                    <strong className="text-fg">{plan.add.length} new</strong>{' '}
-                    {plural(plan.add.length, 'note')} will be added
+                    <strong className="text-fg">{added} new</strong> {plural(added, 'note')} will be
+                    added
                   </li>
                 )}
-                {plan.update.length > 0 && (
+                {updated > 0 && (
                   <li>
-                    <strong className="text-fg">{plan.update.length} updated</strong> — the backup
-                    copy is newer
+                    <strong className="text-fg">{updated} updated</strong> — the backup copy is
+                    newer
+                  </li>
+                )}
+                {toTrash.size > 0 && (
+                  <li>
+                    <strong className="text-fg">
+                      {toTrash.size} {toTrash.size === 1 ? 'goes' : 'go'} to Trash
+                    </strong>{' '}
+                    — {toTrash.size === 1 ? 'it’s' : 'they’re'} in Trash in the backup
+                  </li>
+                )}
+                {closing > 0 && (
+                  <li>
+                    {toTrash.size === 1
+                      ? 'It’s open here: its tab will close'
+                      : closing === 1
+                        ? '1 of them is open here: its tab will close'
+                        : `${closing} of them are open here: their tabs will close`}
                   </li>
                 )}
                 {plan.olderSkipped > 0 && (
@@ -112,48 +203,60 @@ export function ImportDialog() {
                 )}
                 {plan.unchanged > 0 && <li>{plan.unchanged} already up to date</li>}
               </ul>
-              {plan.deletedRestorable.length > 0 && (
-                <label className="flex items-start gap-2 rounded-md bg-bg-sunken p-2">
-                  <input
-                    type="checkbox"
-                    checked={restoreDeleted}
-                    onChange={(e) => setRestoreDeleted(e.target.checked)}
-                    className="mt-0.5 accent-[var(--accent)]"
-                  />
-                  <span>
-                    Also restore {plan.deletedRestorable.length}{' '}
-                    {plural(plan.deletedRestorable.length, 'note')} you permanently deleted here
-                  </span>
-                </label>
-              )}
               {nothing && !plan.deletedRestorable.length && (
-                <p>Everything in this backup is already here.</p>
+                <p>
+                  {offerSettings
+                    ? 'Every note in this backup is already here.'
+                    : 'Everything in this backup is already here.'}
+                </p>
               )}
             </div>
-          ) : null}
+          </Dialog.Description>
+          {plan.deletedRestorable.length > 0 && (
+            <label className="flex items-start gap-2 rounded-md bg-bg-sunken p-2 max-sm:min-h-11">
+              <input
+                type="checkbox"
+                checked={restoreDeleted}
+                onChange={(e) => setRestoreDeleted(e.target.checked)}
+                className="mt-0.5 accent-[var(--accent)]"
+              />
+              <span>
+                Also restore {plan.deletedRestorable.length}{' '}
+                {plural(plan.deletedRestorable.length, 'note')} you permanently deleted here
+              </span>
+            </label>
+          )}
+          {offerSettings && (
+            <label className="flex items-start gap-2 rounded-md bg-bg-sunken p-2 max-sm:min-h-11">
+              <input
+                type="checkbox"
+                checked={restoreSettings}
+                onChange={(e) => setRestoreSettings(e.target.checked)}
+                className="mt-0.5 accent-[var(--accent)]"
+              />
+              <span>Also restore settings (theme, fonts, …)</span>
+            </label>
+          )}
+        </div>
+      ) : null}
 
-          <div className={encrypted ? 'hidden' : 'mt-4 flex justify-end gap-2'}>
-            <Dialog.Close className="rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover">
-              {error || nothing ? 'Close' : 'Cancel'}
-            </Dialog.Close>
-            {plan && !error && (
-              <button
-                type="button"
-                disabled={Boolean(nothing) && !restoreDeleted}
-                onClick={async () => {
-                  const count = await applyImport(plan, restoreDeleted)
-                  close()
-                  setRestoreDeleted(false)
-                  toast(`Imported ${count} note${count === 1 ? '' : 's'}.`)
-                }}
-                className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40"
-              >
-                Import
-              </button>
-            )}
-          </div>
-        </DialogSurface>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <div className={encrypted ? 'hidden' : 'mt-4 flex justify-end gap-2'}>
+        <Dialog.Close className="rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover max-sm:min-h-11">
+          {error || (nothing && !offerSettings) ? 'Close' : 'Cancel'}
+        </Dialog.Close>
+        {plan && !error && (
+          <button
+            type="button"
+            disabled={Boolean(nothing) && !restoreDeleted && !settingsToo}
+            // While it works it's only marked unavailable: `disabled` would throw focus off it.
+            aria-disabled={importing || undefined}
+            onClick={() => void runImport(plan)}
+            className="rounded-md border border-transparent bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 aria-disabled:opacity-40 max-sm:min-h-11"
+          >
+            {importing ? 'Importing…' : 'Import'}
+          </button>
+        )}
+      </div>
+    </>
   )
 }

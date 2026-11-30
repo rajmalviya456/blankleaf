@@ -18,8 +18,8 @@ test('keeps an encrypted backup in the chosen folder, and remembers it', async (
   const settings = page.getByRole('dialog', { name: 'Settings' })
   await settings.getByRole('button', { name: 'Choose folder…' }).click()
   const protect = page.getByRole('dialog', { name: 'Protect your backups with a password' })
-  await protect.getByLabel('Backup password').fill('pw')
-  await protect.getByLabel('Repeat password').fill('pw')
+  await protect.getByLabel('Backup password').fill('tulip river 42')
+  await protect.getByLabel('Repeat password').fill('tulip river 42')
   await protect.getByRole('button', { name: 'Turn on encrypted backup' }).click()
   await expect(settings).toContainText('Saving to “Backups”, encrypted')
 
@@ -27,8 +27,11 @@ test('keeps an encrypted backup in the chosen folder, and remembers it', async (
     page.evaluate(async () => {
       const root = await navigator.storage.getDirectory()
       const dir = await root.getDirectoryHandle('Backups')
-      const file = await dir.getFileHandle('blankleaf-backup-latest.json')
-      return (await file.getFile()).text()
+      // Each browser saves under its own id: blankleaf-backup-latest-<id>.json.
+      for await (const name of dir.keys())
+        if (/^blankleaf-backup-latest-[a-z0-9]+\.json$/.test(name))
+          return (await (await dir.getFileHandle(name)).getFile()).text()
+      return ''
     })
   await expect.poll(read).toContain('"encrypted"')
   expect(await read()).not.toContain('safe in the folder')

@@ -35,13 +35,43 @@ const MIME: Record<string, string> = {
   js: 'text/javascript',
 }
 
-/** The note's title, safe to use as a file name. */
+/** Most systems allow 255 bytes (UTF-8) in a file name, extension included. */
+const NAME_BYTES = 255
+/** Kept free after a title for its extension, such as ".md", ".docx" or ".dockerfile". */
+const EXTENSION_BYTES = 16
+
+const utf8 = new TextEncoder()
+const graphemes =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null
+
+/** The start of `text` that fits in `max` bytes, cut between characters as people see them. */
+function cutToBytes(text: string, max: number): string {
+  if (utf8.encode(text).length <= max) return text
+  // An emoji or a letter with its accent is kept whole or left out, never split.
+  const parts = graphemes ? Array.from(graphemes.segment(text), (s) => s.segment) : text
+  let cut = ''
+  let used = 0
+  for (const part of parts) {
+    used += utf8.encode(part).length
+    if (used > max) break
+    cut += part
+  }
+  return cut.trimEnd()
+}
+
+/** `base` and then `end` (" (2).md"), the base shortened so the name fits in 255 bytes. */
+export function fileNameWith(base: string, end: string): string {
+  return cutToBytes(base, NAME_BYTES - utf8.encode(end).length) + end
+}
+
+/** The note's title, safe to use as a file name, with room left for an extension. */
 export function noteFileBase(note: Note): string {
-  return (
-    documentTitle(note)
-      .replace(/[/\\:*?"<>|]/g, '-')
-      .trim() || 'Untitled'
-  )
+  const title = documentTitle(note)
+    .replace(/[/\\:*?"<>|]/g, '-')
+    .trim()
+  return cutToBytes(title, NAME_BYTES - EXTENSION_BYTES) || 'Untitled'
 }
 
 /** File name, type and text for exporting a single note. */

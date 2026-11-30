@@ -3,6 +3,7 @@ import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions, saveVersion, VERSIONS_KEPT } from '../../db/versionsRepo'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import { registerStorage } from '../../store/dataReset'
+import { startPersistence } from '../../store/persistence'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { toB64url } from '../share/b64'
@@ -14,6 +15,7 @@ import { isReply, type Reply } from '../share/protocol'
 import { setShareHost } from '../share/shareStore'
 import type { ShareTransport } from '../share/transport'
 import { applyImport, exportAll } from './actions'
+import * as backup from './backup'
 import { backupText, buildBackup, parseBackup, planImport } from './backup'
 import * as download from './download'
 
@@ -31,6 +33,16 @@ afterEach(async () => {
 
 const note = (id: string) => ({ ...newNoteDraft(1, DEFAULT_SETTINGS, id), content: 'now' })
 const v = (noteId: string, at: number, content = `v${at}`) => ({ noteId, at, content })
+
+/** Backups too big to import with more than the version saved at `at`, as if it were huge. */
+function roomForNewest(at: number) {
+  const real = backup.backupText
+  vi.spyOn(backup, 'backupText').mockImplementation((notes, settings, now, versions) => {
+    const newest = versions.filter((x) => x.at === at)
+    const room = new Blob([real(notes, settings, now, newest, Infinity).text]).size
+    return real(notes, settings, now, versions, room)
+  })
+}
 
 describe('version history in backups', () => {
   it('a full backup includes every note’s versions', async () => {
@@ -93,6 +105,46 @@ describe('version history in backups', () => {
     expect(small.withVersions).toBe(true)
   })
 
+  it('keeps version history in a backup well over 45 MB: importing takes up to 500 MB', () => {
+    const draft = (at: number) => v('a', at, `${at} `.padEnd(1024 * 1024, 'x'))
+    const versions = Array.from({ length: 46 }, (_, i) => draft(i + 1))
+    expect(backupText([note('a')], DEFAULT_SETTINGS, 1, versions).withVersions).toBe(true)
+  })
+
+  it('too big to import with every version, it leaves out the oldest first, and says how many', () => {
+    const notes = [note('a'), note('b')]
+    const words = (at: number) => `draft ${at} `.repeat(40)
+    const versions = [
+      v('a', 1, words(1)),
+      v('b', 4, words(4)),
+      v('a', 2, words(2)),
+      v('b', 3, words(3)),
+    ]
+    const newest = [versions[1], versions[3]]
+    // Room for the two newest, to the byte.
+    const room = new Blob([backupText(notes, DEFAULT_SETTINGS, 1, newest, Infinity).text]).size
+    const out = backupText(notes, DEFAULT_SETTINGS, 1, versions, room)
+    expect(new Blob([out.text]).size).toBeLessThanOrEqual(room)
+    expect(out).toMatchObject({ withVersions: true, leftOut: 2 })
+    const kept = parseBackup(out.text).versions?.map((x) => x.at)
+    expect(kept?.sort()).toEqual([3, 4])
+  })
+
+  it('Export says how many of the oldest versions it had to leave out', async () => {
+    const store = initStore(createAppStore())
+    const id = store.getState().newNote({ content: 'now' })
+    for (const at of [100, 200, 300])
+      await saveVersion(db, id, `draft ${at} `.repeat(40), at, { force: true })
+    roomForNewest(300)
+    const save = vi.spyOn(download, 'downloadText').mockImplementation(() => {})
+    await exportAll(1000, 'plain')
+    expect(parseBackup(save.mock.calls[0][2]).versions?.map((x) => x.at)).toEqual([300])
+    expect(toastStore.getState().toasts.at(-1)).toMatchObject({
+      msg: 'Backup saved (1 note), without the 2 oldest versions, so it stays small enough to import.',
+      tone: 'warn',
+    })
+  })
+
   it('still saves the backup if versions can’t be read', async () => {
     const store = initStore(createAppStore())
     store.getState().newNote({ content: 'now' })
@@ -121,6 +173,41 @@ describe('applying an import later', () => {
     store.getState().updateContent(id, 'typed while the dialog was open')
     await applyImport(plan, false)
     expect(store.getState().notes[id].content).toBe('typed while the dialog was open')
+  })
+
+  it('keeps the text it replaces as a version', async () => {
+    const MIN = 60_000
+    let t = 1000
+    const store = initStore(createAppStore(undefined, () => t))
+    const persistence = startPersistence(store, db, { now: () => t })
+    registerStorage(db, persistence)
+    try {
+      const id = store.getState().newNote({ content: 'first words' })
+      await persistence.flush()
+      // Two minutes later: too soon for a version of its own.
+      t += 2 * MIN
+      store.getState().updateContent(id, 'typed here, never backed up')
+      await persistence.flush()
+      // A newer copy from another device, with that device's versions.
+      const later = t + 10 * MIN
+      const theirs = { ...store.getState().notes[id], content: 'from the backup', editedAt: later }
+      const backup = parseBackup(
+        JSON.stringify(
+          buildBackup([{ ...theirs, updatedAt: later }], DEFAULT_SETTINGS, later, [
+            v(id, later - MIN, 'their draft'),
+            v(id, later, 'from the backup'),
+          ]),
+        ),
+      )
+      await applyImport(planImport(store.getState().notes, new Set(), backup), false)
+      await persistence.flush()
+      expect(store.getState().notes[id].content).toBe('from the backup')
+      expect((await listVersions(db, id)).map((x) => x.content)).toContain(
+        'typed here, never backed up',
+      )
+    } finally {
+      persistence.stop()
+    }
   })
 })
 

@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
-import { fileToNote, isProbablyBinary, noteExportFile } from './importFiles'
+import { fileToNote, isProbablyBinary, noteExportFile, noteFileBase } from './importFiles'
 
 describe('fileToNote', () => {
   it('maps extensions to formats and names to titles', () => {
@@ -59,6 +59,27 @@ describe('noteExportFile', () => {
     expect(noteExportFile({ ...draft, title: 'x', language: 'json' }).mime).toMatch(
       /^application\/json/,
     )
+  })
+
+  const bytes = (s: string) => new TextEncoder().encode(s).length
+
+  it('shortens a long title to fit a file name, extension included', () => {
+    const name = noteExportFile({ ...draft, title: 'a'.repeat(285) }).name
+    expect(name).toMatch(/^a+\.txt$/)
+    expect(bytes(name)).toBeLessThanOrEqual(255)
+    // Room is kept for an extension, so a note downloaded on its own as .docx fits too.
+    const base = noteFileBase({ ...draft, title: 'a'.repeat(285) })
+    expect(bytes(`${base}.docx`)).toBeLessThanOrEqual(255)
+  })
+
+  it('cuts between characters: an emoji or an accented letter is never split', () => {
+    const family = '👩‍👩‍👧‍👦' // one emoji, 25 bytes
+    const emoji = noteExportFile({ ...draft, title: `${family.repeat(20)} trip` }).name
+    expect(emoji).toMatch(/^(👩‍👩‍👧‍👦)+\.txt$/u)
+    expect(bytes(emoji)).toBeLessThanOrEqual(255)
+    const letters = noteExportFile({ ...draft, title: 'é'.repeat(100) }).name
+    expect(letters).toMatch(/^(é)+\.txt$/u)
+    expect(bytes(letters)).toBeLessThanOrEqual(255)
   })
 })
 
