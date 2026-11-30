@@ -40,10 +40,14 @@ describe('Note menu', () => {
       'Format: Plain text (auto)',
       'Smaller text',
       'Larger text',
-      'Find & replace',
-      'Share…',
+      'Find and replace',
+      'Share via link…',
       'Copy all text',
       'Download',
+      'Download as web page (.html)',
+      'Download as Word (.docx)',
+      'Print or save as PDF…',
+      'Readability',
       'Duplicate',
       'Pin',
       'Rename',
@@ -54,7 +58,7 @@ describe('Note menu', () => {
     const at = order.map((n) => names.indexOf(n))
     expect(at.every((i) => i >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
-    expect(within(menu).getByRole('switch', { name: 'Wrap lines' })).toBeInTheDocument()
+    expect(within(menu).getByRole('switch', { name: 'Wrap long lines' })).toBeInTheDocument()
   })
 
   it('runs actions: share opens the share dialog, copy writes the clipboard, trash moves the note', async () => {
@@ -68,7 +72,7 @@ describe('Note menu', () => {
     await user.click(within(menu).getByRole('button', { name: 'Copy all text' }))
     expect(write).toHaveBeenCalledWith('copy me')
     menu = await openMenu()
-    await user.click(within(menu).getByRole('button', { name: 'Share…' }))
+    await user.click(within(menu).getByRole('button', { name: 'Share via link…' }))
     expect(shareStore.getState().dialogNoteId).toBe(id)
     act(() => shareStore.getState().close())
     menu = await openMenu()
@@ -85,12 +89,12 @@ describe('Note menu', () => {
     expect(within(menu).getByRole('button', { name: 'Duplicate' })).toHaveClass('text-fg')
   })
 
-  it('Find & replace puts the cursor in the Find box, not back in the note', async () => {
+  it('Find and replace puts the cursor in the Find box, not back in the note', async () => {
     const { s, id, user } = setup('find me here')
     // The note is being typed in when the menu opens, so closing the menu hands focus back to it.
     await user.click(document.querySelector('.cm-content')!)
     const menu = await openMenu()
-    await user.click(within(menu).getByRole('button', { name: 'Find & replace' }))
+    await user.click(within(menu).getByRole('button', { name: 'Find and replace' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Note menu' })).toBeNull())
     await act(() => new Promise((r) => setTimeout(r, 50)))
     expect(screen.getByRole('textbox', { name: 'Find' })).toHaveFocus()
@@ -98,13 +102,13 @@ describe('Note menu', () => {
     expect(s().notes[id].content).toBe('find me here')
   })
 
-  it('Find & replace in Preview switches the note to Edit and puts the cursor in the Find box', async () => {
+  it('Find and replace in Preview switches the note to Edit and puts the cursor in the Find box', async () => {
     const { s, id, user } = setup('# Notes\nfind me here')
     act(() => s().setNoteMode(id, 'markdown'))
     act(() => phoneStore.getState().setPreview(id, true))
     expect(document.querySelector('.cm-editor')).toBeNull()
     const menu = await openMenu()
-    await user.click(within(menu).getByRole('button', { name: 'Find & replace' }))
+    await user.click(within(menu).getByRole('button', { name: 'Find and replace' }))
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Find' })).toHaveFocus())
     expect(phoneStore.getState().previewByTab[id]).toBe(false)
     // Still there once the menu has finished closing.

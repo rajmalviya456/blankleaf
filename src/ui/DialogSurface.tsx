@@ -37,10 +37,11 @@ const PLACEMENT =
 
 /**
  * Below its content, the sheet keeps the dialog's own bottom padding (--sheet-pb) and adds the
- * home bar's inset to it; never less than 0.5rem, so nothing sits on the screen's edge.
+ * home bar's inset to it, less what the keyboard covers of it; never less than 0.5rem, so nothing
+ * sits on the screen's edge. Its top is the handle's: a dialog's p-… pads only the other sides.
  */
 const SHEET =
-  'np-sheet fixed inset-x-0 bottom-[var(--kb,0px)] z-50 max-h-[calc(92dvh-var(--kb,0px))] overflow-y-auto rounded-t-2xl border-t border-border bg-bg-elev shadow-[0_-12px_40px_rgb(0_0_0/0.25)] pb-[max(0.5rem,calc(var(--sheet-pb,0px)+env(safe-area-inset-bottom)))] outline-none'
+  'np-sheet fixed inset-x-0 bottom-[var(--kb,0px)] z-50 max-h-[calc(92dvh-var(--kb,0px))] overflow-y-auto rounded-t-2xl border-t border-border bg-bg-elev shadow-[0_-12px_40px_rgb(0_0_0/0.25)] pt-0 pb-[max(0.5rem,calc(var(--sheet-pb,0px)+max(0px,env(safe-area-inset-bottom)-var(--kb,0px))))] outline-none'
 
 /** Classes that set a dialog's bottom padding, weakest first: as in Tailwind, pb-… wins. */
 const BOTTOM_PADDING = ['p', 'py', 'pb']

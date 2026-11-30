@@ -1,3 +1,4 @@
+import { EditorView } from '@codemirror/view'
 import { act, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
@@ -111,14 +112,62 @@ describe('phone toolbar dock', () => {
     expect(shell.style.getPropertyValue('--kb')).toBe('320px')
   })
 
+  it('the keyboard opening while zoomed in still lifts the dock above it', () => {
+    mockViewport(800)
+    const { s } = setup()
+    act(() => void s().newNote())
+    const shell = screen.getByTestId('phone-shell')
+    zoomViewport(2)
+    // A 320px keyboard: at 2x, what's left of the screen shows half as much of the page.
+    act(() => {
+      vv!.height = (800 - 320) / 2
+      vv!.listeners.forEach((cb) => cb())
+    })
+    expect(shell.style.getPropertyValue('--kb')).toBe('320px')
+  })
+
+  it('the keyboard closing while zoomed in lets the dock back down', () => {
+    mockViewport(800)
+    const { s } = setup()
+    act(() => void s().newNote())
+    const shell = screen.getByTestId('phone-shell')
+    resizeViewport(480)
+    expect(shell.style.getPropertyValue('--kb')).toBe('320px')
+    act(() => {
+      vv!.scale = 2
+      vv!.height = (800 - 320) / 2
+      vv!.offsetTop = 100
+      vv!.listeners.forEach((cb) => cb())
+    })
+    expect(shell.style.getPropertyValue('--kb')).toBe('320px')
+    act(() => {
+      vv!.height = 800 / 2
+      vv!.listeners.forEach((cb) => cb())
+    })
+    expect(shell.style.getPropertyValue('--kb')).toBe('0px')
+  })
+
+  it('panning around while zoomed in isn’t pulled back to the top-left', () => {
+    mockViewport(800)
+    const { s } = setup()
+    act(() => void s().newNote())
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    try {
+      zoomViewport(2, 150)
+      expect(scrollTo).not.toHaveBeenCalled()
+    } finally {
+      scrollTo.mockRestore()
+    }
+  })
+
   it('compact: note actions and text size move to the note menu', () => {
     const { s } = setup()
     act(() => void s().newNote())
     expect(toolbar()).toBeInTheDocument()
     for (const name of [
       'Copy all text',
-      'Download note',
-      'Share via link',
+      'Download',
+      'Share via link…',
       'Move to Trash',
       'Larger text',
       'Smaller text',
@@ -216,6 +265,28 @@ describe('the keyboard and the cursor', () => {
     expect(dispatch).not.toHaveBeenCalledWith(scroll)
   })
 
+  it('turning the phone with the keyboard up keeps the cursor line in view', async () => {
+    mockViewport(800)
+    media = stubMedia({ phone: true, touch: true })
+    const store = initStore(createAppStore())
+    const id = store.getState().newNote()
+    render(<App />)
+    const before = getActiveView()!
+    act(() => before.focus())
+    resizeViewport(500)
+    // Scrolled down the note, so the layout drawn next doesn't scroll to the cursor by itself.
+    act(() => store.getState().setViewState(id, { scrollTop: 400 }))
+    const dispatch = vi.spyOn(EditorView.prototype, 'dispatch')
+    try {
+      media.set({ phone: false })
+      await act(() => new Promise((r) => requestAnimationFrame(() => r(null))))
+      expect(getActiveView()).not.toBe(before)
+      expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ scrollIntoView: true }))
+    } finally {
+      dispatch.mockRestore()
+    }
+  })
+
   it('a field outside the note bringing the keyboard up doesn’t scroll the note', () => {
     mockViewport(800)
     const { s } = setup()
@@ -275,6 +346,17 @@ describe('the on-screen keyboard in the laptop layout (tablets)', () => {
     } finally {
       scrollTo.mockRestore()
     }
+  })
+
+  it('marks the page while the keyboard is up, so centred dialogs move up out of its way', () => {
+    mockViewport(800)
+    tablet()
+    const root = document.documentElement
+    expect(root).not.toHaveAttribute('data-kb')
+    resizeViewport(500)
+    expect(root).toHaveAttribute('data-kb')
+    resizeViewport(800)
+    expect(root).not.toHaveAttribute('data-kb')
   })
 
   it('leaves a laptop with a mouse alone', () => {

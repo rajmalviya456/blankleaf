@@ -159,15 +159,18 @@ Back up now and then: Settings → Data → Export, or pick a backup folder ther
 
 /**
  * Editor text size for this device: the note's own size if it has one, else Settings. Phones use
- * their own size, never below 16px.
+ * their own size, never below 16px; so do other touch screens (a tablet, a phone on its side),
+ * which iOS would otherwise zoom into as the note takes the cursor.
  */
 export function effectiveEditorFontSize(
   s: Pick<Settings, 'editorFontSize' | 'phoneEditorFontSize'>,
   phone: boolean,
   note?: Pick<Note, 'fontSize' | 'phoneFontSize'>,
+  touch = false,
 ): number {
   if (phone) return Math.max(PHONE_FONT_MIN, note?.phoneFontSize ?? s.phoneEditorFontSize)
-  return note?.fontSize ?? s.editorFontSize
+  const size = note?.fontSize ?? s.editorFontSize
+  return touch ? Math.max(PHONE_FONT_MIN, size) : size
 }
 
 /** A valid per-note text size for laptops or phones, or undefined. Also cleans backup files. */

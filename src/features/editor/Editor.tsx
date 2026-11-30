@@ -229,7 +229,13 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
           scrollIntoView: saved.scrollTop === 0 || revealing,
         })
         if (saved.scrollTop && !revealing)
-          requestAnimationFrame(() => (view.scrollDOM.scrollTop = saved.scrollTop))
+          requestAnimationFrame(() => {
+            view.scrollDOM.scrollTop = saved.scrollTop
+            // Drawn again with the on-screen keyboard up (the phone turned, swapping layouts):
+            // the note is a new height now, so bring the cursor line back above the keyboard.
+            const kb = parseFloat(document.documentElement.style.getPropertyValue('--kb'))
+            if (kb > 0 && view.hasFocus) view.dispatch({ scrollIntoView: true })
+          })
       }
       let raf = 0
       const onScroll = () => {

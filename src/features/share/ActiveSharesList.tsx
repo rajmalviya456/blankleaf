@@ -55,8 +55,9 @@ function ShareItem({
           Reconnecting to the sharing service — the link can’t be opened until then.
         </div>
       )}
-      {/* 44px tall on phones (the shares sheet), a little apart; small in the laptop popover. */}
-      <div className="flex items-center justify-end gap-1 text-ui-11 max-sm:gap-2">
+      {/* 44px tall on phones (the shares sheet), a little apart, 14px text; small in the laptop
+          popover. */}
+      <div className="flex items-center justify-end gap-1 text-ui-11 max-sm:gap-2 max-sm:text-ui-14">
         {/* Said along with the tick, and gone with it, so the next copy is said too. */}
         <span role="status" className="sr-only">
           {copied ? 'Message copied' : ''}
@@ -75,7 +76,7 @@ function ShareItem({
               toast('Couldn’t copy — open the share again to copy the link.', { tone: 'warn' })
             }
           }}
-          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-fg-muted hover:bg-bg-hover hover:text-fg max-sm:min-h-11 max-sm:px-3"
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-fg-muted hover:bg-bg-hover hover:text-fg max-sm:min-h-11 max-sm:px-3 max-sm:text-ui-14"
         >
           {copied ? <Check size={11} className="text-ok" /> : <Copy size={11} />}
           Copy message
@@ -85,7 +86,7 @@ function ShareItem({
           data-stop
           aria-label={`Stop sharing ${title}`}
           onClick={(e) => onStop(e.currentTarget)}
-          className="rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover max-sm:min-h-11 max-sm:px-3"
+          className="rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover max-sm:min-h-11 max-sm:px-3 max-sm:text-ui-14"
         >
           Stop sharing
         </button>
