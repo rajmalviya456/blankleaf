@@ -11,7 +11,7 @@ import {
   toB64Long,
   WrongPasswordError,
 } from '../lock/lockCrypto'
-import { BackupError } from './backup'
+import { BACKUP_IMPORT_MAX_BYTES, BackupError } from './backup'
 
 /** A backup password's key. This device keeps it so automatic backups stay encrypted. */
 export interface BackupKey {
@@ -40,6 +40,35 @@ const canZip = () => typeof CompressionStream !== 'undefined'
 async function through(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
   const out = new Response(bytes as BodyInit).body!.pipeThrough(stream)
   return new Uint8Array(await new Response(out).arrayBuffer())
+}
+
+/** Bytes fed in at a time, so unpacking stops soon after the limit (any one step grows ≤ 1000×). */
+const STEP = 16 * 1024
+
+/** `bytes` gunzipped, or null past `max` bytes: unpacking stops there. */
+async function gunzipAtMost(bytes: Uint8Array, max: number): Promise<Uint8Array | null> {
+  let at = 0
+  const source = new ReadableStream<Uint8Array<ArrayBuffer>>(
+    {
+      pull(c) {
+        if (at >= bytes.length) return c.close()
+        c.enqueue(bytes.slice(at, (at += STEP)))
+      },
+    },
+    { highWaterMark: 0 },
+  )
+  const reader = source.pipeThrough(new DecompressionStream('gzip')).getReader()
+  const chunks: Uint8Array<ArrayBuffer>[] = []
+  let size = 0
+  for (let r = await reader.read(); !r.done; r = await reader.read()) {
+    size += r.value.length
+    if (size > max) {
+      reader.cancel().catch(() => {})
+      return null
+    }
+    chunks.push(r.value)
+  }
+  return new Uint8Array(await new Blob(chunks).arrayBuffer())
 }
 
 export function isEncryptedBackup(text: string): boolean {
@@ -87,9 +116,14 @@ export function backupSalt(text: string): string | null {
 
 /**
  * The backup's plain text. Throws WrongPasswordError for a wrong password (or a file changed
- * since it was made), and BackupError for a file too damaged to try.
+ * since it was made), and BackupError for a file too damaged to try or too large to open: one
+ * that unpacks to more than `maxBytes` (importing's limit).
  */
-export async function decryptBackup(text: string, with_: string | BackupKey): Promise<string> {
+export async function decryptBackup(
+  text: string,
+  with_: string | BackupKey,
+  maxBytes = BACKUP_IMPORT_MAX_BYTES,
+): Promise<string> {
   let e: EncryptedFile['encrypted']
   let salt: Uint8Array
   let iv: Uint8Array
@@ -121,6 +155,10 @@ export async function decryptBackup(text: string, with_: string | BackupKey): Pr
   } catch {
     throw new WrongPasswordError('Wrong password')
   }
-  const raw = e.gzip ? await through(body, new DecompressionStream('gzip')) : body
+  const raw = e.gzip ? await gunzipAtMost(body, maxBytes) : body
+  if (!raw)
+    throw Object.assign(new BackupError('bad-schema'), {
+      message: `This backup is too large to open (over ${maxBytes / 1024 / 1024} MB unpacked).`,
+    })
   return new TextDecoder().decode(raw)
 }

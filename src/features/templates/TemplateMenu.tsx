@@ -1,6 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { getStore } from '../../store/store'
+import { viewForNote } from '../editor/activeView'
 import { useBackStackEntry } from '../phone/useBackStackEntry'
 import { newFromTemplate, TEMPLATES } from './templates'
 
@@ -17,6 +18,8 @@ export function TemplateMenu({
   // On a phone, Back closes the menu, not the tabs sheet under it, as Escape does.
   const [open, setOpen] = useState(false)
   useBackStackEntry(open, () => setOpen(false))
+  // The note just made from a template, until the menu has closed.
+  const picked = useRef<string | null>(null)
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenu.Trigger
@@ -30,6 +33,15 @@ export function TemplateMenu({
         <DropdownMenu.Content
           align="start"
           sideOffset={4}
+          // Into the new note at its end, ready to type, as New note does: not back to the
+          // button. An editor not there yet takes the focus itself as it opens.
+          onCloseAutoFocus={(e) => {
+            const id = picked.current
+            picked.current = null
+            if (!id) return
+            e.preventDefault()
+            viewForNote(id)?.focus()
+          }}
           className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-44 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
           <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint">
@@ -39,7 +51,7 @@ export function TemplateMenu({
             <DropdownMenu.Item
               key={t.id}
               onSelect={() => {
-                newFromTemplate(getStore(), t.id)
+                picked.current = newFromTemplate(getStore(), t.id)
                 onPicked?.()
               }}
               className="flex cursor-default select-none items-center rounded px-2 py-1.5 text-ui-12.5 text-fg outline-none data-[highlighted]:bg-accent-soft max-sm:min-h-11 max-sm:text-ui-15"

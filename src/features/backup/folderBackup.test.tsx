@@ -18,6 +18,7 @@ import { WELCOME_CONTENT } from '../../domain/defaults'
 import { registerStorage } from '../../store/dataReset'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
+import * as actions from './actions'
 import * as backup from './backup'
 import { parseBackup } from './backup'
 import { __setLockIterations, LOCK_ITERATIONS } from '../lock/lockCrypto'
@@ -39,6 +40,8 @@ import {
   OLD_LATEST_FILE,
   previousFile,
   resumeFolderBackup,
+  SAVE_DELAY_MS,
+  SAVE_PAUSE_MS,
   startFolderBackup,
   turnOffFolderBackup,
   type BackupFolder,
@@ -155,6 +158,36 @@ describe('automatic backup to a folder', () => {
     await waitFor(() => expect(folder.files.get(latestFile())).toContain('written later'))
   })
 
+  // Making a big backup holds the page up for a moment: never in the middle of typing.
+  it('waits for a pause in typing to save, and still saves while typing goes on and on', async () => {
+    const { folder, s } = await setup()
+    await chooseBackupFolder()
+    const id = s().session.activeTabId!
+    const saves = vi.spyOn(actions, 'buildBackupFile')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      /** A key every half second, for `ms`. */
+      const type = async (ms: number) => {
+        for (let t = 0; t < ms; t += 500) {
+          s().updateContent(id, `typed at ${Date.now()}`)
+          await vi.advanceTimersByTimeAsync(500)
+        }
+      }
+      await type(SAVE_DELAY_MS + 10_000)
+      expect(saves).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(SAVE_PAUSE_MS)
+      expect(saves).toHaveBeenCalledOnce()
+      // Ten minutes without a pause: saved every few minutes all the same.
+      await type(10 * 60_000)
+      expect(saves.mock.calls.length).toBeGreaterThanOrEqual(3)
+    } finally {
+      vi.useRealTimers()
+      saves.mockRestore()
+    }
+    await backupToFolderNow()
+    expect(folder.files.get(latestFile())).toContain(s().notes[id].content)
+  })
+
   it(`keeps only its newest ${DAILY_COPIES} automatic copies, and leaves your own files and other browsers’ alone`, async () => {
     const { folder } = await setup()
     const january = (d: number) => new Date(2026, 0, d).getTime()
@@ -255,6 +288,25 @@ describe('automatic backup to a folder', () => {
     await resumeFolderBackup()
     expect(folderBackupStore.getState().status).toBe('on')
     expect(folder.files.has(latestFile())).toBe(true)
+  })
+
+  it('says it’s paused once at a time, and takes that away once it’s on again', async () => {
+    const folder = fakeFolder('prompt')
+    remembered = folder as unknown as BackupFolder
+    await setup(folder)
+    const paused = () =>
+      toastStore.getState().toasts.filter((t) => /paused until you allow it/.test(t.msg))
+    const first = paused()[0]
+    expect(first).toBeDefined()
+    // Another window changed the folder: looked at again, and still paused.
+    act(() => {
+      new BroadcastChannel(FOLDER_CHANNEL).postMessage('changed')
+    })
+    await waitFor(() => expect(paused().at(-1)).not.toBe(first))
+    expect(paused()).toHaveLength(1)
+    await resumeFolderBackup()
+    expect(folderBackupStore.getState().status).toBe('on')
+    expect(paused()).toEqual([])
   })
 
   it('pauses and says so if the folder disappears', async () => {
@@ -390,6 +442,20 @@ describe('the setting', () => {
     remembered = folder as unknown as BackupFolder
     const store = initStore(createAppStore())
     store.getState().newNote({ title: 'Welcome', content: WELCOME_CONTENT })
+    setPicker(vi.fn(async () => folder))
+    stop = await startFolderBackup(store, db, mem)
+    render(<FolderBackupRow />)
+    await userEvent.click(screen.getByRole('button', { name: 'Back up now' }))
+    await waitFor(() => expect(result()).toHaveTextContent('Nothing new to save.'))
+    expect(folder.files.size).toBe(0)
+  })
+
+  it('a Welcome note with only its boxes ticked is still nothing new to save', async () => {
+    const folder = fakeFolder()
+    remembered = folder as unknown as BackupFolder
+    const store = initStore(createAppStore())
+    // The tour's first step: "Write something" ticked in the preview.
+    store.getState().newNote({ title: 'Welcome', content: WELCOME_CONTENT.replace('[ ]', '[x]') })
     setPicker(vi.fn(async () => folder))
     stop = await startFolderBackup(store, db, mem)
     render(<FolderBackupRow />)

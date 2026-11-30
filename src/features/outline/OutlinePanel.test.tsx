@@ -6,6 +6,7 @@ import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
 import { createAppStore, initStore } from '../../store/store'
 import { viewForNote } from '../editor/activeView'
+import { OutlinePanel } from './OutlinePanel'
 import { OUTLINE_ROOM_QUERY } from './outlineRoom'
 
 let media: ReturnType<typeof stubMedia> | undefined
@@ -123,5 +124,22 @@ describe('the outline with no room beside the note (an iPad mini upright, 744px)
     const keep = await screen.findByRole('menuitemcheckbox', { name: 'Keep open beside the note' })
     expect(keep).toHaveAttribute('aria-disabled', 'true')
     expect(keep).toHaveAccessibleDescription('Needs a wider window')
+  })
+})
+
+describe('outline rows as the note changes', () => {
+  it('keeps each heading’s row when text is typed above them', () => {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    const id = s().newNote({ content: `${DOC}\n\n## Week one\n\nagain` })
+    render(<OutlinePanel noteId={id} />)
+    const rows = () => within(outline()!).getAllByRole('listitem')
+    const before = rows()
+    expect(before.map((li) => li.textContent)).toEqual(['Plan', 'Week one', 'Week two', 'Week one'])
+    // A letter typed near the top moves every heading along.
+    act(() => s().updateContent(id, s().notes[id].content.replace('intro', 'an intro')))
+    const after = rows()
+    expect(after.map((li) => li.textContent)).toEqual(['Plan', 'Week one', 'Week two', 'Week one'])
+    after.forEach((li, i) => expect(li).toBe(before[i]))
   })
 })

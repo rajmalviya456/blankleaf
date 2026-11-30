@@ -244,6 +244,25 @@ describe('ShareDialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('Create link keeps focus while it works, and a second press does nothing', async () => {
+    let fail!: (e: Error) => void
+    const host = fakeHost({
+      create: vi.fn(() => new Promise<never>((_, reject) => (fail = reject))),
+    })
+    const { user } = setup()
+    const dialog = await screen.findByRole('dialog', { name: /share/i })
+    const create = within(dialog).getByRole('button', { name: /create link/i })
+    await user.click(create)
+    expect(create).toHaveAttribute('aria-disabled', 'true')
+    await user.click(create)
+    expect(host.create).toHaveBeenCalledOnce()
+    // Long enough for the page to redraw, when a button that has focus may lose it.
+    await new Promise((r) => setTimeout(r, 50))
+    await act(async () => fail(new Error('No connection.')))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No connection.')
+    expect(create).toHaveFocus()
+  })
+
   it('says what each copy did in a status message, keeping focus on the button', async () => {
     fakeHost()
     const { user } = setup()
@@ -325,7 +344,10 @@ describe('ShareDialog', () => {
     const { user, writeText } = setup()
     const dialog = await screen.findByRole('dialog', { name: /share/i })
     await user.click(within(dialog).getByRole('button', { name: /create link/i }))
-    expect(within(dialog).getByRole('button', { name: /creating link/i })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: /creating link/i })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     await act(async () =>

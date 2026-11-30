@@ -72,6 +72,51 @@ describe('trashWithUndo', () => {
     expect(s().session.openTabIds[0]).toBe(ids[2])
   })
 
+  it('Undo puts the note beside back: for the active note, and for the one beside it', () => {
+    const { s, ids } = setup(['one', 'two'])
+    const [a, b] = ids
+    act(() => s().setActive(b))
+    act(() => s().setSplitNote(a))
+    trashWithUndo(b)
+    expect(s().session.splitNoteId).toBeNull()
+    undo()
+    expect(s().session.activeTabId).toBe(b)
+    expect(s().session.splitNoteId).toBe(a)
+
+    trashWithUndo(a)
+    expect(s().session.splitNoteId).toBeNull()
+    undo()
+    expect(s().session.activeTabId).toBe(b)
+    expect(s().session.splitNoteId).toBe(a)
+  })
+
+  it('Undo leaves a note put beside meanwhile where it is', () => {
+    const { s, ids } = setup()
+    const [a, b, c] = ids
+    act(() => s().setActive(b))
+    act(() => s().setSplitNote(a))
+    trashWithUndo(a)
+    act(() => s().setSplitNote(c))
+    undo()
+    expect(s().session.splitNoteId).toBe(c)
+  })
+
+  it('Undo brings the note back as it was shown: in Preview, scrolled and selected where it was', () => {
+    const { s, ids } = setup()
+    const id = ids[2]
+    act(() => s().setNoteMode(id, 'markdown'))
+    act(() => s().setViewState(id, { previewMode: 'preview', scrollTop: 240, anchor: 1, head: 3 }))
+    trashWithUndo(id)
+    expect(s().session.perTab[id]).toBeUndefined()
+    undo()
+    expect(s().session.perTab[id]).toMatchObject({
+      previewMode: 'preview',
+      scrollTop: 240,
+      anchor: 1,
+      head: 3,
+    })
+  })
+
   it('Undo does nothing once the note is gone for good', () => {
     const { s, ids } = setup()
     trashWithUndo(ids[1])

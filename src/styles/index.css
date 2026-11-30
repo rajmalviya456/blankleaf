@@ -11,39 +11,43 @@
   --bg-hover: #e9ecf1;
   --fg: #23272f;
   --fg-muted: #4a515c;
-  --fg-faint: #5f6672;
+  --fg-faint: #555b65;
   --border: #e2e5ea;
   /* Text field outlines: 3:1 against every surface, so a field is visible without its text. */
   --border-field: #80878f;
   /* A chosen accent colour comes in a shade for each theme, set on <html> (src/lib/theme.ts). */
-  --accent: var(--accent-light, #3d5ce6);
+  --accent: var(--accent-light, #2447e3);
   --accent-soft: var(--accent-soft-light, #3d5ce61f);
   --accent-fg: #ffffff;
   /* Status colours are text too: 4.5:1 on every surface (src/styles/contrast.test.ts). */
-  --danger: #c42b3b;
+  --danger: #ad2634;
   /* A danger button's label, on --danger. */
   --danger-fg: #ffffff;
-  --warn: #8f5a0a;
-  --ok: #1b7340;
-  --selection: #3d5ce633;
+  --warn: #7e5009;
+  --ok: #186739;
+  /* Selected text: every text and code colour still reads (4.5:1), on the line with the cursor
+     too, where the line's tint is over it. */
+  --selection: #3d5ce624;
 
-  /* Each at least 4.5:1 on every surface and on the line with the cursor, in any accent
-     (src/styles/contrast.test.ts), not only on white. */
-  --syn-keyword: #7f3ae8;
-  --syn-string: #20744f;
-  --syn-number: #a45009;
-  --syn-comment: #63676e;
-  --syn-function: #2f5bd8;
-  --syn-type: #0d7084;
-  --syn-property: #a1356f;
-  --syn-meta: #616673;
-  --syn-punct: #616775;
+  /* Each at least 4.5:1 on every surface and on the line with the cursor, in any accent, and
+     selected (src/styles/contrast.test.ts), not only on white. */
+  --syn-keyword: #7023e5;
+  --syn-string: #1c6645;
+  --syn-number: #8e4508;
+  --syn-comment: #575a61;
+  --syn-function: #2650c8;
+  --syn-type: #0c6476;
+  --syn-property: #9b336b;
+  --syn-meta: #565b67;
+  --syn-punct: #555b67;
 
   /* Find: tints light enough (dark enough, in dark) for text and code on a match to read
-     (4.5:1). The match the cursor is on has an edge that stands out (3:1) from the others. */
+     (4.5:1). The match the cursor is on has an edge that stands out (3:1) from the others. It's
+     selected too, on the line with the cursor: solid, so what's under it can't darken it, and no
+     darker than --bg-hover (no lighter, in dark), on which every text colour and accent reads. */
   --find-match: #ffd23f73;
   --find-match-ring: #ffd23f73;
-  --find-current: #ff9a1f40;
+  --find-current: #ffe9cc;
   --find-current-ring: #c25e00;
 
   --font-ui: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
@@ -65,32 +69,33 @@
   --bg-hover: #1d212a;
   --fg: #d4d7de;
   --fg-muted: #a3a9b4;
-  --fg-faint: #9096a2;
+  --fg-faint: #9ba1ab;
   --border: #2a2f39;
   --border-field: #646b79;
   --accent: var(--accent-dark, #7c9cff);
   --accent-soft: var(--accent-soft-dark, #7c9cff24);
   --accent-fg: #0b0d10;
-  --danger: #ff6b7a;
+  --danger: #ff7583;
   --danger-fg: #0b0d10;
   --warn: #e0b25a;
   --ok: #5fd08a;
-  --selection: #7c9cff38;
+  --selection: #7c9cff24;
 
   --syn-keyword: #c792ea;
   --syn-string: #a5d6a7;
   --syn-number: #f5b97a;
-  --syn-comment: #949aa6;
+  --syn-comment: #9ba1ac;
   --syn-function: #82aaff;
   --syn-type: #7fdbca;
   --syn-property: #f48fb1;
-  --syn-meta: #8b919c;
-  --syn-punct: #8b919c;
+  --syn-meta: #9ca1aa;
+  --syn-punct: #9ca1aa;
 
-  /* Faint, for light text to read on: so every match has an edge of its own too. */
+  /* Faint, for light text to read on: so every match has an edge of its own too. The current
+     one solid, as in the light theme. */
   --find-match: #e0b25a1f;
   --find-match-ring: #e0b25a80;
-  --find-current: #f0a63c24;
+  --find-current: #271f14;
   --find-current-ring: #ffc46b;
 }
 
@@ -172,6 +177,13 @@ input:is([type='checkbox'], [type='radio'], [type='range'], [type='color']):focu
   outline-offset: 2px;
 }
 
+/* Accent swatches are filled with the colour they offer, and the chosen one is ringed: focus is
+   an edge of its own in the text colour, outside that ring, on the surface (3:1). */
+.np-swatch:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 5px;
+}
+
 /* The item a menu, list or the command palette is on: outlined, not only the faint tint, so it
    stands out (3:1) and survives forced colours, which drop backgrounds. */
 [role^='menuitem'][data-highlighted],
@@ -220,7 +232,8 @@ input[type='search']::-webkit-search-decoration {
   }
 }
 
-/* Markdown preview — calm, readable prose. */
+/* Markdown preview — calm, readable prose. A long link or word wraps, rather than making a
+   narrow preview scroll sideways (320px wide, say). */
 .md-preview {
   max-width: 72ch;
   margin: 0 auto;
@@ -229,6 +242,7 @@ input[type='search']::-webkit-search-decoration {
   font-size: calc(var(--editor-font-size) + 1px);
   line-height: 1.65;
   color: var(--fg);
+  overflow-wrap: anywhere;
 }
 .md-preview.release-notes {
   /* Release notes read at UI size, not the editor's. */
@@ -485,10 +499,11 @@ input[type='search']::-webkit-search-decoration {
   }
 }
 /* On shows as an edge too, not by colour alone: 3:1 on the field (src/styles/contrast.test.ts).
-   Drawn inside, so turning one on doesn't move anything. */
+   Drawn inside, so turning one on doesn't move anything. On the hover grey, not the accent's
+   tint: a chosen accent reads (4.5:1) on that grey, and not on every tint of itself. */
 .np-find-opt[aria-pressed='true'] {
   color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--bg-hover);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .np-find-count {
@@ -749,30 +764,30 @@ input[type='search']::-webkit-search-decoration {
     --bg-hover: #e9ecf1;
     --fg: #23272f;
     --fg-muted: #4a515c;
-    --fg-faint: #5f6672;
+    --fg-faint: #555b65;
     --border: #e2e5ea;
     /* Text field outlines: 3:1 against every surface, so a field is visible without its text. */
     --border-field: #80878f;
-    --accent: var(--accent-light, #3d5ce6);
+    --accent: var(--accent-light, #2447e3);
     --accent-soft: var(--accent-soft-light, #3d5ce61f);
     --accent-fg: #ffffff;
-    --danger: #c42b3b;
+    --danger: #ad2634;
     --danger-fg: #ffffff;
-    --warn: #8f5a0a;
-    --ok: #1b7340;
-    --selection: #3d5ce633;
-    --syn-keyword: #7f3ae8;
-    --syn-string: #20744f;
-    --syn-number: #a45009;
-    --syn-comment: #63676e;
-    --syn-function: #2f5bd8;
-    --syn-type: #0d7084;
-    --syn-property: #a1356f;
-    --syn-meta: #616673;
-    --syn-punct: #616775;
+    --warn: #7e5009;
+    --ok: #186739;
+    --selection: #3d5ce624;
+    --syn-keyword: #7023e5;
+    --syn-string: #1c6645;
+    --syn-number: #8e4508;
+    --syn-comment: #575a61;
+    --syn-function: #2650c8;
+    --syn-type: #0c6476;
+    --syn-property: #9b336b;
+    --syn-meta: #565b67;
+    --syn-punct: #555b67;
     --find-match: #ffd23f73;
     --find-match-ring: #ffd23f73;
-    --find-current: #ff9a1f40;
+    --find-current: #ffe9cc;
     --find-current-ring: #c25e00;
   }
   /* On paper the page grows to fit what's printed: no one-screen height, nothing cut off… */

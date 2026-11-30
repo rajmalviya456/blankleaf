@@ -25,7 +25,12 @@ const peerjs = vi.hoisted(() => {
   }
   class Connection extends Emitter {
     open = false
-    send() {}
+    /** PeerJS's default: BinaryPack, which unpacks whatever arrives before anyone sees it. */
+    serialization = 'binary'
+    sent: unknown[] = []
+    send(m: unknown) {
+      this.sent.push(m)
+    }
     close() {
       this.open = false
       this.emit('close')
@@ -45,8 +50,10 @@ const peerjs = vi.hoisted(() => {
       // Registered with the signalling server straight away, if it answers at all.
       if (fake.serverAnswers) queueMicrotask(() => this.emit('open'))
     }
-    connect() {
+    connect(_id: string, o?: { serialization?: string }) {
       const dc = new Connection()
+      if (o?.serialization) dc.serialization = o.serialization
+      ;(this as unknown as { last: Connection }).last = dc
       queueMicrotask(() => {
         dc.open = true
         dc.emit('open')
@@ -57,7 +64,7 @@ const peerjs = vi.hoisted(() => {
       this.destroyed = true
     }
   }
-  return Object.assign(fake, { Peer })
+  return Object.assign(fake, { Peer, Connection })
 })
 
 vi.mock('peerjs', () => {
@@ -106,5 +113,60 @@ describe('peer transport', () => {
     ])
     expect(outcome).toMatchObject({ kind: 'unavailable' })
     expect(peerjs.peers.at(-1)?.destroyed).toBe(true)
+  })
+
+  describe('what a connection may send', () => {
+    type FakePeer = InstanceType<typeof peerjs.Peer>
+    type FakeConn = InstanceType<typeof peerjs.Connection>
+    /** Sharing, with a recipient's connection arriving as `serialization`. */
+    async function arrive(serialization: string) {
+      const onConn = vi.fn()
+      const host = await createPeerTransport().host('sender-peer', onConn)
+      const dc: FakeConn = new peerjs.Connection()
+      dc.serialization = serialization
+      const close = vi.spyOn(dc, 'close')
+      ;(peerjs.peers.at(-1) as FakePeer).emit('connection', dc)
+      dc.open = true
+      dc.emit('open')
+      return { onConn, host, dc, close }
+    }
+
+    it('the sender hangs up on a connection whose messages PeerJS would unpack, before it’s used', async () => {
+      // BinaryPack trusts the sizes a message claims: five bytes can keep it busy for minutes.
+      const { onConn, host, close } = await arrive('binary')
+      expect(close).toHaveBeenCalled()
+      expect(onConn).not.toHaveBeenCalled()
+      host.stop()
+    })
+
+    it('passes on short JSON text, and drops anything too long without reading it', async () => {
+      const { onConn, host, dc, close } = await arrive('raw')
+      expect(close).not.toHaveBeenCalled()
+      expect(onConn).toHaveBeenCalledTimes(1)
+      const got = vi.fn()
+      onConn.mock.calls[0][0].onMessage(got)
+      const parse = vi.spyOn(JSON, 'parse')
+      try {
+        dc.emit('data', `{"type":"hello","v":1,"readToken":"${'A'.repeat(2_000_000)}"}`)
+        expect(parse).not.toHaveBeenCalled()
+      } finally {
+        parse.mockRestore()
+      }
+      dc.emit('data', new Uint8Array([0xdd, 0xff, 0xff, 0xff, 0xff]).buffer)
+      dc.emit('data', 'not json')
+      expect(got).not.toHaveBeenCalled()
+      dc.emit('data', '{"type":"hello","v":1,"readToken":"abc"}')
+      expect(got).toHaveBeenCalledExactlyOnceWith({ type: 'hello', v: 1, readToken: 'abc' })
+      host.stop()
+    })
+
+    it('the recipient asks for messages as they are, and sends them as JSON text', async () => {
+      const conn = await createPeerTransport().connect('sender-peer')
+      conn.send({ type: 'got', i: 3 })
+      const peer = peerjs.peers.at(-1) as FakePeer
+      const dc = (peer as unknown as { last: FakeConn }).last
+      expect(dc.serialization).toBe('raw')
+      expect(dc.sent).toEqual(['{"type":"got","i":3}'])
+    })
   })
 })

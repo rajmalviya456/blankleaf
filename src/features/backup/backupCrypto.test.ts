@@ -76,4 +76,16 @@ describe('encrypted backups', () => {
     f.encrypted.iterations = 3_000_000
     await expect(decryptBackup(JSON.stringify(f), 'pw')).rejects.toBeInstanceOf(BackupError)
   })
+
+  it('a backup that unpacks to more than importing takes says so, rather than filling memory', async () => {
+    const key = await newBackupKey('pw')
+    // 2 MB of the same letter packs into a couple of KB; this import takes 1 MB at most.
+    const bomb = await encryptBackup('a'.repeat(2 * 1024 * 1024), key)
+    expect(bomb.length).toBeLessThan(10_000)
+    const opening = decryptBackup(bomb, key, 1024 * 1024)
+    await expect(opening).rejects.toBeInstanceOf(BackupError)
+    await expect(opening).rejects.toThrow(/too large/)
+    // Within the limit it opens as before.
+    expect(await decryptBackup(bomb, key, 3 * 1024 * 1024)).toHaveLength(2 * 1024 * 1024)
+  })
 })

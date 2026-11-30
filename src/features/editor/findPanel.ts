@@ -30,6 +30,8 @@ import { PHONE_QUERY } from '../../lib/media'
 import { phoneStore, sameOverlay, type PhoneOverlay } from '../phone/phoneStore'
 
 const MAX_COUNT = 9999
+/** Numbers each panel's count, so a note beside another has its own. */
+let panels = 0
 
 const ICONS = {
   chevron: '<path d="m9 18 6-6-6-6"/>',
@@ -257,7 +259,11 @@ export function createFindPanel(view: EditorView): Panel {
   const field = el('div', { class: 'np-find-field' })
   field.append(find, caseBtn, wordBtn, regexBtn)
 
-  const count = el('span', { class: 'np-find-count', 'aria-live': 'polite' })
+  const count = el('span', {
+    class: 'np-find-count',
+    'aria-live': 'polite',
+    id: `np-find-count-${++panels}`,
+  })
   const prev = el(
     'button',
     {
@@ -349,7 +355,11 @@ export function createFindPanel(view: EditorView): Panel {
     // Only a change is announced (the count is a live region).
     if (count.textContent !== status) count.textContent = status
     count.dataset.empty = String(status === 'No results' || status === 'Invalid regex')
-    find.setAttribute('aria-invalid', String(Boolean(query.search) && !query.valid))
+    const invalid = Boolean(query.search) && !query.valid
+    find.setAttribute('aria-invalid', String(invalid))
+    // "Invalid regex" is read with the field, where it's fixed.
+    if (invalid) find.setAttribute('aria-describedby', count.id)
+    else find.removeAttribute('aria-describedby')
   }
 
   // The rest of a long note is counted in later turns, so typing never waits for it.

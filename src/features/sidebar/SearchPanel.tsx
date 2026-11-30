@@ -1,6 +1,14 @@
 import { Search, X } from 'lucide-react'
 import { composing } from '../../lib/ime'
-import { useDeferredValue, useEffect, useId, useMemo, useRef } from 'react'
+import {
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { getStore, useAppStore } from '../../store/store'
 import { PanelHeader } from './panelParts'
 import { rowClass } from './rowClass'
@@ -26,13 +34,49 @@ function Highlighted({ text, ranges }: { text: string; ranges: [number, number][
   return <>{parts}</>
 }
 
-/** Search across all notes. `onOpened` runs after a result is opened (phone Library closes). */
-export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
+/** How long typing in a note must pause before the results showing are searched for again. */
+const PAUSE_MS = 300
+
+/**
+ * The notes as the search reads them. Typed in, a note is searched again once typing pauses,
+ * not at each keystroke; a new search reads them as they are.
+ */
+function useNotesAfterPause() {
+  const [notes, setNotes] = useState(() => getStore().getState().notes)
+  useEffect(() => {
+    const store = getStore()
+    let wait: ReturnType<typeof setTimeout> | undefined
+    const read = () => {
+      clearTimeout(wait)
+      startTransition(() => setNotes(store.getState().notes))
+    }
+    const stop = store.subscribe((s, prev) => {
+      if (s.ui.searchQuery !== prev.ui.searchQuery) return read()
+      if (s.notes === prev.notes) return
+      clearTimeout(wait)
+      wait = setTimeout(read, PAUSE_MS)
+    })
+    return () => {
+      stop()
+      clearTimeout(wait)
+    }
+  }, [])
+  return notes
+}
+
+/**
+ * Search across all notes. `onOpened` runs after a result is opened (phone Library closes).
+ * `opener` had the focus as the laptop side panel was asked for Search (see the focus below).
+ */
+export function SearchPanel({
+  onOpened,
+  opener,
+}: { onOpened?: () => void; opener?: Element | null } = {}) {
   // Kept in the store: closing the panel or the phone Library doesn't lose the search.
   const query = useAppStore((s) => s.ui.searchQuery)
   const setQuery = (searchQuery: string) => getStore().getState().setUi({ searchQuery })
   const deferred = useDeferredValue(query)
-  const notes = useAppStore((s) => s.notes)
+  const notes = useNotesAfterPause()
   const { results, total } = useMemo(
     () => searchAll(Object.values(notes), deferred),
     [notes, deferred],
@@ -40,11 +84,19 @@ export function SearchPanel({ onOpened }: { onOpened?: () => void } = {}) {
   const input = useRef<HTMLInputElement>(null)
   const ids = useId()
 
+  // Search all notes counts up each time it asks for the box: the count as the panel appeared.
   const focusSearch = useAppStore((s) => s.ui.focusSearch)
+  const appeared = useRef(focusSearch)
   useEffect(() => {
+    // The box takes the focus, ready to type, as it appears and each time Search all notes asks.
+    // In the laptop side panel it appears once its code is here, a moment after it was asked
+    // for: focus that moved on meanwhile stays put (the note takes the cursor as the app opens
+    // with Search showing). What asked may be gone by then (the palette): nothing to keep.
+    const movedOn = opener?.isConnected && document.activeElement !== opener
+    if (focusSearch === appeared.current && movedOn) return
     input.current?.focus()
     input.current?.select()
-  }, [focusSearch])
+  }, [focusSearch, opener])
 
   const open = (r: SearchResult) => {
     const s = getStore().getState()

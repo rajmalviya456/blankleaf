@@ -192,6 +192,17 @@ describe('voice typing', () => {
     expect(voiceStore.getState().listening).toBe(false)
   })
 
+  it('the toolbar button keeps one name and says whether it’s on; its tooltip says what it does', async () => {
+    const { user } = setup()
+    render(<App />)
+    const off = screen.getByRole('button', { name: 'Voice typing', pressed: false })
+    expect(off).toHaveAttribute('title', 'Start voice typing')
+    await startListening(user)
+    const on = screen.getByRole('button', { name: 'Voice typing', pressed: true })
+    expect(on).toBe(off)
+    expect(on).toHaveAttribute('title', 'Stop voice typing')
+  })
+
   it('asks only once', async () => {
     const { user } = setup()
     render(<App />)
@@ -316,6 +327,16 @@ describe('what gets typed', () => {
     const bubble = screen.getByRole('status', { name: 'Voice typing' })
     await user.click(within(bubble).getByRole('button', { name: 'Stop voice typing' }))
     expect(s().notes[id].content).toBe('Hello my friend')
+  })
+
+  // Gone with the focus on it, the bubble leaves the cursor in the note, not on the page.
+  it('Stop from the keyboard puts the cursor back in the note', async () => {
+    const { user } = await dictate('Hello')
+    const bubble = screen.getByRole('status', { name: 'Voice typing' })
+    act(() => within(bubble).getByRole('button', { name: 'Stop voice typing' }).focus())
+    await user.keyboard('{Enter}')
+    expect(screen.queryByRole('status', { name: 'Voice typing' })).toBeNull()
+    expect(document.querySelector('.cm-content')).toHaveFocus()
   })
 
   it('never types the same result twice when the browser sends it again', async () => {

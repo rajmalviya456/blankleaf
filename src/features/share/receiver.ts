@@ -2,19 +2,20 @@
  * Recipient side of link sharing (spec §5.3). Pure state machine; ShareView renders it.
  *
  *   expired ← (link's expiry passed)            need-password → connecting
- *   connecting → ready | wrong-password | cooldown | stopped | expired | corrupt
+ *   connecting → ready | wrong-password | cooldown | stopped | expired | corrupt | too-large
  *              → waiting (sender offline; retries until expiry) | blocked | unavailable
  */
 import { fromB64url, toB64url } from './b64'
 import {
   decryptSnapshot,
   deriveSecrets,
+  TooLargeError,
   unpackSnapshot,
   type Secrets,
   type Snapshot,
 } from './crypto'
 import type { ShareLinkParts } from './link'
-import { isPart, isParts, isReply, type Reply } from './protocol'
+import { isPart, isParts, isReply, MAX_CIPHERTEXT_CHARS, type Reply } from './protocol'
 import { TransportError, type Conn, type ShareTransport } from './transport'
 
 export type ReceiveState =
@@ -28,6 +29,7 @@ export type ReceiveState =
   | { s: 'blocked' }
   | { s: 'unavailable' }
   | { s: 'corrupt' }
+  | { s: 'too-large' }
   | { s: 'ready'; snapshot: Snapshot; expiresAt: number }
 
 export interface Receiver {
@@ -98,14 +100,28 @@ export function createReceiver(o: {
         clearTimeout(timer)
         resolve(reply)
       }
-      let parts: { iv: string; data: (string | undefined)[]; left: number } | null = null
+      const fail = (e: Error) => {
+        over = true
+        clearTimeout(timer)
+        reject(e)
+      }
+      let parts: { iv: string; data: (string | undefined)[]; left: number; chars: number } | null =
+        null
       c.onMessage((m) => {
         if (over) return
         if (isParts(m)) {
-          parts = { iv: m.iv, data: new Array<string | undefined>(m.count), left: m.count }
+          parts = {
+            iv: m.iv,
+            data: new Array<string | undefined>(m.count),
+            left: m.count,
+            chars: 0,
+          }
           return heard()
         }
         if (isPart(m) && parts && m.i < parts.data.length) {
+          parts.chars += m.data.length - (parts.data[m.i]?.length ?? 0)
+          // More than any note can be: turned down before it all arrives.
+          if (parts.chars > MAX_CIPHERTEXT_CHARS) return fail(new TooLargeError())
           if (parts.data[m.i] === undefined) parts.left--
           parts.data[m.i] = m.data
           c.send({ type: 'got', i: m.i })
@@ -113,12 +129,12 @@ export function createReceiver(o: {
           return done({ type: 'share', iv: parts.iv, ciphertext: parts.data.join('') })
         }
         // A sender from before parts sends the note whole, as one reply.
-        if (isReply(m)) done(m)
+        if (!isReply(m)) return
+        if (m.type === 'share' && m.ciphertext.length > MAX_CIPHERTEXT_CHARS)
+          return fail(new TooLargeError())
+        done(m)
       })
-      c.onClose(() => {
-        clearTimeout(timer)
-        reject(new TransportError('offline', 'closed before replying'))
-      })
+      c.onClose(() => fail(new TransportError('offline', 'closed before replying')))
       c.send({ type: 'hello', v: 1, readToken: toB64url(secrets!.readToken), parts: true })
     })
 
@@ -148,15 +164,24 @@ export function createReceiver(o: {
               fromB64url(reply.ciphertext),
             )
             set({ s: 'ready', snapshot: await unpackSnapshot(plain), expiresAt })
-          } catch {
-            set({ s: 'corrupt' })
+          } catch (e) {
+            set({ s: e instanceof TooLargeError ? 'too-large' : 'corrupt' })
           }
           return
         case 'denied':
-          secrets = parts.hasPassword ? null : secrets
+          // Without a password there's nothing to get wrong: the sender doesn't know this link.
+          if (!parts.hasPassword) return set({ s: 'corrupt' })
+          secrets = null
           return set({ s: 'wrong-password' })
         case 'wait':
-          secrets = parts.hasPassword ? null : secrets
+          // A sender from before shares without a password skipped the cool-down: wait it out,
+          // still opening, rather than ask for a password the link doesn't have.
+          if (!parts.hasPassword) {
+            const ms = Math.max(retryMs, reply.retryInMs || 0)
+            retryTimer = setTimeout(() => void attempt(), Math.min(ms, expiresAt - now()))
+            return
+          }
+          secrets = null
           return set({ s: 'cooldown', retryAt: now() + reply.retryInMs })
         case 'expired':
           return set({ s: 'expired' })
@@ -167,6 +192,11 @@ export function createReceiver(o: {
       // A newer attempt took over, or the page was left mid-way: this one ends quietly, with
       // no retry.
       if (id !== attemptId || disposed) return
+      if (e instanceof TooLargeError) {
+        conn?.close()
+        conn = null
+        return set({ s: 'too-large' })
+      }
       const kind = e instanceof TransportError ? e.kind : 'unavailable'
       if (kind === 'offline') {
         if (isExpired()) return set({ s: 'expired' })

@@ -54,6 +54,13 @@ export function useEditorExtensions({ wrap, settings, large = false }: Options):
       indentUnit.of(' '.repeat(tabSize)),
       // A typed `}` (or the language's other closers) moves back to its opening line's indent.
       indentOnInput(),
+      // Escape arms "Tab leaves the note" (Keyboard shortcuts: Esc then Tab) even when it also
+      // collapses a selection: CodeMirror only arms it for an Escape nothing else used.
+      EditorView.domEventObservers({
+        keydown: (e, view) => {
+          if (e.key === 'Escape') view.setTabFocusMode(2000)
+        },
+      }),
       keymap.of([
         { key: 'Enter', run: newlineKeepingIndent },
         ...defaultKeymap,

@@ -1,6 +1,7 @@
 import * as AlertDialog from '@radix-ui/react-alert-dialog'
 import type { ReactNode } from 'react'
 import { DialogSurface } from './DialogSurface'
+import { useIsTouch } from '../lib/media'
 import { useBackStackEntry } from '../features/phone/useBackStackEntry'
 
 interface Props {
@@ -27,6 +28,9 @@ export function ConfirmDialog({
   onCloseAutoFocus,
 }: Props) {
   useBackStackEntry(open, () => onOpenChange(false))
+  const touch = useIsTouch()
+  // A finger needs 44px, on a tablet as on a phone; a mouse pointer, much less.
+  const size = `max-sm:min-h-11 rounded-md px-3 py-1.5 text-ui-12.5${touch ? ' min-h-11' : ''}`
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
@@ -41,13 +45,13 @@ export function ConfirmDialog({
             {description}
           </AlertDialog.Description>
           <div className="mt-4 flex justify-end gap-2">
-            <AlertDialog.Cancel className="max-sm:min-h-11 rounded-md px-3 py-1.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover">
+            <AlertDialog.Cancel className={`${size} text-fg-muted hover:bg-bg-hover`}>
               Cancel
             </AlertDialog.Cancel>
             <AlertDialog.Action
               onClick={onConfirm}
               className={[
-                'max-sm:min-h-11 rounded-md px-3 py-1.5 text-ui-12.5',
+                size,
                 danger ? 'bg-danger text-danger-fg' : 'bg-accent text-accent-fg',
               ].join(' ')}
             >

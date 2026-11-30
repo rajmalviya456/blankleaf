@@ -89,3 +89,28 @@ describe('command registry', () => {
     expect(commandEnabled(byId('tab.closeToRight'), s())).toBe(false)
   })
 })
+
+describe('Download all notes as files', () => {
+  afterEach(() => {
+    vi.doUnmock('../features/export/notesZip')
+    vi.resetModules()
+    vi.restoreAllMocks()
+  })
+
+  it('says so when its code can’t download, and leaves no error unhandled', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.resetModules()
+    vi.doMock('../features/export/notesZip', () => {
+      throw new TypeError('Failed to fetch dynamically imported module')
+    })
+    const { COMMANDS } = await import('./registry')
+    const { toastStore } = await import('../ui/toast')
+    const { createAppStore } = await import('../store/store')
+    COMMANDS.find((c) => c.id === 'data.zip')!.run({ store: createAppStore() })
+    await vi.waitFor(() =>
+      expect(toastStore.getState().toasts.map((t) => [t.msg, t.tone])).toEqual([
+        ['Couldn’t download your notes as files. Check your connection, then try again.', 'warn'],
+      ]),
+    )
+  })
+})

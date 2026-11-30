@@ -8,6 +8,7 @@ import { BackupPasswordRow } from '../../backup/BackupPasswordRow'
 import { FolderBackupRow } from '../../backup/FolderBackupRow'
 import { folderBackupStore } from '../../backup/folderBackup'
 import { getLastBackupAt } from '../../backup/meta'
+import { downloadNotesZip } from '../../export/downloadNotesZip'
 import { useNow } from '../../../lib/useNow'
 import { buttonClass, Row, Section, SelectBox } from '../controls'
 import { timeAgo } from '../timeAgo'
@@ -83,7 +84,7 @@ export function DataSection({ settings: s, update }: Props) {
         <button
           type="button"
           aria-describedby="download-files-hint"
-          onClick={() => void import('../../export/notesZip').then((m) => m.downloadAllAsFiles())}
+          onClick={() => void downloadNotesZip()}
           className={buttonClass}
         >
           Download .zip

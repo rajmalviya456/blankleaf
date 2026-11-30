@@ -1,6 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import type { LucideIcon } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { focusAfterClose } from './focusAfterClose'
 
 export interface ActionItem {
   label: string
@@ -24,11 +26,26 @@ export function ActionSheet({
   open: boolean
   onClose(): void
 }) {
+  // What had focus as the sheet opened: a row's ⋯ in the Tabs sheet.
+  const [opener] = useState(() => document.activeElement)
+  // Where focus goes if that row goes with what was chosen (its tab closed or moved to Trash),
+  // as its ✕ sends it: worked out while the row is still there.
+  const after = useRef<HTMLElement | null>(null)
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
-        <DialogSurface aria-describedby={undefined} className={SHEET}>
+        <DialogSurface
+          aria-describedby={undefined}
+          onCloseAutoFocus={(e) => {
+            const target = after.current
+            after.current = null
+            if (!opener || opener.isConnected || !target?.isConnected) return
+            e.preventDefault()
+            target.focus()
+          }}
+          className={SHEET}
+        >
           <Dialog.Title className="truncate px-3 pb-1 pt-1 text-ui-12 font-medium text-fg-muted">
             {title}
           </Dialog.Title>
@@ -39,6 +56,7 @@ export function ActionSheet({
                   type="button"
                   disabled={disabled}
                   onClick={() => {
+                    after.current = opener && focusAfterClose(opener)
                     onClose()
                     onSelect()
                   }}

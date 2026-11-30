@@ -1,10 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
 import { createAppStore, initStore } from '../../store/store'
+import { viewForNote } from '../editor/activeView'
 import { phoneStore } from '../phone/phoneStore'
 import { newFromTemplate, TEMPLATES } from './templates'
 
@@ -44,6 +45,22 @@ describe('note templates', () => {
       'max-h-[var(--radix-dropdown-menu-content-available-height)]',
       'overflow-y-auto',
     )
+  })
+
+  it('picked from the tab strip, puts the cursor in the new note, ready to type', async () => {
+    const store = initStore(createAppStore())
+    store.getState().newNote()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'New from template' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Checklist' }))
+    // The menu hands focus back a moment after it closes.
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(document.activeElement?.closest('.cm-editor')).not.toBeNull()
+    const s = store.getState()
+    const view = viewForNote(s.session.activeTabId!)!
+    expect(view.hasFocus).toBe(true)
+    expect(view.state.selection.main.head).toBe(s.notes[s.session.activeTabId!].content.length)
   })
 
   it('dates the journal and meeting notes', () => {

@@ -86,6 +86,21 @@ describe('after auto-detect picks a format', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('max-sm:size-11')
   })
 
+  // Toasts stack at the bottom right of the window, over everything (WCAG 2.4.11): on a laptop
+  // the chip sits at the other side, so a toast never hides it, focused or not. The Readability
+  // panel sits there too: the chip is drawn over it.
+  it('on a laptop: at the bottom left, clear of the toasts at the right', async () => {
+    const { id, s, chip } = setup()
+    act(() => s().updateContent(id, PYTHON))
+    await screen.findByRole('button', { name: 'Close' })
+    const toaster = document.querySelector('[data-toaster]')!
+    const side = (el: Element) =>
+      [...el.classList].filter((c) => /^(left|right)-/.test(c)).map((c) => c.split('-')[0])
+    expect(side(toaster)).toEqual(['right'])
+    expect(side(chip)).toEqual(['left'])
+    expect(chip).toHaveClass('bottom-3', 'z-20')
+  })
+
   it('isn’t shown for a format chosen by hand', async () => {
     const { id, s, chip } = setup()
     act(() => {

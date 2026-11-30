@@ -1,5 +1,12 @@
-import { afterEach, vi } from 'vitest'
-import { lineColAt, selectionLabel, selectionStats, textStats, WORD_COUNT_LIMIT } from './textStats'
+import { afterEach, onTestFinished, vi } from 'vitest'
+import {
+  lineColAt,
+  selectionLabel,
+  selectionStats,
+  textStats,
+  withoutMarks,
+  WORD_COUNT_LIMIT,
+} from './textStats'
 
 describe('textStats', () => {
   it('counts nothing in empty text', () => {
@@ -50,6 +57,72 @@ describe('textStats', () => {
       Array.from({ length: 95 }, (_, i) => `1${String.fromCharCode(32 + i)}2`).join(' '),
     ]
     for (const s of samples) expect(textStats(s).words, s).toBe(byIntl(s))
+  })
+
+  // Latin letters with their accents, curly quotes and dashes skip the segmenting too.
+  it('counts Latin text with accents and typographic punctuation as Intl.Segmenter does', () => {
+    const words = new Intl.Segmenter(undefined, { granularity: 'word' })
+    const byIntl = (s: string) => [...words.segment(s)].filter((w) => w.isWordLike).length
+    /** Each character from `from` to `to`, between two letters and between two digits. */
+    const between = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, i) => String.fromCharCode(from + i))
+        .map((c) => `a${c}b 1${c}2`)
+        .join(' ')
+    const samples = [
+      'Ça va très bien, merci — et toi ? L’été dernier, l’hôtel était « complet ».',
+      'Straße, Größe, Übermaß; ½ Stück für 3,50 € (± 10 %).',
+      'It’s “quoted” – and ‘single’ … don’t stop: 3’4, 1‘2, a’b’c',
+      'naïve façade jalapeño Ångström Øre œuvre ŀl ǅ ȷ ª º µ ¹ ² ³ × ÷',
+      between(0xa0, 0x250),
+      between(0x2010, 0x2040),
+    ]
+    for (const s of samples) expect(textStats(s).words, s).toBe(byIntl(s))
+  })
+
+  it('counts text mixing scripts, emoji and combining marks as Intl.Segmenter does', () => {
+    const words = new Intl.Segmenter(undefined, { granularity: 'word' })
+    const chars = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    const pieces = [
+      ...'word Wort été l’hôtel 3.14 a_b # [x] . ’ “ — ·'.split(' '),
+      ...'日本語 今日は สวัสดี Привет שלום مرحبا 👋🏽 👨‍👩‍👧 🇫🇷'.split(' '),
+      ...['- ', '1. ', ' ', '  ', '\t', '\n', '\n\n', '\r\n', '](https://例え.jp)'],
+      // An accent on its own and after its letter, a joiner, a soft hyphen, a narrow no-break
+      // space and an Arabic number sign.
+      ...[[0x301], [0x65, 0x301], [0x200d], [0xad], [0x202f], [0x600]].map((c) =>
+        String.fromCharCode(...c),
+      ),
+      'plain words in a long run of them, '.repeat(3),
+    ]
+    // The same mixes every run.
+    let seed = 7
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    for (let n = 0; n < 300; n++) {
+      let s = ''
+      for (let i = random() * 40; i > 0; i--) s += pieces[Math.floor(random() * pieces.length)]
+      const marked = withoutMarks(s)
+      expect(textStats(s), JSON.stringify(s)).toEqual({
+        words: [...words.segment(marked)].filter((w) => w.isWordLike).length,
+        chars: [...chars.segment(s)].length,
+      })
+    }
+  })
+
+  it('segments only the parts of a long note that need it: a curly quote or emoji doesn’t slow it all down', () => {
+    let text = ''
+    while (text.length < 1_900_000) text += 'Some plain words, then a [link](https://example.com). '
+    text = `${text.slice(0, 900_000)}it’s 日本語 👋🏽 ${text.slice(900_000)}`
+    const segment = vi.spyOn(Intl.Segmenter.prototype, 'segment')
+    onTestFinished(() => segment.mockRestore())
+    const { words, chars } = textStats(text)
+    const segmented = segment.mock.calls.reduce((n, [part]) => n + part.length, 0)
+    expect(segmented).toBeLessThan(1_000)
+    segment.mockRestore()
+    const intl = (granularity: 'word' | 'grapheme') =>
+      new Intl.Segmenter(undefined, { granularity }).segment(
+        granularity === 'word' ? withoutMarks(text) : text,
+      )
+    expect(words).toBe([...intl('word')].filter((w) => w.isWordLike).length)
+    expect(chars).toBe([...intl('grapheme')].length)
   })
 
   describe('without Intl.Segmenter (older browsers)', () => {

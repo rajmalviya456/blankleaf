@@ -1,12 +1,13 @@
 import { X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
-import { plural, WORD_COUNT_LIMIT } from '../../lib/textStats'
+import { plural } from '../../lib/textStats'
 import { useCalmValue } from '../../lib/useCalmValue'
 import { useAppStore } from '../../store/store'
+import { viewForNote } from '../editor/activeView'
 import { useBackStackEntry } from '../phone/useBackStackEntry'
 import { readabilityStore } from './readabilityStore'
-import { loadScorer, scorer } from './scorer'
+import { loadScorer, SCORE_LIMIT, scorer } from './scorer'
 
 /** How easy the open note is to read, updated as you write. */
 export function ReadabilityPanel({ noteId }: { noteId: string }) {
@@ -14,8 +15,8 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
   const highlight = useStore(readabilityStore, (s) => s.highlight)
   const content = useCalmValue(useAppStore((s) => s.notes[noteId]?.content ?? ''))
   const open = openFor === noteId
-  // Scoring a note this long would hold up typing (its words aren't counted either): it isn't.
-  const tooLong = content.length > WORD_COUNT_LIMIT
+  // Scoring a note this long would hold up typing: it isn't.
+  const tooLong = content.length > SCORE_LIMIT
   // The scoring downloads the first time it's needed; if it can't, opening again tries again.
   const [score, setScore] = useState(scorer)
   const [failed, setFailed] = useState(false)
@@ -37,6 +38,26 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
   )
   // On a phone, Back closes the panel, not the app.
   useBackStackEntry(open, () => readabilityStore.getState().close())
+  const headline = tooLong
+    ? 'This note is too long to score.'
+    : !r
+      ? 'Couldn’t load Readability — check your connection.'
+      : !r.words
+        ? 'Nothing to read yet'
+        : r.english
+          ? `Grade ${Math.round(r.grade)} · ${r.label}`
+          : 'Grade: English text only'
+  // Said once, a moment after the panel shows: screen readers read out what changes in a status
+  // line, not the text it starts with. Focus stays in the note. (Not loading is an alert.) Once
+  // the grade changes it goes, so it's never read out of date; '' is said and gone.
+  const scored = open && (!!r || tooLong)
+  const [said, setSaid] = useState<string | null>(null)
+  if (said && said !== headline) setSaid('')
+  useEffect(() => {
+    if (!scored || said !== null) return
+    const t = setTimeout(() => setSaid(headline), 100)
+    return () => clearTimeout(t)
+  }, [scored, said, headline])
   // Nothing to show for the moment the scoring takes to download.
   if (!open || (!r && !tooLong && !failed)) return null
   const perSentence = r?.sentences ? Math.round(r.words / r.sentences) : 0
@@ -50,27 +71,22 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
       <div className="mb-2 flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p role={r || tooLong ? undefined : 'alert'} className="text-ui-13 font-medium text-fg">
-            {tooLong
-              ? 'This note is too long to score.'
-              : !r
-                ? 'Couldn’t load Readability — check your connection.'
-                : !r.words
-                  ? 'Nothing to read yet'
-                  : r.english
-                    ? `Grade ${Math.round(r.grade)} · ${r.label}`
-                    : 'Grade: English text only'}
+            {headline}
           </p>
           {tooLong && (
-            <p>
-              Readability works on notes of up to {WORD_COUNT_LIMIT.toLocaleString()} characters.
-            </p>
+            <p>Readability works on notes of up to {SCORE_LIMIT.toLocaleString()} characters.</p>
           )}
           {r && r.words > 0 && r.english && <p>Reading ease {r.ease} / 100</p>}
         </div>
         <button
           type="button"
           aria-label="Close readability"
-          onClick={() => readabilityStore.getState().close()}
+          onClick={(e) => {
+            // Gone with the keyboard focus on it: back into the note, not to the page.
+            const focusBack = e.currentTarget === document.activeElement
+            readabilityStore.getState().close()
+            if (focusBack) viewForNote(noteId)?.focus()
+          }}
           className="grid size-6 place-items-center rounded hover:bg-bg-hover hover:text-fg max-sm:-mr-2 max-sm:-mt-2 max-sm:size-11"
         >
           <X size={13} />
@@ -117,6 +133,9 @@ export function ReadabilityPanel({ noteId }: { noteId: string }) {
           )}
         </>
       )}
+      <p role="status" className="sr-only">
+        {said && `Readability: ${said}`}
+      </p>
     </section>
   )
 }

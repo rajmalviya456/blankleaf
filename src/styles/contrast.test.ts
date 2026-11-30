@@ -16,6 +16,11 @@ const css = readFileSync(join(process.cwd(), 'src/styles/index.css'), 'utf8')
 
 const editorTheme = readFileSync(join(process.cwd(), 'src/features/editor/theme.ts'), 'utf8')
 
+const appearance = readFileSync(
+  join(process.cwd(), 'src/features/settings/sections/AppearanceSection.tsx'),
+  'utf8',
+)
+
 /** The colour tokens one part of the editor theme is given: { color: 'fg', … }. */
 function editorColours(selector: string): Record<string, string> {
   const start = editorTheme.indexOf(`'${selector}': {`)
@@ -77,8 +82,9 @@ function rule(selector: string): string {
   return start < 0 ? '' : css.slice(start, css.indexOf('}', start))
 }
 
-/** The see-through colour `top` (#rrggbbaa) painted over the solid `base`. */
+/** The see-through colour `top` (#rrggbbaa) painted over the solid `base`; a solid `top` hides it. */
 function over(top: string, base: string): string {
+  if (top.length === 7) return top
   const alpha = parseInt(top.slice(7, 9), 16) / 255
   const channel = (i: number) =>
     Math.round(
@@ -171,13 +177,102 @@ describe.each([
     expect(low, `outline-offset ${offset}px`).toEqual([])
   })
 
+  // The accent swatches (Settings → Appearance) are filled with the colours they offer, the
+  // chosen one ringed. Focus is its own edge: outside that ring, past a gap, so it's drawn on the
+  // surface (3:1) and never on a swatch's fill or the ring; or, drawn closer, 3:1 on every fill.
+  it('focus on an accent swatch stands out (3:1), in every accent', () => {
+    // Its own rule, or the outline everything else has (drawn inside, in the accent).
+    const own = /outline:[^;]*var\(/.test(rule('.np-swatch:focus-visible'))
+      ? rule('.np-swatch:focus-visible')
+      : rule(':focus-visible')
+    const colour = /outline:[^;]*var\(--([\w-]+)\)/.exec(own)![1]
+    const offset = Number(/outline-offset:\s*(-?[\d.]+)px/.exec(own)?.[1] ?? 0)
+    const classes = /className="(np-swatch[^"]*)"/.exec(appearance)![1]
+    // Tailwind's ring-offset-2 is 2px, and the chosen one's ring-2 2px past that.
+    const ring =
+      Number(/(?:^|\s)ring-offset-(\d+)/.exec(classes)?.[1] ?? 0) +
+      Number(/aria-checked:ring-(\d+)/.exec(classes)?.[1] ?? 0)
+    const blue = /background: a\.value \|\| '(#[0-9a-f]{6})'/i.exec(appearance)![1]
+    const fills = ACCENTS.map((a) => a.value || blue)
+    const colours =
+      colour === 'accent'
+        ? [t.accent, ...ACCENTS.filter((a) => a.value).map((a) => accentShade(a.value, theme))]
+        : [t[colour]]
+    const behind = [...SURFACES.map((s) => t[s]), ...(offset > ring ? [] : fills)]
+    const low = colours.flatMap((c) =>
+      behind.map((b) => ({ c, b, ratio: contrast(c, b) })).filter((r) => r.ratio < 3),
+    )
+    expect(low, `outline --${colour} at ${offset}px, the chosen ring to ${ring}px`).toEqual([])
+  })
+
+  // The accent in the theme's own shade and in each one Settings offers, with its soft tint
+  // (src/lib/theme.ts gives a chosen accent the tint `24`): the same order in both.
+  const shades = [
+    t.accent,
+    ...ACCENTS.filter((a) => a.value).map((a) => accentShade(a.value, theme)),
+  ]
+  const tints = [t['accent-soft'], ...shades.slice(1).map((a) => `${a}24`)]
+
   // Code is drawn on the editor and every other surface (code blocks are --bg-sunken), and on
   // the line with the cursor: the accent's soft tint over the editor, in whichever accent is
-  // chosen (src/lib/theme.ts gives a chosen accent the tint `24`).
-  const cursorLines = [
-    t['accent-soft'],
-    ...ACCENTS.filter((a) => a.value).map((a) => `${accentShade(a.value, theme)}24`),
-  ].map((tint) => over(tint, t.bg))
+  // chosen.
+  const cursorLines = tints.map((tint) => over(tint, t.bg))
+
+  // Selected text in the editor (the editor has the cursor) lies under the line's tint too.
+  const selectedLines = tints.map((tint) => over(tint, over(t.selection, t.bg)))
+
+  // Selected text, anywhere: on every surface, and on the line with the cursor in the editor.
+  it.each([...TEXT, ...SYNTAX])('--%s is readable (4.5:1) when it’s selected', (name) => {
+    const behind = [...SURFACES.map((s) => over(t.selection, t[s])), ...selectedLines]
+    const low = behind.map((b) => ({ b, ratio: contrast(t[name], b) })).filter((r) => r.ratio < 4.5)
+    expect(low, `--${name} ${t[name]} on --selection ${t.selection}`).toEqual([])
+  })
+
+  // The accent's tint marks the row a menu or list is on, the current note, the palette's
+  // choice: the text in them (a red Move to Trash, faint details) still reads, in every accent,
+  // on the page and on a menu.
+  it.each(TEXT.filter((n) => n !== 'accent'))(
+    '--%s text is readable (4.5:1) on the accent’s tint, in every accent',
+    (name) => {
+      const behind = tints.flatMap((tint) => [over(tint, t.bg), over(tint, t['bg-elev'])])
+      const low = behind
+        .map((b) => ({ b, ratio: contrast(t[name], b) }))
+        .filter((r) => r.ratio < 4.5)
+      expect(low, `--${name} ${t[name]}`).toEqual([])
+    },
+  )
+
+  // Find's Aa, ab and .* are words: pressed, they still read (4.5:1) in every accent.
+  it('a pressed find option’s label is readable (4.5:1), in every accent', () => {
+    const pressed = rule(".np-find-opt[aria-pressed='true']")
+    const text = /(?:^|[\s;{])color:\s*var\(--([\w-]+)\)/.exec(pressed)![1]
+    const fill = /background:\s*var\(--([\w-]+)\)/.exec(pressed)?.[1]
+    const field = /background:\s*var\(--([\w-]+)\)/.exec(rule('.np-find-field'))![1]
+    const low = shades
+      .map((accent, i) => {
+        const colour = text === 'accent' ? accent : t[text]
+        const tint = fill === 'accent-soft' ? tints[i] : fill ? t[fill] : t[field]
+        const b = over(tint, t[field])
+        return { colour, b, ratio: contrast(colour, b) }
+      })
+      .filter((r) => r.ratio < 4.5)
+    expect(low, `--${text} on ${fill ? `--${fill}` : 'nothing'}`).toEqual([])
+  })
+
+  // The match the cursor is on is selected too. From the Find field, the editor's selection is
+  // --bg-hover under it; from the editor, it's --selection under the line with the cursor's
+  // tint. Text, links and code on it still read, in every accent.
+  it('text, links and code are readable (4.5:1) on the current find match, wherever it is', () => {
+    const current = (under: string) => over(t['find-current'], under)
+    const low = shades.flatMap((accent, i) =>
+      [current(t['bg-hover']), current(cursorLines[i]), current(selectedLines[i])].flatMap((b) =>
+        [t.fg, t['fg-faint'], accent, ...SYNTAX.map((n) => t[n])]
+          .map((c) => ({ c, b, ratio: contrast(c, b) }))
+          .filter((r) => r.ratio < 4.5),
+      ),
+    )
+    expect(low, `--find-current ${t['find-current']}`).toEqual([])
+  })
 
   it.each(SYNTAX)('--%s code is readable (4.5:1) wherever code is shown', (name) => {
     const behind = [...SURFACES.map((s) => t[s]), ...cursorLines]

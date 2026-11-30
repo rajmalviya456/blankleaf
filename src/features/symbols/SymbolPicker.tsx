@@ -511,7 +511,8 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
                           aria-label={c.label}
                           title={c.label}
                           onClick={() => setCategory(c.id)}
-                          className="grid size-8 place-items-center rounded text-ui-16 hover:bg-bg-hover aria-selected:bg-accent-soft max-sm:size-11"
+                          // The chosen one's edge, not only its faint tint, shows it (3:1).
+                          className="grid size-8 place-items-center rounded text-ui-16 hover:bg-bg-hover aria-selected:bg-accent-soft aria-selected:ring-1 aria-selected:ring-accent max-sm:size-11"
                         >
                           <span aria-hidden="true">{c.icon}</span>
                         </button>

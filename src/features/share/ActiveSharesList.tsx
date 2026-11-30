@@ -26,18 +26,17 @@ function ShareItem({
   )
   const [copied, setCopied] = useState(false)
   const host = getShareHost()
+  const title = row.title || 'Untitled'
   return (
     <li className="space-y-1.5 px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-ui-12.5 text-fg">
-          {row.title || 'Untitled'}
-        </span>
+        <span className="min-w-0 flex-1 truncate text-ui-12.5 text-fg">{title}</span>
         <span className="shrink-0 text-ui-11.5 tabular-nums text-fg-muted">{label} left</span>
       </div>
       <div className="h-1 overflow-hidden rounded-full bg-bg-hover">
         <div
           role="progressbar"
-          aria-label={`Time left for ${row.title || 'Untitled'}`}
+          aria-label={`Time left for ${title}`}
           aria-valuenow={Math.round(pct)}
           aria-valuemin={0}
           aria-valuemax={100}
@@ -58,8 +57,14 @@ function ShareItem({
       )}
       {/* 44px tall on phones (the shares sheet), a little apart; small in the laptop popover. */}
       <div className="flex items-center justify-end gap-1 text-ui-11 max-sm:gap-2">
+        {/* Said along with the tick, and gone with it, so the next copy is said too. */}
+        <span role="status" className="sr-only">
+          {copied ? 'Message copied' : ''}
+        </span>
+        {/* Named after the note: with two shares, each one's buttons can be told apart. */}
         <button
           type="button"
+          aria-label={`Copy message for ${title}`}
           onClick={async () => {
             if (!host) return
             try {
@@ -78,6 +83,7 @@ function ShareItem({
         <button
           type="button"
           data-stop
+          aria-label={`Stop sharing ${title}`}
           onClick={(e) => onStop(e.currentTarget)}
           className="rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover max-sm:min-h-11 max-sm:px-3"
         >

@@ -5,6 +5,24 @@
 import mermaid from 'mermaid'
 import { cleanDiagramSvg, withoutOutsideImages } from './diagramSvg'
 
+/** Elements that fetch what they point to as soon as they're on the page. */
+const LOADING_TAGS = [
+  'img',
+  'image',
+  'feImage',
+  'picture',
+  'source',
+  'video',
+  'audio',
+  'track',
+  'iframe',
+  'embed',
+  'object',
+  'input',
+  'link',
+  'use',
+]
+
 let queue: Promise<unknown> = Promise.resolve()
 let count = 0
 
@@ -26,7 +44,8 @@ export function renderDiagram(code: string, dark = false, signal?: AbortSignal):
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
-      // A diagram's own settings can't change these: they could load outside styles.
+      // A diagram's own settings can't change these: they could load outside styles, or put
+      // HTML (an <img>, say) on the page while it's drawn.
       secure: [
         'secure',
         'securityLevel',
@@ -38,7 +57,14 @@ export function renderDiagram(code: string, dark = false, signal?: AbortSignal):
         'themeVariables',
         'fontFamily',
         'altFontFamily',
+        'htmlLabels',
+        'dompurifyConfig',
       ],
+      // Text some diagrams always show as HTML (a service's icon text) can't load anything.
+      dompurifyConfig: {
+        FORBID_TAGS: ['style', ...LOADING_TAGS],
+        FORBID_ATTR: ['src', 'srcset', 'href', 'xlink:href', 'background', 'poster', 'style'],
+      },
       suppressErrorRendering: true,
       theme: dark ? 'dark' : 'default',
       htmlLabels: false,

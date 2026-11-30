@@ -2,6 +2,7 @@ import { Mic } from 'lucide-react'
 import { useEffect } from 'react'
 import { useStore } from 'zustand'
 import { useIsPhone } from '../../lib/media'
+import { viewForNote } from '../editor/activeView'
 import { stopVoice, voiceStore } from './voice'
 
 /**
@@ -26,7 +27,12 @@ export function VoiceStatus({ noteId }: { noteId: string }) {
       <span className="min-w-0 truncate">{interim || 'Listening…'}</span>
       <button
         type="button"
-        onClick={stopVoice}
+        onClick={(e) => {
+          // Gone with the keyboard focus on it: back into the note, not to the page.
+          const focusBack = e.currentTarget === document.activeElement
+          stopVoice()
+          if (focusBack) viewForNote(noteId)?.focus()
+        }}
         aria-label="Stop voice typing"
         className="shrink-0 rounded-full px-2.5 py-1 text-fg-muted hover:bg-bg-hover hover:text-fg"
       >

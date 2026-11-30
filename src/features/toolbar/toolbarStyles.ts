@@ -4,8 +4,10 @@ import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
 import { useBackStackEntry } from '../phone/useBackStackEntry'
 
+// A toggle that's on (Wrap long lines, Voice typing) has an accent edge too (3:1), not only the
+// faint tint and colour.
 export const btn =
-  'grid h-7 min-w-7 shrink-0 place-items-center rounded-md px-1 text-fg-muted outline-none hover:bg-bg-hover hover:text-fg focus-visible:bg-bg-hover focus-visible:text-fg disabled:pointer-events-none disabled:opacity-35 aria-pressed:bg-accent-soft aria-pressed:text-accent'
+  'grid h-7 min-w-7 shrink-0 place-items-center rounded-md px-1 text-fg-muted outline-none hover:bg-bg-hover hover:text-fg focus-visible:bg-bg-hover focus-visible:text-fg disabled:pointer-events-none disabled:opacity-35 aria-pressed:bg-accent-soft aria-pressed:text-accent aria-pressed:ring-1 aria-pressed:ring-accent'
 export const menuBtn = btn
   .replace('grid ', 'flex ')
   .replace('place-items-center', 'items-center gap-0.5 px-1.5')

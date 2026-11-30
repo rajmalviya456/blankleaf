@@ -16,12 +16,14 @@ export function DetectChip({ noteId }: { noteId: string }) {
   const language = useAppStore((s) => s.notes[noteId]?.language)
   const current = !!detected && detected.noteId === noteId && detected.language === language
   return (
-    // Always there, so screen readers announce the chip when it appears in it. Phones show it
-    // up top: there the line being typed (after a paste, say) is at the bottom, above the toolbar.
+    // Always there, so screen readers announce the chip when it appears in it. Laptops show it
+    // at the bottom left, clear of the toasts at the bottom right of the window (which would
+    // cover it), and over the Readability panel there. Phones show it up top: there the line
+    // being typed (after a paste, say) is at the bottom, above the toolbar.
     <div
       role="status"
       aria-label="Format detected"
-      className="absolute bottom-3 right-3 z-10 max-sm:bottom-auto max-sm:top-2"
+      className="absolute bottom-3 left-3 z-20 max-sm:bottom-auto max-sm:left-auto max-sm:right-3 max-sm:top-2"
     >
       {current && <Chip key={detected.language} detected={detected} />}
     </div>

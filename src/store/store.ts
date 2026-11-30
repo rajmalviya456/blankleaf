@@ -631,6 +631,14 @@ export function createAppStore(
         const notes = { ...get().notes, [note.id]: note }
         let session = get().session
         if (note.deletedAt !== null) session = withoutNote(session, note.id)
+        else if (note.pinned && !session.openTabIds.includes(note.id))
+          // A pinned note is a tab in every window: pinned in another one, or back from Trash
+          // there with its pin, it gets its tab here too, after the other pinned ones.
+          session = {
+            ...session,
+            openTabIds: [...session.openTabIds, note.id],
+            activeTabId: session.activeTabId ?? note.id,
+          }
         set({
           notes,
           session: { ...session, openTabIds: normalizeTabs(session.openTabIds, notes) },

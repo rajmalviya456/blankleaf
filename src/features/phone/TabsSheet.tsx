@@ -20,7 +20,8 @@ import { CSS } from '@dnd-kit/utilities'
 import * as Dialog from '@radix-ui/react-dialog'
 import { GripVertical, LayoutTemplate, MoreHorizontal, Pin, Plus, RotateCcw, X } from 'lucide-react'
 import { TemplateMenu } from '../templates/TemplateMenu'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { displayTitle } from '../../domain/title'
 import type { Note } from '../../domain/types'
@@ -29,7 +30,7 @@ import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { RenameInput } from '../tabs/RenameInput'
 import { requestCloseTab } from '../tabs/requestCloseTab'
-import { canDropOn, tabAnnouncements, tabKeyboardCodes } from '../tabs/tabDragA11y'
+import { canDropOn, tabAnnouncements, tabKeyboardCodes, tabMoveNews } from '../tabs/tabDragA11y'
 import { phoneStore } from './phoneStore'
 
 const LONG_PRESS_MS = 500
@@ -72,6 +73,7 @@ function Row({ note, active, droppable, pressRef }: RowProps) {
   } = useSortable({ id: note.id, disabled: { droppable: !droppable } })
   const renaming = useAppStore((s) => s.ui.renamingId === note.id)
   const title = displayTitle(note)
+  const pinned = useId()
   const s = () => getStore().getState()
   // Unless another note's rename has started meanwhile (its box took this one's place).
   const stopRenaming = () => {
@@ -142,6 +144,8 @@ function Row({ note, active, droppable, pressRef }: RowProps) {
           ref={titleButton}
           type="button"
           aria-label={title}
+          // Its pin is said too, after the title.
+          aria-describedby={note.pinned ? pinned : undefined}
           aria-current={active ? 'true' : undefined}
           onClick={() => {
             // The click that ends a long-press only opened the actions.
@@ -171,7 +175,14 @@ function Row({ note, active, droppable, pressRef }: RowProps) {
           onPointerCancel={endPress}
           className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left text-ui-15 select-none"
         >
-          {note.pinned && <Pin size={13} className="shrink-0 text-warn" aria-hidden />}
+          {note.pinned && (
+            <>
+              <Pin size={13} className="shrink-0 text-warn" aria-hidden />
+              <span id={pinned} hidden>
+                Pinned
+              </span>
+            </>
+          )}
           <span className={['truncate', active ? 'font-semibold text-fg' : 'text-fg'].join(' ')}>
             {title}
           </span>
@@ -203,6 +214,8 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
   const tabs = useAppStore(useShallow(orderedTabs))
   const activeId = useAppStore((s) => s.session.activeTabId)
   const canReopen = useAppStore((s) => s.session.closedStack.length > 0)
+  // Where Move up or Move down in a row's actions put it.
+  const moved = useStore(tabMoveNews, (n) => n.said)
   const s = () => getStore().getState()
   const sensors = useSensors(
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
@@ -260,6 +273,9 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
               </ul>
             </SortableContext>
           </DndContext>
+          <p aria-live="polite" className="sr-only">
+            {moved}
+          </p>
           <div className="mt-1 flex gap-1 border-t border-border pt-1">
             <button
               type="button"

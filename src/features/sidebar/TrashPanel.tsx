@@ -35,7 +35,8 @@ export function TrashPanel({ onOpened }: { onOpened?: () => void } = {}) {
   const [pending, setPending] = useState<Pending>(null)
   const s = () => getStore().getState()
   const now = useNow()
-  const btnSize = useIsTouch() ? 'size-11' : 'size-6'
+  const touch = useIsTouch()
+  const btnSize = touch ? 'size-11' : 'size-6'
   const list = useRef<HTMLUListElement>(null)
   // Where focus goes after a row leaves: the same button on the next row (or the one before),
   // else the list itself, never lost to the page.
@@ -81,7 +82,8 @@ export function TrashPanel({ onOpened }: { onOpened?: () => void } = {}) {
             <button
               type="button"
               onClick={() => setPending({ kind: 'all' })}
-              className="rounded px-1.5 py-0.5 text-ui-11.5 text-fg-muted hover:bg-bg-hover hover:text-danger max-sm:min-h-11 max-sm:px-3"
+              // A finger needs 44px, on a tablet as on a phone; a mouse pointer, much less.
+              className={`rounded text-ui-11.5 text-fg-muted hover:bg-bg-hover hover:text-danger max-sm:min-h-11 max-sm:px-3 ${touch ? 'min-h-11 px-3' : 'px-1.5 py-0.5'}`}
             >
               Empty Trash
             </button>

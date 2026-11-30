@@ -3,7 +3,7 @@ import { fillDisk } from '../../tests/fullDisk'
 import { listVersions } from '../db/versionsRepo'
 import { openDb, type BlankleafDB } from '../db/db'
 import { loadAll } from '../db/notesRepo'
-import { toastStore } from '../ui/toast'
+import { toast, toastStore } from '../ui/toast'
 import { readJournal } from './journal'
 import { startPersistence, type Persistence } from './persistence'
 import { createAppStore } from './store'
@@ -164,6 +164,35 @@ describe('persistence', () => {
       timeout: 2000,
     })
     await vi.waitFor(() => expect(s().ui.saveStatus).toBe('saved'))
+  })
+
+  it('says “Couldn’t save” once at a time, and takes it away once saving works again', async () => {
+    toastStore.getState().clear()
+    // A prompt that stays until dismissed, there all along.
+    const update = toast('A new version of Blankleaf is ready.', {
+      durationMs: 0,
+      action: { label: 'Reload', run: () => {} },
+    })
+    const { s } = setup({ retryBaseMs: 20 })
+    let failing = true
+    const realPut = db.notes.put.bind(db.notes)
+    vi.spyOn(db.notes, 'put').mockImplementation(((...args: Parameters<typeof realPut>) =>
+      failing
+        ? Promise.reject(new DOMException('full', 'QuotaExceededError'))
+        : realPut(...args)) as typeof realPut)
+    const couldnt = () =>
+      toastStore.getState().toasts.filter((t) => t.msg.startsWith('Couldn’t save'))
+    const id = s().newNote()
+    for (let round = 1; round <= 4; round++) {
+      failing = true
+      s().updateContent(id, `round ${round}`)
+      await vi.waitFor(() => expect(s().ui.saveStatus).toBe('error'), { interval: 5 })
+      expect(couldnt()).toHaveLength(1)
+      failing = false
+      await vi.waitFor(() => expect(s().ui.saveStatus).toBe('saved'), { timeout: 2000 })
+      expect(couldnt()).toEqual([])
+    }
+    expect(toastStore.getState().toasts.map((t) => t.id)).toEqual([update])
   })
 
   it('reports a rev conflict to onConflict listeners', async () => {

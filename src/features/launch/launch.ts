@@ -9,7 +9,7 @@ import type { AppStore } from '../../store/store'
 import { openToday } from '../templates/templates'
 import { isFreshVisit } from '../../store/freshStart'
 import { getStore } from '../../store/store'
-import { importFileList } from '../backup/actions'
+import { importFileList } from '../backup/backupActions'
 
 const SHARE_PARAMS = ['title', 'text', 'url']
 const MAX_SHARED_CHARS = 1_000_000

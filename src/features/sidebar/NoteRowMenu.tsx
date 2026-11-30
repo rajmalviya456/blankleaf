@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useRef } from 'react'
 import type { Note } from '../../domain/types'
-import { exportNote } from '../backup/actions'
+import { exportNote } from '../backup/backupActions'
 import { tagsStore } from '../tags/tagsStore'
 import { shareStore } from '../share/shareStore'
 import { historyStore } from '../history/historyStore'

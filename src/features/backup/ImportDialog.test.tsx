@@ -1,9 +1,13 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onTestFinished } from 'vitest'
+import { fillDisk } from '../../../tests/fullDisk'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
+import { openDb, type BlankleafDB } from '../../db/db'
+import { listVersions } from '../../db/versionsRepo'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
+import { registerStorage } from '../../store/dataReset'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import * as actions from './actions'
@@ -154,6 +158,22 @@ describe('each backup shown starts fresh', () => {
     act(() => importStore.getState().show({ fileName: 'b.json', encrypted: SEALED }))
     expect(screen.getByLabelText('Backup password')).toHaveValue('')
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('Open backup keeps focus while a wrong password is tried', async () => {
+    const { user } = setup()
+    // Checked once the page has redrawn, as a real key derivation takes that long.
+    const real = actions.unlockImport
+    vi.spyOn(actions, 'unlockImport').mockImplementation(async (password) => {
+      await new Promise((r) => setTimeout(r, 50))
+      return real(password)
+    })
+    onTestFinished(() => void vi.restoreAllMocks())
+    act(() => importStore.getState().show({ fileName: 'a.json', encrypted: SEALED }))
+    await user.type(screen.getByLabelText('Backup password'), 'a guess')
+    await user.click(screen.getByRole('button', { name: 'Open backup' }))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('button', { name: 'Open backup' })).toHaveFocus()
   })
 
   it('and a second backup dropped while one is shown waits its turn, with nothing ticked', async () => {
@@ -417,6 +437,45 @@ describe('the Import button', () => {
   })
 })
 
+describe('importing with the disk full', () => {
+  let db: BlankleafDB
+  beforeEach(() => {
+    toastStore.getState().clear()
+    db = openDb(`import-full-${Math.random()}`)
+    registerStorage(db, null)
+  })
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    registerStorage(null, null)
+    db.close()
+    await db.delete()
+  })
+
+  it('closes once the notes are in, and says their earlier versions couldn’t be kept', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    onTestFinished(() => void process.off('unhandledRejection', unhandled))
+    const { s, user } = setup()
+    const extra = { ...newNoteDraft(5, DEFAULT_SETTINGS), content: 'brand new' }
+    const versions = [{ noteId: extra.id, at: 3, content: 'an older draft' }]
+    const text = JSON.stringify(buildBackup([extra], DEFAULT_SETTINGS, 9, versions))
+    await act(() => importFileList([file('b.json', text)]))
+    const dialog = await screen.findByRole('dialog', { name: /import/i })
+    fillDisk()
+    await user.click(within(dialog).getByRole('button', { name: /^import$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(s().notes[extra.id].content).toBe('brand new')
+    expect(await listVersions(db, extra.id)).toEqual([])
+    expect(toastStore.getState().toasts.at(-1)).toMatchObject({
+      msg: 'Imported 1 note. Earlier versions from the backup weren’t kept: this browser’s storage is full.',
+      tone: 'warn',
+    })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(unhandled).not.toHaveBeenCalled()
+  })
+})
+
 describe('on phones and to screen readers', () => {
   afterEach(() => act(() => importStore.getState().close()))
   const restorable = () => {
@@ -436,6 +495,19 @@ describe('on phones and to screen readers', () => {
       importStore.getState().show({ fileName: 'a.json', error: 'This file isn’t valid JSON.' }),
     )
     expect(dialog).toHaveAccessibleDescription(/isn’t valid JSON. Nothing was changed./)
+  })
+
+  it('a wrong backup password is said with its field, until it’s typed again', async () => {
+    const { user } = setup()
+    act(() => importStore.getState().show({ fileName: 'a.json', encrypted: SEALED }))
+    const field = screen.getByLabelText('Backup password')
+    await user.type(field, 'a guess{Enter}')
+    await screen.findByRole('alert')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field).toHaveAccessibleDescription(/Wrong password/)
+    await user.type(field, 'x')
+    expect(field).toHaveAttribute('aria-invalid', 'false')
+    expect(field).not.toHaveAccessibleDescription(/Wrong password/)
   })
 
   it('its buttons, and the box to tick, are 44px tall', async () => {

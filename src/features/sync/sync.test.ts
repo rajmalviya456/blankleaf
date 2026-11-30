@@ -8,8 +8,9 @@ import { clearAllData, registerStorage } from '../../store/dataReset'
 import { startOnBlankLeaf } from '../../store/freshStart'
 import { JOURNAL_PREFIX, readAllJournals, writeJournal } from '../../store/journal'
 import { startPersistence, type Persistence } from '../../store/persistence'
-import { createAppStore, type AppStore } from '../../store/store'
+import { createAppStore, initStore, type AppStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
+import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { startSync, type SyncChannel } from './sync'
 
 type AppStoreApi = StoreApi<AppStore>
@@ -236,6 +237,40 @@ describe('sync between windows', () => {
     A.s().purgeNote(id)
     await A.p.flush()
     await vi.waitFor(() => expect(B.s().notes[id]).toBeUndefined())
+  })
+
+  it('Undo of a pinned note moved to Trash gives it back its tab in the other window too', async () => {
+    const { A, B, id } = await shareNote(new Hub())
+    toastStore.getState().clear()
+    // Trash and its Undo work on the app's store: here, window A's.
+    initStore(A.store)
+    onTestFinished(() => void initStore(createAppStore()))
+    A.s().togglePin(id)
+    await A.p.flush()
+    await vi.waitFor(() => expect(B.s().notes[id].pinned).toBe(true))
+    trashWithUndo(id)
+    await A.p.flush()
+    await vi.waitFor(() => expect(B.s().session.openTabIds).not.toContain(id))
+    toastStore
+      .getState()
+      .toasts.find((t) => t.action?.label === 'Undo')!
+      .action!.run()
+    await A.p.flush()
+    await vi.waitFor(() => expect(B.s().notes[id]).toMatchObject({ pinned: true, deletedAt: null }))
+    expect(B.s().session.openTabIds).toEqual([id])
+    expect(B.s().session.activeTabId).toBe(id)
+  })
+
+  it('a note pinned in one window gets a tab, after the pinned ones, in the others', async () => {
+    const { A, B, id } = await shareNote(new Hub())
+    const other = B.s().newNote({ content: 'B’s own' })
+    B.s().closeTab(id)
+    A.s().togglePin(id)
+    await A.p.flush()
+    await vi.waitFor(() => expect(B.s().notes[id].pinned).toBe(true))
+    expect(B.s().session.openTabIds).toEqual([id, other])
+    // The tab you're on stays the one you're on.
+    expect(B.s().session.activeTabId).toBe(other)
   })
 
   it('settings changes reach other windows without bouncing back', async () => {

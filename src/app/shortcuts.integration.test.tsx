@@ -107,7 +107,10 @@ describe('global shortcuts', () => {
     let allowed = true
     act(() => void (allowed = fireEvent.keyDown(window, { code: 'KeyS', key: 's', ctrlKey: true })))
     expect(allowed).toBe(false)
-    expect(save).toHaveBeenCalledWith('first note.txt', 'text/plain;charset=utf-8', 'first note')
+    // The saving code loads on first use, so the file is saved a moment later.
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith('first note.txt', 'text/plain;charset=utf-8', 'first note'),
+    )
     await waitFor(() =>
       expect(toastStore.getState().toasts.at(-1)?.msg).toBe('Saved “first note.txt”'),
     )
@@ -373,7 +376,7 @@ describe('focus, when zen mode or the outline hides what had it', () => {
   it('so does Alt+Z in the search box', async () => {
     const { s } = setup()
     act(() => s().setSidebar({ open: true, panel: 'search' }))
-    const box = screen.getByRole('searchbox', { name: 'Search all notes' })
+    const box = await screen.findByRole('searchbox', { name: 'Search all notes' })
     act(() => box.focus())
     act(() => void fireEvent.keyDown(box, { code: 'KeyZ', key: 'z', altKey: true }))
     expect(s().session.zen).toBe(true)

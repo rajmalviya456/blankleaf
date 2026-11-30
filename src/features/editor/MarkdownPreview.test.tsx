@@ -152,7 +152,39 @@ describe('MarkdownPreview', () => {
     const [first, last] = container.querySelectorAll('p')
     expect(first.innerHTML).toBe('one<br>two<br>three<br>four')
     expect(container.querySelector('td')?.innerHTML).toBe('x<br>y')
-    expect(last.innerHTML).toBe('noway')
+    // The handler goes; the line break stays.
+    expect(last.innerHTML).toBe('no<br>way')
+  })
+
+  it('draws the HTML a note may hold (details, kbd, sub), never scripts or handlers', () => {
+    const { container } = render(
+      <MarkdownPreview
+        source={[
+          '<details><summary>More</summary>',
+          '',
+          'Hidden **words**',
+          '',
+          '</details>',
+          '',
+          'Press <kbd>Ctrl</kbd>+<kbd>K</kbd>, H<sub>2</sub>O',
+          '',
+          '<script>window.ran = 1</script>',
+          '',
+          '<img src="x.png" alt="pic" onerror="window.ran = 2">',
+          '',
+          '<a href="javascript:window.ran=3">bad</a>',
+        ].join('\n')}
+      />,
+    )
+    const details = container.querySelector('details')!
+    expect(details.querySelector('summary')).toHaveTextContent('More')
+    expect(details.querySelector('strong')).toHaveTextContent('words')
+    expect([...container.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(['Ctrl', 'K'])
+    expect(container.querySelector('sub')).toHaveTextContent('2')
+    expect(container.querySelector('script')).toBeNull()
+    expect(container.querySelector('img')).not.toHaveAttribute('onerror')
+    expect(container.querySelector('a[href^="javascript"]')).toBeNull()
+    expect((window as unknown as { ran?: number }).ran).toBeUndefined()
   })
 
   it('lets the keyboard scroll code blocks and tables sideways', () => {

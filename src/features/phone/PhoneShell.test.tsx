@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
+import { toastStore } from '../../ui/toast'
 import { phoneStore } from './phoneStore'
 import { setShareHost } from '../share/shareStore'
 import type { ShareHost } from '../share/host'
@@ -120,6 +121,19 @@ describe('PhoneShell', () => {
     expect(bar).toHaveTextContent('Saving…')
   })
 
+  it('pressing "Not saved" again says why again, in the same one toast', async () => {
+    const { s, user } = setup()
+    act(() => void s().newNote())
+    const bar = await screen.findByRole('banner', { name: 'Note bar' })
+    act(() => toastStore.getState().clear())
+    act(() => s().setSaveStatus('error', 'Disk full'))
+    const notSaved = within(bar).getByRole('button', { name: 'Not saved' })
+    await user.click(notSaved)
+    await user.click(notSaved)
+    await user.click(notSaved)
+    expect(toastStore.getState().toasts.map((t) => t.msg)).toEqual(['Disk full'])
+  })
+
   it('a file dropped on the note opens as a note of its own (narrow windows too)', async () => {
     const { s } = setup()
     act(() => void s().newNote({ content: 'My note' }))
@@ -185,6 +199,22 @@ describe('PhoneShell', () => {
     expect(
       within(topBar()).getByRole('button', { name: 'Note menu · sharing' }),
     ).toBeInTheDocument()
+    act(() => setShareHost(null))
+  })
+
+  // Forced colours (Windows high contrast) drop backgrounds: the dot keeps a mark of its own,
+  // in the button's text colour, so "sharing" doesn't vanish.
+  it('the sharing dot shows in forced colours', async () => {
+    const { s } = setup()
+    act(() => void s().newNote())
+    const rows = [{ id: 'x', title: 't', expiresAt: Date.now() + 60_000 }]
+    act(() =>
+      setShareHost({ subscribe: () => () => {}, active: () => rows } as unknown as ShareHost),
+    )
+    act(() => void s().newNote())
+    const library = within(topBar()).getByRole('button', { name: 'Library · sharing' })
+    const dot = library.querySelector('span[aria-hidden]')
+    expect(dot).toHaveClass('forced-color-adjust-none', 'forced-colors:bg-current')
     act(() => setShareHost(null))
   })
 })

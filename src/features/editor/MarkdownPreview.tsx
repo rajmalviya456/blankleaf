@@ -17,6 +17,7 @@ import nginx from 'highlight.js/lib/languages/nginx'
 import powershell from 'highlight.js/lib/languages/powershell'
 import { common } from 'lowlight'
 import rehypeHighlight from 'rehype-highlight'
+import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
 import { taskLabelAt } from '../checklist/taskToggle'
@@ -160,32 +161,9 @@ type HastNode = {
   children?: HastNode[]
   properties?: { className?: unknown; id?: unknown }
 }
-/** The words in `n` (HTML typed in the note isn't shown, so it isn't counted). */
+/** The words in `n`. */
 const textOf = (n: HastNode): string =>
   n.type === 'raw' ? '' : (n.value ?? (n.children ?? []).map(textOf).join(''))
-
-/** `<br>` typed in the note (as table cells need): the one bit of HTML that's kept. */
-const LINE_BREAKS = /^(?:\s*<br\s*\/?>)+\s*$/i
-
-/** Turns `<br>` into a line break, before the sanitizer drops the note's own HTML. */
-function rehypeLineBreaks() {
-  const walk = (node: HastNode) => {
-    if (!node.children) return
-    node.children = node.children.flatMap((child) => {
-      if (child.type !== 'raw' || !LINE_BREAKS.test(child.value ?? '')) {
-        walk(child)
-        return [child]
-      }
-      return child.value!.match(/<br/gi)!.map(() => ({
-        type: 'element',
-        tagName: 'br',
-        properties: {},
-        children: [],
-      }))
-    })
-  }
-  return walk
-}
 
 /** A heading's id as GitHub makes it: lowercase, no punctuation, a hyphen for each space. */
 const slug = (text: string) =>
@@ -353,11 +331,12 @@ export const MarkdownPreview = memo(function MarkdownPreview({
                   ...(math?.remark ?? []),
                 ]}
                 remarkRehypeOptions={REMARK_REHYPE}
-                // Sanitize first (keeps only safe markup, incl. language-* classes), then highlight:
-                // highlighting only wraps text in spans, so it can't reintroduce anything unsafe.
-                // Line breaks and heading ids go in before it, so it checks them too.
+                // HTML typed in the note (<details>, <kbd>, <br>…) is parsed first, then everything
+                // is sanitized (keeps only safe markup, incl. language-* classes: no scripts, no
+                // handlers, no javascript: links), then highlighted: highlighting only wraps text in
+                // spans, so it can't reintroduce anything unsafe. Heading ids go in before it too.
                 rehypePlugins={[
-                  rehypeLineBreaks,
+                  rehypeRaw,
                   rehypeHeadingIds,
                   rehypeSanitize,
                   ...(math?.rehype ?? []),

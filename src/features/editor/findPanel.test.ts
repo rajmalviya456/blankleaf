@@ -88,6 +88,11 @@ describe('find panel', () => {
     t.type(t.find, '(')
     expect(t.count()).toBe('Invalid regex')
     expect(t.find.getAttribute('aria-invalid')).toBe('true')
+    // Read with the field, where it's fixed; gone once it's fixed.
+    expect(t.find).toHaveAccessibleDescription('Invalid regex')
+    t.type(t.find, '(a)')
+    expect(t.find.getAttribute('aria-invalid')).toBe('false')
+    expect(t.find).not.toHaveAttribute('aria-describedby')
     t.cleanup()
   })
 

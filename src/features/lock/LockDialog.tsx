@@ -6,7 +6,7 @@ import { useStore } from 'zustand'
 import { displayTitle } from '../../domain/title'
 import { useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
-import { toast } from '../../ui/toast'
+import { toast, toastUntilSaved } from '../../ui/toast'
 import { PASSWORD_MIN } from '../../domain/password'
 import { lockNote, type Leftover, type LockResult } from './lockNote'
 import { focusPassword, lockStore } from './lockStore'
@@ -33,11 +33,11 @@ function Form({ noteId }: { noteId: string }) {
 
   const tooShort = password.length > 0 && password.length < PASSWORD_MIN
   const mismatch = repeat.length > 0 && repeat !== password
-  const ready = password.length >= PASSWORD_MIN && repeat === password && understood && !busy
+  const ready = password.length >= PASSWORD_MIN && repeat === password && understood
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!ready) return
+    if (!ready || busy) return
     setBusy(true)
     let result: LockResult
     try {
@@ -58,7 +58,8 @@ function Form({ noteId }: { noteId: string }) {
     // Storage full: what's stored is still the readable note, until the locked one fits. Said
     // until dismissed.
     if (left.includes('note'))
-      toast(
+      toastUntilSaved(
+        'locked-copy',
         `Note locked here, but the locked copy isn’t saved yet: its readable text stays in this browser’s storage until there’s space. ${rest}${rest && ' '}Blankleaf will keep trying.`,
         { tone: 'warn', durationMs: 0 },
       )
@@ -143,7 +144,9 @@ function Form({ noteId }: { noteId: string }) {
         <button
           type="submit"
           disabled={!ready}
-          className="rounded-md bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 max-sm:min-h-11"
+          // While it locks it's only marked unavailable: `disabled` would throw focus off it.
+          aria-disabled={busy || undefined}
+          className="rounded-md bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 aria-disabled:opacity-40 max-sm:min-h-11"
         >
           {busy ? 'Locking…' : 'Lock note'}
         </button>

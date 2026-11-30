@@ -143,6 +143,28 @@ describe('focus when a row or the panel goes away', () => {
     }
   })
 
+  it('Delete on the open note’s row leaves focus on the next row, so the next press trashes that note', async () => {
+    const store = initStore(createAppStore())
+    const s = () => store.getState()
+    const ids = ['one words', 'two words', 'three words'].map((content, i) =>
+      s().newNote({ content, updatedAt: 1000 + i }),
+    )
+    s().setSidebar({ open: true, panel: 'notes' })
+    render(<App />)
+    const user = userEvent.setup()
+    const list = screen.getByRole('list', { name: 'Notes' })
+    const row = (title: string) => within(list).getByText(title).closest('button')!
+    expect(s().session.activeTabId).toBe(ids[2])
+    act(() => row('three words').focus())
+    await user.keyboard('{Delete}')
+    // The next note opens in its place, and leaves the focus on the list.
+    expect(s().session.activeTabId).toBe(ids[1])
+    expect(row('two words')).toHaveFocus()
+    await user.keyboard('{Delete}')
+    expect(s().notes[ids[1]]).toMatchObject({ content: 'two words', deletedAt: expect.any(Number) })
+    expect(row('one words')).toHaveFocus()
+  })
+
   it('Ctrl+B from inside the panel puts the cursor back in the note', async () => {
     const store = initStore(createAppStore())
     const s = () => store.getState()
@@ -196,7 +218,7 @@ describe('a tag filter whose tag is gone', () => {
 describe('Trash wording', () => {
   const DAY = 86_400_000
 
-  it('says how long ago in words, and gives the date once it’s over a week', () => {
+  it('says how long ago in words, and gives the date once it’s over a week', async () => {
     const now = Date.now()
     const { s } = setup([
       { content: 'last week', deletedAt: now - 10 * DAY },
@@ -206,7 +228,7 @@ describe('Trash wording', () => {
       { content: 'just now', deletedAt: now },
     ])
     act(() => s().setSidebar({ open: true, panel: 'trash' }))
-    const rows = within(screen.getByRole('list', { name: 'Trashed notes' })).getAllByRole(
+    const rows = within(await screen.findByRole('list', { name: 'Trashed notes' })).getAllByRole(
       'listitem',
     )
     const when = rows.map((r) => r.textContent!.match(/Deleted .*/)![0])
@@ -229,8 +251,60 @@ describe('Trash wording', () => {
   it('counts one note as “1 note” when asking to empty the Trash', async () => {
     const { s, user } = setup([{ content: 'only one', deletedAt: Date.now() }])
     act(() => s().setSidebar({ open: true, panel: 'trash' }))
-    await user.click(screen.getByRole('button', { name: 'Empty Trash' }))
+    await user.click(await screen.findByRole('button', { name: 'Empty Trash' }))
     expect(await screen.findByRole('alertdialog')).toHaveAccessibleName('Empty Trash (1 note)?')
+  })
+})
+
+describe('the notes list with every note in Trash', () => {
+  it('says so, not “No notes yet.”, and offers to show the Trash', async () => {
+    const { s, ids, user } = setup([{ content: 'one' }, { content: 'two' }])
+    await user.click(screen.getByRole('button', { name: 'Notes' }))
+    act(() => ids.forEach((id) => s().trashNote(id)))
+    expect(screen.queryByText('No notes yet.')).toBeNull()
+    expect(screen.getByText('All your notes are in Trash.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show Trash' }))
+    expect(s().session.sidebar).toMatchObject({ open: true, panel: 'trash' })
+    // The button goes as the Trash shows: its list takes the focus.
+    const trash = await screen.findByRole('list', { name: 'Trashed notes' })
+    await waitFor(() => expect(trash).toHaveFocus())
+  })
+
+  it('with nothing in Trash either, there are no notes yet', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Notes' }))
+    expect(screen.getByText('No notes yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show Trash' })).toBeNull()
+  })
+})
+
+describe('Trash on a touch screen 640px or wider (a tablet)', () => {
+  it('Empty Trash and the question it asks have 44px buttons, as Restore does', async () => {
+    const media = stubMedia({ touch: true })
+    try {
+      const { s, user } = setup([{ content: 'old', deletedAt: Date.now() }])
+      act(() => s().setSidebar({ open: true, panel: 'trash' }))
+      expect(await screen.findByRole('button', { name: 'Restore old' })).toHaveClass('size-11')
+      const empty = screen.getByRole('button', { name: 'Empty Trash' })
+      expect(empty).toHaveClass('min-h-11')
+      await user.click(empty)
+      const ask = await screen.findByRole('alertdialog')
+      for (const name of ['Cancel', 'Empty Trash'])
+        expect(within(ask).getByRole('button', { name })).toHaveClass('min-h-11')
+    } finally {
+      media.restore()
+    }
+  })
+
+  it('with a mouse, they stay small', async () => {
+    const { s, user } = setup([{ content: 'old', deletedAt: Date.now() }])
+    act(() => s().setSidebar({ open: true, panel: 'trash' }))
+    const empty = await screen.findByRole('button', { name: 'Empty Trash' })
+    expect(empty).not.toHaveClass('min-h-11')
+    await user.click(empty)
+    const ask = await screen.findByRole('alertdialog')
+    for (const name of ['Cancel', 'Empty Trash'])
+      expect(within(ask).getByRole('button', { name })).not.toHaveClass('min-h-11')
   })
 })
 

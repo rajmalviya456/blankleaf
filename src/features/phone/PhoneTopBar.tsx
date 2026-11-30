@@ -2,7 +2,7 @@ import { ChevronDown, Eye, Menu as MenuIcon, MoreHorizontal, PencilLine } from '
 import { displayTitle } from '../../domain/title'
 import { useAppStore } from '../../store/store'
 import { SaveAnnouncer } from '../../ui/SaveAnnouncer'
-import { toast } from '../../ui/toast'
+import { toastUntilSaved } from '../../ui/toast'
 import { useActiveShares } from '../share/useActiveShares'
 import { phoneStore, usePhone } from './phoneStore'
 import { phoneViewFor } from './phoneView'
@@ -10,8 +10,14 @@ import { phoneViewFor } from './phoneView'
 const iconBtn =
   'relative grid size-11 shrink-0 place-items-center rounded-lg text-fg-muted active:bg-bg-hover'
 
+/** Forced colours drop backgrounds: there the dot is the button's text colour, so it stays. */
 function Dot() {
-  return <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-accent" />
+  return (
+    <span
+      aria-hidden
+      className="absolute right-2 top-2 size-2 rounded-full bg-accent forced-color-adjust-none forced-colors:bg-current"
+    />
+  )
 }
 
 /**
@@ -39,8 +45,11 @@ function SaveState() {
         <button
           type="button"
           className={`${overTitle} h-11 pr-1.5 text-danger underline-offset-2 active:underline`}
+          // Tapped again, the same toast says it again.
           onClick={() =>
-            toast(error ?? 'Your latest changes could not be saved.', { tone: 'error' })
+            toastUntilSaved('not-saved', error ?? 'Your latest changes could not be saved.', {
+              tone: 'error',
+            })
           }
         >
           Not saved

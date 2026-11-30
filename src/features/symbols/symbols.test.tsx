@@ -107,6 +107,17 @@ describe('symbol picker', () => {
     expect(s().notes[id].content).toBe('Go 😀')
   })
 
+  // The chosen category's tint is faint (1.2:1): an accent edge shows it (3:1), as a pressed
+  // symbol has.
+  it('the chosen emoji category shows an edge (3:1), not only a faint tint', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Insert symbol or emoji' }))
+    await user.click(await screen.findByRole('tab', { name: 'Emoji' }))
+    const categories = await screen.findByRole('tablist', { name: 'Emoji categories' })
+    for (const tab of within(categories).getAllByRole('tab'))
+      expect(tab).toHaveClass('aria-selected:ring-1', 'aria-selected:ring-accent')
+  })
+
   it('shows every emoji category, not just a few favourites', async () => {
     const { s, id, user } = setup()
     await user.click(screen.getByRole('button', { name: 'Insert symbol or emoji' }))

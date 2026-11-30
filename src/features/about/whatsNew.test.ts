@@ -26,6 +26,24 @@ describe('releaseNotes', () => {
     expect(notes).toContain('## [1.0.0]')
     expect(notes).not.toContain('# Changelog')
   })
+
+  it('keeps each change, without the pull request and commit links after it', () => {
+    const notes = releaseNotes(`# Changelog
+
+## [1.25.6](https://x/compare/v1.25.5...v1.25.6) (2026-11-30)
+
+### Bug Fixes
+
+* rounds 19, 22–28 — storage, tablets ([#147](https://x/issues/147)) ([260e6d0](https://x/commit/260e6d05b1490935b61b9a95073011dd528c26a0))
+* **print:** formulas fit the page ([d4c4f55](https://x/commit/d4c4f5555734c3c14342c98b7d06ff7b7d3ccf28))
+`)
+    expect(notes).toBe(`## [1.25.6](https://x/compare/v1.25.5...v1.25.6) (2026-11-30)
+
+### Bug Fixes
+
+* rounds 19, 22–28 — storage, tablets
+* **print:** formulas fit the page`)
+  })
 })
 
 describe('seenVersionCheck', () => {

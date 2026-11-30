@@ -431,6 +431,7 @@ const HEADINGS: Record<Exclude<ReceiveState['s'], 'ready'>, string> = {
   blocked: 'Couldn’t connect to the sender’s browser',
   unavailable: 'Couldn’t reach the sharing service',
   corrupt: 'Couldn’t open this note',
+  'too-large': 'This note is too large to open',
 }
 
 export function ShareView({ parts, transport, onSave, onClose, onDownload, onEnded }: Props) {
@@ -552,6 +553,13 @@ export function ShareView({ parts, transport, onSave, onClose, onDownload, onEnd
           <button type="button" className={primary + ' mx-auto'} onClick={() => receiver.retry()}>
             Try again
           </button>
+          {close}
+        </Card>,
+      )
+    case 'too-large':
+      return page(
+        <Card icon={<AlertTriangle size={18} />} title={HEADINGS[state.s]}>
+          <p>It’s bigger than a shared note can be. Ask the sender for it another way.</p>
           {close}
         </Card>,
       )

@@ -14,12 +14,18 @@ export interface ToastItem {
   action?: ToastAction
   /** 0 = stays until dismissed. */
   durationMs: number
+  key?: string
 }
 
 export interface ToastOptions {
   action?: ToastAction
   tone?: ToastTone
   durationMs?: number
+  /**
+   * One toast per key: a new one takes the place of the one showing, and is said again with its
+   * time started again, rather than stacking on it.
+   */
+  key?: string
 }
 
 interface ToastState {
@@ -35,6 +41,12 @@ const MAX_TOASTS = 4
 export const toastStore = createStore<ToastState>()((set, get) => ({
   toasts: [],
   push(t) {
+    const same = t.key === undefined ? undefined : get().toasts.find((x) => x.key === t.key)
+    if (same) {
+      // In its place, with its id: focus on it stays there, and its id still dismisses it.
+      set({ toasts: get().toasts.map((x) => (x === same ? { ...t, id: same.id } : x)) })
+      return same.id
+    }
     const id = nextId++
     let toasts = [...get().toasts, { ...t, id }]
     // Keep the stack short, newest last. The oldest passing message makes room first: one that
@@ -64,5 +76,30 @@ export function toast(msg: string, opts: ToastOptions = {}): number {
     tone: opts.tone ?? 'info',
     action: opts.action,
     durationMs: opts.durationMs ?? (opts.action ? 8000 : 4000),
+    key: opts.key,
   })
+}
+
+/** Take away the toast with this key, if one is showing. */
+export function dismissByKey(key: string): void {
+  const { toasts } = toastStore.getState()
+  if (toasts.some((t) => t.key === key))
+    toastStore.setState({ toasts: toasts.filter((t) => t.key !== key) })
+}
+
+const untilSaved = new Set<string>()
+
+/**
+ * Say something about changes that aren't saved yet ("Couldn’t save", why "Not saved", a locked
+ * note's copy that isn't stored yet): one at a time for each key, and taken away once saving
+ * works again.
+ */
+export function toastUntilSaved(key: string, msg: string, opts: ToastOptions = {}): number {
+  untilSaved.add(key)
+  return toast(msg, { ...opts, key })
+}
+
+/** Saving works again (persistence): what toastUntilSaved said is out of date. */
+export function savingWorksAgain(): void {
+  for (const key of untilSaved) dismissByKey(key)
 }

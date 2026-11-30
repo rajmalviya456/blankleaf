@@ -43,7 +43,7 @@ test('asks first, then types what you say into the note', async ({ page, context
   })
   await openApp(page)
   await newNote(page, 'Dear team')
-  await page.getByRole('button', { name: 'Start voice typing' }).click()
+  await page.getByRole('button', { name: 'Voice typing', exact: true, pressed: false }).click()
   const consent = page.getByRole('dialog', { name: 'Turn on voice typing?' })
   await expect(consent).toContainText('speech service')
   await consent.getByRole('button', { name: 'Turn on' }).click()
