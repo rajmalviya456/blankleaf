@@ -10,8 +10,7 @@ import {
   type EditorView,
   type ViewUpdate,
 } from '@codemirror/view'
-import { WORD_COUNT_LIMIT } from '../../lib/textStats'
-import { scorer } from './scorer'
+import { SCORE_LIMIT, scorer } from './scorer'
 
 const mark = Decoration.mark({ class: 'np-long-sentence' })
 const DELAY_MS = 300
@@ -28,7 +27,7 @@ export const longSentences = ViewPlugin.fromClass(
     update(u: ViewUpdate) {
       if (!u.docChanged) return
       clearTimeout(this.timer)
-      if (u.state.doc.length > WORD_COUNT_LIMIT) {
+      if (u.state.doc.length > SCORE_LIMIT) {
         this.decorations = Decoration.none
         return
       }
@@ -40,7 +39,7 @@ export const longSentences = ViewPlugin.fromClass(
     }
     compute(): DecorationSet {
       const score = scorer()
-      if (!score || this.view.state.doc.length > WORD_COUNT_LIMIT) return Decoration.none
+      if (!score || this.view.state.doc.length > SCORE_LIMIT) return Decoration.none
       const ranges: Range<Decoration>[] = score
         .readability(this.view.state.doc.toString())
         .longSentences.map((s) => mark.range(s.from, s.to))

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { textStats } from '../lib/textStats'
 import { readability, syllables } from './readability'
 
@@ -16,6 +16,20 @@ describe('syllables', () => {
 })
 
 describe('readability', () => {
+  // A long note uses the same words again and again: scoring it stays quick.
+  it('works out each different word once, however often it’s used', () => {
+    const accents = vi.spyOn(String.prototype, 'normalize')
+    onTestFinished(() => accents.mockRestore())
+    const r = readability('The café is open. Is the café open? '.repeat(10_000))
+    expect(r).toMatchObject({ words: 80_000, sentences: 20_000 })
+    expect(r.overused).toEqual([
+      { word: 'café', count: 20_000 },
+      { word: 'open', count: 20_000 },
+    ])
+    // Each word's letters are looked at the first time it's seen (and "The" as "the").
+    expect(accents.mock.calls.length).toBeLessThan(20)
+  })
+
   it('rates short plain sentences as easy', () => {
     const r = readability('The cat sat on the mat. It was warm. We had tea.')
     expect(r.sentences).toBe(3)

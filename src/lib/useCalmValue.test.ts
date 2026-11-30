@@ -42,6 +42,18 @@ describe('useCalmValue', () => {
     expect(result.current.length).toBe(20_001)
   })
 
+  it('can hold shorter text too, for something slower to draw', () => {
+    const text = 'x'.repeat(5_000)
+    const { result, rerender } = renderHook(({ v }) => useCalmValue(v, 4_000), {
+      initialProps: { v: text },
+    })
+    rerender({ v: text + 'y' })
+    expect(result.current).toBe(text)
+    act(() => void vi.advanceTimersByTime(calmDelay(text.length + 1, 4_000)))
+    expect(result.current).toBe(text + 'y')
+    expect(calmDelay(3_999, 4_000)).toBe(0)
+  })
+
   it('waits longer for bigger notes, within limits', () => {
     expect(calmDelay(1_000)).toBe(0)
     expect(calmDelay(50_000)).toBeGreaterThan(0)

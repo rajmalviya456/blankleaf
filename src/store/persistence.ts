@@ -15,7 +15,7 @@ import type { BlankleafDB, KvRow } from '../db/db'
 import { hardDeleteNote, purgeNote, saveNote } from '../db/notesRepo'
 import type { Note, Settings } from '../domain/types'
 import { createDebouncedWriter } from '../lib/debouncedWriter'
-import { toast } from '../ui/toast'
+import { savingWorksAgain, toastUntilSaved } from '../ui/toast'
 import { clearJournal, writeJournal } from './journal'
 import type { AppState, AppStore } from './store'
 
@@ -163,7 +163,11 @@ export function startPersistence(
       }
       for (const key of heldBy) clearJournal(key)
       heldBy = []
-      if (s().ui.saveStatus !== 'saved') s().setSaveStatus('saved')
+      if (s().ui.saveStatus !== 'saved') {
+        s().setSaveStatus('saved')
+        // "Couldn’t save" and the like are out of date.
+        savingWorksAgain()
+      }
     }, 0)
 
   const markOk = (key: string) => {
@@ -194,15 +198,20 @@ export function startPersistence(
     attempts++
     s().setSaveStatus('error', describeError(e))
     if (firstInEpisode) {
-      toast('Couldn’t save to browser storage. Your text is kept in this tab.', {
-        tone: 'error',
-        durationMs: 0,
-        action: {
-          label: 'Export now',
-          // Lazy import keeps the store layer free of a static dependency on features.
-          run: () => void import('../features/backup/actions').then((m) => m.exportAll()),
+      // One at a time, however often saving fails and works again.
+      toastUntilSaved(
+        'save-error',
+        'Couldn’t save to browser storage. Your text is kept in this tab.',
+        {
+          tone: 'error',
+          durationMs: 0,
+          action: {
+            label: 'Export now',
+            // Lazy import keeps the store layer free of a static dependency on features.
+            run: () => void import('../features/backup/actions').then((m) => m.exportAll()),
+          },
         },
-      })
+      )
     }
     scheduleRetry()
   }
@@ -290,12 +299,20 @@ export function startPersistence(
     if (s().ui.saveStatus === 'saved') s().setSaveStatus('saving')
   }
 
+  /** How many notes the store held at the last change. */
+  let held = Object.keys(s().notes).length
   const onChange = (next: AppState, prev: AppState) => {
     let flushNow = false
 
     if (next.notes !== prev.notes) {
-      for (const [id, note] of Object.entries(next.notes)) {
+      // A plain loop, as each keystroke comes here: no list of every note made each time.
+      let kept = 0
+      let count = 0
+      for (const id in next.notes) {
+        const note = next.notes[id]
         const before = prev.notes[id]
+        count++
+        if (before) kept++
         if (before === note) continue
         if (before && before.rev !== note.rev) {
           knownRev.set(id, Math.max(knownRev.get(id) ?? 0, note.rev))
@@ -311,13 +328,17 @@ export function startPersistence(
         notes.schedule(id, 'save')
         markSaving()
       }
-      for (const [id, before] of Object.entries(prev.notes)) {
-        if (next.notes[id]) continue
-        notes.cancel(id)
-        if (!knownRev.get(id)) continue // never stored, nothing to delete
-        notes.schedule(id, before.deletedAt !== null ? 'purge' : 'hard-delete')
-        flushNow = true
-      }
+      // Notes left only if fewer of them are still here than there were.
+      if (kept < held)
+        for (const id in prev.notes) {
+          const before = prev.notes[id]
+          if (next.notes[id]) continue
+          notes.cancel(id)
+          if (!knownRev.get(id)) continue // never stored, nothing to delete
+          notes.schedule(id, before.deletedAt !== null ? 'purge' : 'hard-delete')
+          flushNow = true
+        }
+      held = count
     }
 
     if (next.session !== prev.session) {

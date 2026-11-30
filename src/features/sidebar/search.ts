@@ -109,13 +109,20 @@ export function countMatches(hay: string, needle: string): number {
   return count
 }
 
-/** Each note's folded text, while the note is unchanged: folding accented text takes a while. */
-const foldedNotes = new WeakMap<Note, string>()
+/**
+ * Each note's title and text as search compares them, while the note is unchanged: folding
+ * accented text takes a while, so a note typed in is the only one folded again.
+ */
+const foldedNotes = new WeakMap<Note, { title: string; content: string }>()
 
-function foldedContent(note: Note): string {
-  let folded = foldedNotes.get(note)
-  if (folded === undefined) foldedNotes.set(note, (folded = fold(note.content)))
-  return folded
+function foldedNote(note: Note): { title: string; content: string } {
+  let found = foldedNotes.get(note)
+  if (!found)
+    foldedNotes.set(
+      note,
+      (found = { title: fold(displayTitle(note)), content: fold(note.content) }),
+    )
+  return found
 }
 
 /** The best `limit` matches, and how many notes matched in all. */
@@ -141,9 +148,9 @@ function rank(notes: Note[], query: string): SearchResult[] {
   for (const note of notes) {
     if (note.deletedAt !== null) continue
     const title = displayTitle(note)
-    const titleHit = fold(title).includes(q)
-    const folded = foldedContent(note)
-    const [first, firstMatchEnd] = findMatches(note.content, q, 1, folded)[0] ?? [-1, -1]
+    const text = foldedNote(note)
+    const titleHit = text.title.includes(q)
+    const [first, firstMatchEnd] = findMatches(note.content, q, 1, text.content)[0] ?? [-1, -1]
     const tag = q.replace(/^#+/, '')
     const tagHit = !!tag && (note.tags ?? []).some((t) => fold(t).includes(tag))
     if (!titleHit && !tagHit && first === -1) continue
@@ -155,7 +162,7 @@ function rank(notes: Note[], query: string): SearchResult[] {
       snippet = plainExcerpt(note, first, firstMatchEnd - first, SNIPPET)
       matchRanges.push(...findMatches(snippet, q))
     }
-    const count = first === -1 ? 0 : countMatches(folded, q)
+    const count = first === -1 ? 0 : countMatches(text.content, q)
     const score =
       (titleHit ? 1000 : 0) +
       (tagHit ? 500 : 0) +

@@ -5,7 +5,7 @@
  * Only the lines on screen are decorated. Loaded lazily with the Markdown language.
  */
 import { syntaxTree } from '@codemirror/language'
-import { Prec, type EditorState, type Range, type Text } from '@codemirror/state'
+import { Prec, type ChangeSet, type EditorState, type Range, type Text } from '@codemirror/state'
 import {
   Decoration,
   type DecorationSet,
@@ -115,24 +115,56 @@ const runOf = (s: string, i: number, ch: string) => {
   return j - i
 }
 
-const formulaCache = new WeakMap<Text, number[]>()
+/**
+ * Where the scan of a note's lines can start again: a line start, and what was open there (a
+ * code block, or a `$$` block and how many quotes deep it is). Never inside a formula in a
+ * paragraph.
+ */
+interface Checkpoint {
+  at: number
+  code: string | null
+  block: number
+  depth: number
+}
+
+/** The note's formulas, and places in it to scan again from after a change. */
+export interface Formulas {
+  /**
+   * The formulas, as from/to pairs in order, a pair for each line: `$$…$$` in a paragraph, and
+   * `$$` blocks.
+   */
+  pairs: number[]
+  /** In order; the first is the note's start. */
+  checkpoints: Checkpoint[]
+}
+
+/** Characters at least between checkpoints. */
+const CHECKPOINT_EVERY = 2_000
 
 /**
- * The note's formulas, as from/to pairs in order, a pair for each line: `$$…$$` in a paragraph,
- * and `$$` blocks. The Markdown grammar here has no math, so they're found the way the preview
- * finds them (where a single `$` is plain text, for prices). Once for each version of the text.
+ * The formulas from the checkpoint `from` on, and checkpoints, line by line until `stop` says
+ * the scan from before a change takes over again (`end`: where), or to the end of the note
+ * (`end` is then past it). The Markdown grammar here has no math, so they're found the way the
+ * preview finds them (where a single `$` is plain text, for prices).
  */
-function formulas(doc: Text): number[] {
-  const cached = formulaCache.get(doc)
-  if (cached) return cached
-  const out: number[] = []
-  let pos = 0
-  let code: string | null = null // the open code block's fence
-  let block = 0 // the open $$ block's fence length
-  let depth = 0 // and how many quotes deep it is
+function scan(
+  doc: Text,
+  from: Checkpoint,
+  stop: (here: Checkpoint) => boolean,
+): Formulas & { end: number } {
+  const pairs: number[] = []
+  const checkpoints: Checkpoint[] = []
+  let pos = from.at
+  // The open code block's fence; the open $$ block's fence length, and how many quotes deep it is.
+  let { code, block, depth } = from
   let open: number[] | null = null // a `$$` not closed yet in this paragraph: its lines so far
   let size = 0 // its number of `$`
-  for (const line of doc.iterLines()) {
+  for (const line of doc.iterLines(doc.lineAt(pos).number)) {
+    if (!open) {
+      const here = { at: pos, code, block, depth }
+      if (stop(here)) return { pairs, checkpoints, end: pos }
+      if (pos >= (checkpoints.at(-1)?.at ?? -Infinity) + CHECKPOINT_EVERY) checkpoints.push(here)
+    }
     const end = pos + line.length
     const [at, quotes] = pastQuotes(line, block ? depth : Infinity)
     const text = line.slice(at)
@@ -142,7 +174,7 @@ function formulas(doc: Text): number[] {
       if (codeFence && codeFence[1][0] === code[0] && codeFence[1].length >= code.length)
         code = null
     } else if (block) {
-      out.push(pos + at, end)
+      pairs.push(pos + at, end)
       if (fence && fence[1].length >= block && !fence[2].trim()) block = 0
     } else if (codeFence) {
       code = codeFence[1]
@@ -151,7 +183,7 @@ function formulas(doc: Text): number[] {
       block = fence[1].length
       depth = quotes
       open = null
-      out.push(pos + at, end)
+      pairs.push(pos + at, end)
     } else if (!text.trim()) {
       open = null
     } else {
@@ -163,7 +195,7 @@ function formulas(doc: Text): number[] {
           if (ch !== '$') continue
           const n = runOf(line, i, '$')
           if (n === size) {
-            out.push(...open, from, pos + i + n)
+            pairs.push(...open, from, pos + i + n)
             open = null
           }
           i += n - 1
@@ -190,8 +222,78 @@ function formulas(doc: Text): number[] {
     }
     pos = end + 1
   }
-  formulaCache.set(doc, out)
-  return out
+  return { pairs, checkpoints, end: doc.length + 1 }
+}
+
+/** The formulas in the whole note. */
+export function formulasIn(doc: Text): Formulas {
+  const { pairs, checkpoints } = scan(doc, { at: 0, code: null, block: 0, depth: 0 }, () => false)
+  return { pairs, checkpoints }
+}
+
+/** How many of the items in `list` (in order by `key`) are below `n`. */
+function countBelow<T>(list: readonly T[], n: number, key: (item: T) => number): number {
+  let lo = 0
+  let hi = list.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (key(list[mid]) < n) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+const place = (c: Checkpoint) => c.at
+const itself = (n: number) => n
+
+/**
+ * The formulas after `changes` made `doc`. Only the lines around the change are read again:
+ * from the last checkpoint before it to the first one after it where the scan is in the same
+ * state as before (usually the next paragraph). Past that, nothing changed but its place.
+ */
+export function formulasAfter(was: Formulas, doc: Text, changes: ChangeSet): Formulas {
+  // From the start of the first change to the end of the last (before: A, after: B).
+  let fromA = -1
+  let toA = 0
+  let toB = 0
+  changes.iterChangedRanges((fA, tA, _fB, tB) => {
+    if (fromA < 0) fromA = fA
+    toA = tA
+    toB = tB
+  })
+  if (fromA < 0) return was
+  const shift = toB - toA
+  const old = was.checkpoints
+  // The first checkpoint is the note's start, before any change.
+  const restart = countBelow(old, fromA + 1, place) - 1
+  let next = countBelow(old, toA, place)
+  const fresh = scan(doc, old[restart], (here) => {
+    if (here.at < toB) return false
+    while (next < old.length && old[next].at + shift < here.at) next++
+    if (next === old.length) return false
+    const then = old[next]
+    return (
+      then.at + shift === here.at &&
+      then.code === here.code &&
+      then.block === here.block &&
+      then.depth === here.depth
+    )
+  })
+  // Read to the end of the note: nothing of the scan from before is left to move along.
+  const toEnd = fresh.end > doc.length
+  const before = countBelow(was.pairs, old[restart].at, itself)
+  const after = toEnd ? was.pairs.length : countBelow(was.pairs, fresh.end - shift, itself)
+  return {
+    pairs: was.pairs.slice(0, before).concat(
+      fresh.pairs,
+      was.pairs.slice(after).map((p) => p + shift),
+    ),
+    checkpoints: old
+      .slice(0, restart)
+      .concat(
+        fresh.checkpoints,
+        toEnd ? [] : old.slice(next).map((c) => ({ ...c, at: c.at + shift })),
+      ),
+  }
 }
 
 /** What the plugin draws, and the task boxes in it. */
@@ -201,7 +303,7 @@ interface Built {
   boxes: DecorationSet
 }
 
-function build(view: EditorView): Built {
+function build(view: EditorView, formulas: Formulas): Built {
   const { state } = view
   const { doc } = state
   const active = activeLines(state)
@@ -223,7 +325,7 @@ function build(view: EditorView): Built {
     to = Math.min(to, doc.lineAt(from).to)
     if (to > from) marks.push(hide.range(from, to))
   }
-  const math = formulas(doc)
+  const math = formulas.pairs
   /** Whether `from..to` is within a formula (on one line of it). */
   const inMath = (from: number, to: number) => {
     let lo = 0
@@ -339,17 +441,21 @@ function toggleTask(view: EditorView, pos: number): boolean {
 const plugin = ViewPlugin.fromClass(
   class {
     built: Built
+    /** Kept up to date as the note changes: typing reads only the lines around it again. */
+    formulas: Formulas
     constructor(view: EditorView) {
-      this.built = build(view)
+      this.formulas = formulasIn(view.state.doc)
+      this.built = build(view, this.formulas)
     }
     update(u: ViewUpdate) {
+      if (u.docChanged) this.formulas = formulasAfter(this.formulas, u.state.doc, u.changes)
       if (
         u.docChanged ||
         u.viewportChanged ||
         u.selectionSet ||
         syntaxTree(u.startState) !== syntaxTree(u.state)
       )
-        this.built = build(u.view)
+        this.built = build(u.view, this.formulas)
     }
   },
   {

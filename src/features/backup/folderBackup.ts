@@ -10,10 +10,9 @@
 import type { StoreApi } from 'zustand'
 import type { BlankleafDB } from '../../db/db'
 import { putKv } from '../../db/notesRepo'
-import { WELCOME_CONTENT } from '../../domain/defaults'
 import type { Note } from '../../domain/types'
 import { getStore, type AppStore } from '../../store/store'
-import { toast } from '../../ui/toast'
+import { dismissByKey, toast } from '../../ui/toast'
 import { buildBackupFile, importFileList } from './actions'
 import { backupFileName, looksLikeBackup, type BackupVersion } from './backup'
 import {
@@ -27,11 +26,20 @@ import { getBackupKey, onBackupKeyChange } from './backupKey'
 import { backupPasswordStore } from './backupPasswordStore'
 import { folderBackupStore, type FolderBackupState } from './folderBackupStore'
 import { getLastBackupAt, markBackedUp } from './meta'
+import { isWelcome } from './reminder'
 
 export { folderBackupStore, type FolderStatus } from './folderBackupStore'
 
 export const DAILY_COPIES = 7
+/** A save waits this long after the first change since the last one… */
 export const SAVE_DELAY_MS = 30_000
+/**
+ * …and then for typing to pause this long: making a big backup holds the page up for a moment,
+ * which goes unnoticed between keystrokes, not during them.
+ */
+export const SAVE_PAUSE_MS = 2_000
+/** Typing on and on without a pause, it saves anyway after this many delays. */
+const LONGEST_WAIT = 4
 export const FOLDER_CHANNEL = 'blankleaf-backup-folder'
 
 /** This browser's id in its file names (see installId). Until that's read, one for this tab. */
@@ -105,6 +113,8 @@ const dbMemory = (db: BlankleafDB): FolderMemory => ({
 let memory: FolderMemory | null = null
 let folder: BackupFolder | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
+/** When the first change the waiting save is for was made. */
+let since = 0
 let dirty = false
 let delay = SAVE_DELAY_MS
 let writing: Promise<void> | null = null
@@ -112,7 +122,13 @@ let channel: BroadcastChannel | null = null
 /** A save failed and said so: the tries after it say nothing more until one works. */
 let saidFailed = false
 
-const set = (patch: Partial<FolderBackupState>) => folderBackupStore.setState(patch)
+/** What's said while it's paused: one at a time, and taken away once it's on again, or off. */
+const PAUSED = 'backup-paused'
+
+const set = (patch: Partial<FolderBackupState>) => {
+  if (patch.status && patch.status !== 'paused') dismissByKey(PAUSED)
+  folderBackupStore.setState(patch)
+}
 
 async function writeFile(target: BackupFolder, name: string, text: string): Promise<void> {
   const file = await target.getFileHandle(name, { create: true })
@@ -130,9 +146,10 @@ async function pruneDailyCopies(target: BackupFolder): Promise<void> {
 }
 
 /** An empty app, or one showing only the Welcome note, must never replace a good backup. */
+/** Anything but the welcome note, as it came or with its boxes ticked (Trash counts too). */
 const hasSomethingToSave = () =>
   Object.values(getStore().getState().notes).some(
-    (n) => n.locked || (n.content.trim() && n.content !== WELCOME_CONTENT),
+    (n) => n.locked || (n.content.trim() && !isWelcome(n.content)),
   )
 
 const announce = () => {
@@ -148,6 +165,7 @@ function pause(problem: string, action = 'Resume') {
     tone: 'warn',
     durationMs: 0,
     action: { label: action, run: () => void resumeFromToast() },
+    key: PAUSED,
   })
 }
 
@@ -158,6 +176,7 @@ async function resumeFromToast(): Promise<void> {
     tone: 'warn',
     durationMs: 0,
     action: { label: 'Choose folder', run: () => void chooseBackupFolder() },
+    key: PAUSED,
   })
 }
 
@@ -214,13 +233,23 @@ export function backupToFolderNow(now: number = Date.now()): Promise<SaveResult>
   return saving
 }
 
+/**
+ * Save once the delay has passed since the first change, at a pause in typing: each change puts
+ * the save off until typing has paused, but never past the longest wait.
+ */
 function schedule() {
   dirty = true
-  if (timer !== undefined || folderBackupStore.getState().status !== 'on') return
+  if (folderBackupStore.getState().status !== 'on') return
+  const now = Date.now()
+  if (timer === undefined) since = now
+  clearTimeout(timer)
+  // (Never a longer pause than the delay itself.)
+  const typing = Math.min(SAVE_PAUSE_MS, delay)
+  const at = Math.min(Math.max(since + delay, now + typing), since + delay * LONGEST_WAIT)
   timer = setTimeout(() => {
     timer = undefined
     void backupToFolderNow()
-  }, delay)
+  }, at - now)
 }
 
 /**

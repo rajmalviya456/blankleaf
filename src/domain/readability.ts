@@ -177,42 +177,75 @@ export function readability(text: string): Readability {
   return last.result
 }
 
+/** How often a word is used (whatever its case), and the order words were first used in. */
+type Uses = { count: number; first: number }
+
+/** What one word adds to the score: the same each time it's used, so worked out once. */
+interface WordFacts {
+  syllables: number
+  /** A letter other than a–z (accents aside) isn't Latin; a number has no letters at all. */
+  nonLatin: boolean
+  common: boolean
+  /** Null for words that don't count as used a lot: numbers, U.S., snake_case, little words. */
+  uses: Uses | null
+}
+
 function score(text: string): Readability {
   const prose = proseOnly(text)
   const ranges = sentenceRanges(prose, text)
-  // Each sentence's words, found in one pass over the note.
-  const wordsIn: string[][] = ranges.map(() => [])
-  let r = 0
-  eachWord(prose, (word, at) => {
-    while (r < ranges.length && at >= ranges[r][1]) r++
-    if (r < ranges.length && at >= ranges[r][0]) wordsIn[r].push(word)
-  })
+  const known = new Map<string, WordFacts>()
+  const counts = new Map<string, Uses>()
+  const factsOf = (word: string): WordFacts => {
+    let facts = known.get(word)
+    if (facts) return facts
+    const key = word.toLowerCase().replace(/’/g, "'")
+    const common = STOPWORDS.has(key)
+    let uses: Uses | null = null
+    // Used a lot: words of letters only, not numbers, U.S. or snake_case.
+    if (key.length >= 3 && !common && /^[\p{L}\p{M}']+$/u.test(key)) {
+      uses = counts.get(key) ?? null
+      if (!uses) counts.set(key, (uses = { count: 0, first: counts.size }))
+    }
+    facts = {
+      syllables: syllables(word),
+      nonLatin: /[^a-z\P{L}]/u.test(unaccented(key)),
+      common,
+      uses,
+    }
+    known.set(word, facts)
+    return facts
+  }
   let words = 0
   let sentences = 0
   let syl = 0
   let nonLatin = 0
   let common = 0
   const longSentences: Readability['longSentences'] = []
-  const counts = new Map<string, { count: number; first: number }>()
-  ranges.forEach(([from, to], i) => {
-    const found = wordsIn[i]
-    if (!found.length) return
+  // Each sentence's words, counted in one pass over the note.
+  let r = 0
+  let inSentence = 0
+  const endSentence = () => {
+    if (!inSentence) return
     sentences++
-    words += found.length
-    for (const w of found) {
-      syl += syllables(w)
-      const key = w.toLowerCase().replace(/’/g, "'")
-      // A letter other than a–z (accents aside) isn't Latin; a number has no letters at all.
-      if (/[^a-z\P{L}]/u.test(unaccented(key))) nonLatin++
-      if (STOPWORDS.has(key)) common++
-      // Used a lot: words of letters only, not numbers, U.S. or snake_case.
-      if (key.length < 3 || STOPWORDS.has(key) || !/^[\p{L}\p{M}']+$/u.test(key)) continue
-      const entry = counts.get(key)
-      if (entry) entry.count++
-      else counts.set(key, { count: 1, first: counts.size })
+    const [from, to] = ranges[r]
+    if (inSentence > LONG_SENTENCE) longSentences.push({ from, to, words: inSentence })
+    inSentence = 0
+  }
+  eachWord(prose, (word, at) => {
+    while (r < ranges.length && at >= ranges[r][1]) {
+      endSentence()
+      r++
     }
-    if (found.length > LONG_SENTENCE) longSentences.push({ from, to, words: found.length })
+    if (r === ranges.length || at < ranges[r][0]) return
+    inSentence++
+    words++
+    const facts = factsOf(word)
+    syl += facts.syllables
+    if (facts.nonLatin) nonLatin++
+    if (facts.common) common++
+    if (facts.uses) facts.uses.count++
   })
+  endSentence()
   if (!words)
     return {
       words: 0,

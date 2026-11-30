@@ -15,12 +15,22 @@ import {
 import { chooseFormat } from '../editor/format'
 import { LANGUAGES } from '../../domain/languages'
 import { displayTitle } from '../../domain/title'
-import type { LanguageId } from '../../domain/types'
+import type { LanguageId, Note, NotesSort } from '../../domain/types'
 import { platform } from '../../lib/platform'
 import { formatShortcut } from '../../lib/shortcuts'
 import { liveNotesSorted } from '../../store/selectors'
-import { getStore, useAppStore } from '../../store/store'
+import { getStore, useAppStore, type AppState } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+
+const NO_NOTES: Note[] = []
+
+/** Notes sorted again only when they change, not at each letter typed in the palette. */
+let sorted: { notes: AppState['notes']; by: NotesSort; list: Note[] } | undefined
+function liveNotes(s: AppState): Note[] {
+  if (sorted?.notes !== s.notes || sorted.by !== s.settings.notesSort)
+    sorted = { notes: s.notes, by: s.settings.notesSort, list: liveNotesSorted(s) }
+  return sorted.list
+}
 
 const SECTIONS: CommandSection[] = ['Note', 'Tabs', 'View', 'Data', 'App']
 
@@ -40,8 +50,9 @@ function Kbd({ children }: { children: string }) {
 export function CommandPalette() {
   const open = useAppStore((s) => s.ui.paletteOpen)
   const mode = useAppStore((s) => s.ui.paletteMode)
-  const state = useAppStore((s) => s)
-  const notes = useAppStore(useShallow(liveNotesSorted))
+  // Once opened, the palette stays on the page closed: closed, it follows none of the notes.
+  const state = useAppStore((s) => (open ? s : null))
+  const notes = useAppStore(useShallow((s) => (open ? liveNotes(s) : NO_NOTES)))
   // Shared with the stand-in shown while this code loaded: what was typed there is already here.
   const query = useAppStore((s) => s.ui.paletteQuery)
   const input = useRef<HTMLInputElement>(null)
@@ -83,7 +94,9 @@ export function CommandPalette() {
     void chooseFormat(id, lang)
   }
 
-  const visible = COMMANDS.filter((c) => c.palette !== false && commandEnabled(c, state))
+  const visible = state
+    ? COMMANDS.filter((c) => c.palette !== false && commandEnabled(c, state))
+    : []
   const noteItems = query.trim() ? notes : notes.slice(0, 6)
 
   return (

@@ -1,10 +1,10 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { forceParsing } from '@codemirror/language'
-import { EditorState } from '@codemirror/state'
+import { ChangeSet, EditorState, Text, type TextIterator } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { cursorCharLeft, cursorCharRight, undo, history } from '@codemirror/commands'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { liveMarkdown, safeLinkUrl } from './liveMarkdown'
+import { formulasAfter, formulasIn, liveMarkdown, safeLinkUrl } from './liveMarkdown'
 
 const os = vi.hoisted(() => ({ mac: false }))
 vi.mock('../../lib/platform', () => ({ platform: () => (os.mac ? 'mac' : 'other') }))
@@ -171,5 +171,113 @@ describe('formatted while you type', () => {
   it('takes single dollars, and $$ in code, as plain text, like the preview', () => {
     expect(text(editor('$5 and *x* $10\n\nend'), 0)).toBe('$5 and x $10')
     expect(text(editor('`$$` and *x* and $$y$$\n\nend'), 0)).toBe('$$ and x and $$y$$')
+  })
+})
+
+describe('formulas in a long note', () => {
+  /** How many characters of the note are read, a line at a time, while `run` runs. */
+  function charsRead(run: () => void): number {
+    const real = Text.prototype.iterLines
+    let read = 0
+    const lines = vi.spyOn(Text.prototype, 'iterLines').mockImplementation(function (
+      this: Text,
+      from?: number,
+      to?: number,
+    ) {
+      const iter = real.call(this, from, to)
+      const counted: TextIterator = {
+        next(skip?: number) {
+          iter.next(skip)
+          if (!iter.done) read += iter.value.length + 1
+          return this
+        },
+        get value() {
+          return iter.value
+        },
+        get done() {
+          return iter.done
+        },
+        get lineBreak() {
+          return iter.lineBreak
+        },
+        [Symbol.iterator]: () => counted,
+      }
+      return counted
+    })
+    try {
+      run()
+    } finally {
+      lines.mockRestore()
+    }
+    return read
+  }
+
+  it('typing reads only the lines around the change again, not the whole note', () => {
+    let doc = ''
+    for (let i = 0; doc.length < 1_900_000; i++)
+      doc += `Paragraph ${i} costs $5, and $$x_${i}^2$$ is a formula.\n\n`
+    const v = (view = new EditorView({
+      state: EditorState.create({
+        doc,
+        selection: { anchor: doc.indexOf('\n\n', 950_000) + 2 },
+        extensions: [markdown({ base: markdownLanguage }), liveMarkdown],
+      }),
+      parent: document.body,
+    }))
+    for (const key of 'typed $$y$$')
+      expect(charsRead(() => v.dispatch(v.state.replaceSelection(key)))).toBeLessThan(10_000)
+    expect(v.state.doc.length).toBe(doc.length + 11)
+  })
+
+  it('finds the same formulas after each change as a fresh look at the whole note would', () => {
+    // Paragraph formulas, $$ and code blocks (closed or not, in quotes too), and plain text.
+    const pieces = [
+      ...[
+        'text ',
+        '$5 ',
+        '$$x$$ ',
+        '$$a*b',
+        'c$$ ',
+        '$$$y$$$ ',
+        '\\$$ ',
+        '`$$` ',
+        '`',
+        '$',
+        '- item ',
+      ],
+      ...[
+        '\n',
+        '\n\n',
+        '\n$$\n',
+        '$$\n',
+        '\n```\n',
+        '~~~js\n',
+        '> ',
+        '> $$\n',
+        '\n> $$\n> a\n> $$\n',
+      ],
+      `\n${'words in a long paragraph '.repeat(20)}\n`,
+    ]
+    // The same notes and changes every run.
+    let seed = 11
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const piece = () => pieces[Math.floor(random() * pieces.length)]
+    for (let n = 0; n < 40; n++) {
+      let text = ''
+      for (let i = 1500 * random(); i > 0; i--) text += piece()
+      let doc = Text.of(text.split('\n'))
+      let found = formulasIn(doc)
+      for (let k = 0; k < 25; k++) {
+        const from = Math.floor(random() * (doc.length + 1))
+        const to = Math.min(doc.length, from + (random() < 0.5 ? 0 : Math.floor(random() * 20)))
+        const changes = ChangeSet.of(
+          { from, to, insert: random() < 0.3 ? '' : piece() },
+          doc.length,
+        )
+        doc = changes.apply(doc)
+        found = formulasAfter(found, doc, changes)
+        expect(found.pairs).toEqual(formulasIn(doc).pairs)
+      }
+    }
   })
 })

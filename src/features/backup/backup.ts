@@ -84,15 +84,22 @@ export function buildBackup(
   }
 }
 
-/** A text's size in the file (UTF-8). */
-const byteSize = (text: string) => new Blob([text]).size
+/** A text's size in the file (UTF-8), worked out without encoding it. */
+function byteSize(text: string): number {
+  // ASCII is a byte a character: only the other characters add to its length.
+  const others = text.replace(/[^\u0080-\uffff]+/g, '')
+  let size = text.length
+  for (let i = 0; i < others.length; i++) {
+    const c = others.charCodeAt(i)
+    // Two bytes up to U+07FF, three above it, and four for an emoji's pair of surrogates.
+    size += c < 0x800 || (c >= 0xd800 && c <= 0xdfff) ? 1 : 2
+  }
+  return size
+}
 
-/**
- * What one version adds to the backup's text: itself, set in four more spaces on each of its
- * lines (one per field, and its braces), and the comma and line break before the next.
- */
-const versionBytes = (v: BackupVersion) =>
-  byteSize(JSON.stringify(v, null, 2)) + 4 * (Object.keys(v).length + 2) + 2
+/** `json` set in `spaces` more spaces on each of its lines but the first, as inside the file. */
+const nested = (json: string, spaces: number) => json.replace(/\n/g, `\n${' '.repeat(spaces)}`)
+
 /** What the list adds around its versions, less the comma the last one goes without. */
 const LIST_BYTES = 20
 
@@ -108,19 +115,38 @@ export function backupText(
   versions: BackupVersion[],
   maxBytes: number = BACKUP_MAX_BYTES,
 ): { text: string; withVersions: boolean; leftOut: number } {
-  const file = (kept: BackupVersion[]) =>
-    JSON.stringify(buildBackup(notes, settings, now, kept), null, 2)
-  const bare = file([])
-  // Measured before the file is made, newest first, so one too big is never made at all.
+  // The file is put together from its parts, each made into text once (as JSON.stringify would
+  // set it out): the notes and settings, then the versions that fit, and the dictionary last.
+  const { dictionary, ...rest } = buildBackup(notes, settings, now)
+  const head = JSON.stringify(rest, null, 2).slice(0, -2) // without its closing "\n}"
+  const tail = dictionary
+    ? `,\n  "dictionary": ${nested(JSON.stringify(dictionary, null, 2), 2)}\n}`
+    : '\n}'
+  const bare = head + tail
+  // Measured before the file is made, newest first, so one too big is never put in at all. Each
+  // goes in as it was measured: set in four spaces, with a comma and line break before the next.
+  // A character takes three bytes at most: only once something might not fit is anything
+  // measured to the byte.
   const newest = [...versions].sort((a, b) => b.at - a.at)
-  let room = maxBytes - byteSize(bare) - LIST_BYTES
-  let fit = 0
-  while (fit < newest.length && (room -= versionBytes(newest[fit])) >= 0) fit++
-  const kept = new Set(newest.slice(0, fit))
+  const kept = new Map<BackupVersion, string>()
+  const most = (text: string) => text.length * 3
+  let exact = false
+  let room = maxBytes - most(bare) - LIST_BYTES
+  for (const v of newest) {
+    const text = `    ${nested(JSON.stringify(v, null, 2), 4)}`
+    if (!exact && room < most(text) + 2) {
+      exact = true
+      for (const t of [bare, ...kept.values()]) room += most(t) - byteSize(t)
+    }
+    if ((room -= (exact ? byteSize(text) : most(text)) + 2) < 0) break
+    kept.set(v, text)
+  }
+  if (!kept.size) return { text: bare, withVersions: false, leftOut: versions.length }
+  const list = versions.flatMap((v) => kept.get(v) ?? []).join(',\n')
   return {
-    text: fit ? file(versions.filter((v) => kept.has(v))) : bare,
-    withVersions: fit > 0,
-    leftOut: versions.length - fit,
+    text: `${head},\n  "versions": [\n${list}\n  ]${tail}`,
+    withVersions: true,
+    leftOut: versions.length - kept.size,
   }
 }
 

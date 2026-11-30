@@ -1,19 +1,21 @@
 import { LockKeyhole, Pin, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { COMMANDS } from '../../commands/registry'
 import { noteHasTag, sameTag, tagCounts } from '../../domain/tags'
 import { useShallow } from 'zustand/react/shallow'
 import { lastEdited } from '../../domain/edited'
 import { clip, hasWords, shownLines } from '../../domain/plainText'
 import { displayTitle, titleText } from '../../domain/title'
-import type { Note } from '../../domain/types'
+import type { Note, NotesSort } from '../../domain/types'
 import { relativeTime } from '../../lib/relativeTime'
 import { useNow } from '../../lib/useNow'
 import { useScrollEdges } from '../../lib/useScrollEdges'
 import { liveNotesSorted } from '../../store/selectors'
-import { getStore, useAppStore } from '../../store/store'
+import { getStore, useAppStore, type AppState } from '../../store/store'
 import { PanelHeader } from './panelParts'
 import { rowClass } from './rowClass'
 import { useIsTouch } from '../../lib/media'
+import { keepFocusOnTab } from '../editor/activeView'
 import { NoteRowMenu } from './NoteRowMenu'
 import { SortMenu } from './SortMenu'
 import { trashWithUndo } from './trashWithUndo'
@@ -55,10 +57,12 @@ function preview(note: Note): string {
 export function DropStaleTagFilter() {
   const stale = useAppStore((s) => {
     const tag = s.ui.tagFilter
-    return (
-      tag !== null &&
-      !Object.values(s.notes).some((n) => n.deletedAt === null && noteHasTag(n, tag))
-    )
+    if (tag === null) return false
+    for (const id in s.notes) {
+      const n = s.notes[id]
+      if (n.deletedAt === null && noteHasTag(n, tag)) return false
+    }
+    return true
   })
   useEffect(() => {
     const s = getStore().getState()
@@ -135,6 +139,144 @@ function TagFilter({
   )
 }
 
+/** Rows drawn as the list opens, and at least as many more each time it nears their end. */
+const PAGE = 60
+/** How far past the bottom of the list's view rows are drawn ahead, in pixels. */
+const AHEAD_PX = 800
+/** About how tall a row is: the room kept below for the rows not drawn yet. */
+const ROW_PX = 44
+
+/** The list, sorted again only when the notes or their order change: not as the cursor moves. */
+let sorted: { notes: AppState['notes']; by: NotesSort; list: Note[] } | undefined
+function liveNotes(s: AppState): Note[] {
+  if (sorted?.notes !== s.notes || sorted.by !== s.settings.notesSort)
+    sorted = { notes: s.notes, by: s.settings.notesSort, list: liveNotesSorted(s) }
+  return sorted.list
+}
+
+/** What a row does: one object for every row, kept from one redraw to the next (see NoteRow). */
+interface RowActions {
+  open(id: string): void
+  trash(id: string, row: Element | null): void
+  nextFocus(id: string): HTMLElement | null
+  menu(id: string | null): void
+  /** Touch: a finger down on a row, and up or away. */
+  pressStart(id: string, pointerType: string): void
+  pressEnd(): void
+  /** Whether this click ends a long-press (which opened the menu, not the note). */
+  wasLongPress(): boolean
+}
+
+/**
+ * One note in the list. Drawn again only when something it shows changes: typing in a note
+ * redraws its row, not every row.
+ */
+const NoteRow = memo(function NoteRow({
+  note: n,
+  active,
+  inTab,
+  touch,
+  now,
+  menuOpen,
+  setSize,
+  position,
+  act,
+}: {
+  note: Note
+  active: boolean
+  inTab: boolean
+  touch: boolean
+  now: number
+  menuOpen: boolean
+  /** Given while the list is drawn only in part: how many rows there are, and where this is. */
+  setSize?: number
+  position?: number
+  act: RowActions
+}) {
+  const title = displayTitle(n)
+  const sub = preview(n)
+  return (
+    <li data-note={n.id} aria-setsize={setSize} aria-posinset={position} className="group relative">
+      <button
+        type="button"
+        onClick={() => {
+          if (!act.wasLongPress()) act.open(n.id)
+        }}
+        onContextMenu={
+          touch
+            ? (e) => {
+                e.preventDefault()
+                act.menu(n.id)
+              }
+            : undefined
+        }
+        onPointerDown={touch ? (e) => act.pressStart(n.id, e.pointerType) : undefined}
+        onPointerUp={touch ? act.pressEnd : undefined}
+        onPointerLeave={touch ? act.pressEnd : undefined}
+        onPointerCancel={touch ? act.pressEnd : undefined}
+        onKeyDown={(e) => {
+          if (e.key === 'Delete' || (e.key === 'Backspace' && (e.metaKey || e.ctrlKey))) {
+            e.preventDefault()
+            // Held down, the key repeats: one press moves one note, not a note per repeat.
+            if (!e.repeat) act.trash(n.id, e.currentTarget.closest('li'))
+          }
+        }}
+        aria-current={active ? 'true' : undefined}
+        className={rowClass(active) + (touch ? ' min-h-12 pr-12' : '')}
+      >
+        <span className="flex items-center gap-1.5">
+          {n.pinned && <Pin size={10} className="shrink-0 text-warn" aria-label="Pinned" />}
+          {n.locked && (
+            <LockKeyhole size={10} className="shrink-0 text-fg-muted" aria-label="Locked" />
+          )}
+          {/* Cut short to fit, it's there in full on hover. */}
+          <span title={title} className="min-w-0 flex-1 truncate text-fg">
+            {title}
+          </span>
+          {inTab && (
+            <span
+              className="size-1.5 shrink-0 rounded-full bg-accent forced-color-adjust-none forced-colors:bg-current group-focus-within:invisible group-hover:invisible"
+              title="Open in a tab"
+            />
+          )}
+          <span className="shrink-0 text-ui-10.5 tabular-nums text-fg-faint group-focus-within:invisible group-hover:invisible">
+            {relativeTime(lastEdited(n), now)}
+          </span>
+        </span>
+        {sub && <span className="block truncate text-ui-11.5 text-fg-faint">{sub}</span>}
+        {!!n.tags?.length && (
+          <span className="block truncate text-ui-11 text-fg-muted">
+            {n.tags.map((t) => `#${t}`).join(' ')}
+          </span>
+        )}
+      </button>
+      {touch ? (
+        <NoteRowMenu
+          note={n}
+          title={title}
+          onOpen={() => act.open(n.id)}
+          onTrash={() => trashWithUndo(n.id)}
+          focusAfterTrash={() => act.nextFocus(n.id)}
+          open={menuOpen}
+          onOpenChange={(o) => act.menu(o ? n.id : null)}
+        />
+      ) : (
+        // Shown on hover or focus in the row, and only then clickable: hidden, it can't
+        // take a click meant for the row under it.
+        <button
+          type="button"
+          aria-label={`Move “${title}” to Trash`}
+          title="Move to Trash (Delete)"
+          onClick={(e) => act.trash(n.id, e.currentTarget.closest('li'))}
+          className="pointer-events-none absolute right-1 top-1 grid size-6 place-items-center rounded text-fg-muted opacity-0 hover:bg-bg-hover outline-none hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+        >
+          <Trash2 size={13} />
+        </button>
+      )}
+    </li>
+  )
+})
+
 /**
  * All notes, newest first. `onOpened` runs after a note is opened (the phone Library closes);
  * on touch screens each row has a ⋯ menu instead of the hover-only trash button.
@@ -143,13 +285,7 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
   const touch = useIsTouch()
   // Touch: ⋯ or a long-press (500ms) on a row opens its menu.
   const [menuFor, setMenuFor] = useState<string | null>(null)
-  const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const endPress = () => {
-    clearTimeout(press.current)
-    press.current = undefined
-  }
-  const longPress = useRef(false)
-  const allNotes = useAppStore(useShallow(liveNotesSorted))
+  const allNotes = useAppStore(useShallow(liveNotes))
   const tags = useMemo(() => tagCounts(allNotes), [allNotes])
   const wanted = useAppStore((s) => s.ui.tagFilter)
   // A filter on a tag that no longer exists shows everything (until it's dropped, just after).
@@ -157,23 +293,81 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
   const notes = filter ? allNotes.filter((n) => noteHasTag(n, filter)) : allNotes
   const activeId = useAppStore((s) => s.session.activeTabId)
   const openIds = useAppStore((s) => s.session.openTabIds)
-  const s = () => getStore().getState()
+  // There are notes, and every one of them is in Trash: the list says so, with a way there.
+  const allInTrash = useAppStore((s) => notes.length === 0 && Object.keys(s.notes).length > 0)
   const now = useNow()
   const list = useRef<HTMLUListElement>(null)
-  // Where focus goes when a row leaves: the next row (or the one before), else the list itself,
-  // never lost to the page.
-  const nextFocus = (id: string): HTMLElement | null => {
-    const rows = [...(list.current?.querySelectorAll<HTMLElement>('li[data-note]') ?? [])]
-    const at = rows.findIndex((r) => r.dataset.note === id)
-    const row = at < 0 ? undefined : (rows[at + 1] ?? rows[at - 1])
-    return row?.querySelector<HTMLElement>('button') ?? list.current
+  // A long list is drawn as far as it's scrolled, and a little further: rows past that are
+  // room kept for them, drawn as they come near.
+  const [drawn, setDrawn] = useState(PAGE)
+  const cut = notes.length > drawn
+  const end = useRef<HTMLLIElement>(null)
+  const drawAhead = () => {
+    const el = list.current
+    if (!el || !end.current) return
+    const below = end.current.getBoundingClientRect().top - el.getBoundingClientRect().top
+    const short = el.clientHeight + AHEAD_PX - below
+    if (short <= 0) return
+    const rowPx = (below + el.scrollTop) / drawn || ROW_PX
+    setDrawn(drawn + PAGE + Math.ceil(short / rowPx))
   }
-  /** Move a note to Trash from its row (Delete, or its trash button). */
-  const trashRow = (id: string, row: Element | null) => {
-    const target = row?.contains(document.activeElement) ? nextFocus(id) : null
-    trashWithUndo(id)
-    target?.focus()
-  }
+  const opened = useRef(onOpened)
+  useLayoutEffect(() => {
+    opened.current = onOpened
+  })
+  const [act] = useState<RowActions>(() => {
+    const s = () => getStore().getState()
+    let press: ReturnType<typeof setTimeout> | undefined
+    let longPress = false
+    // Where focus goes when a row leaves: the next row (or the one before), else the list
+    // itself, never lost to the page.
+    const nextFocus = (id: string): HTMLElement | null => {
+      const rows = [...(list.current?.querySelectorAll<HTMLElement>('li[data-note]') ?? [])]
+      const at = rows.findIndex((r) => r.dataset.note === id)
+      const row = at < 0 ? undefined : (rows[at + 1] ?? rows[at - 1])
+      return row?.querySelector<HTMLElement>('button') ?? list.current
+    }
+    const pressEnd = () => {
+      clearTimeout(press)
+      press = undefined
+    }
+    return {
+      open(id) {
+        s().openNote(id)
+        opened.current?.()
+      },
+      /** Move a note to Trash from its row (Delete, or its trash button). */
+      trash(id, row) {
+        const target = row?.contains(document.activeElement) ? nextFocus(id) : null
+        // The note that opens in its place leaves the focus on the list, as a tab the arrow
+        // keys moved to keeps it: the next Delete moves the next note, not a letter of it.
+        keepFocusOnTab(target)
+        trashWithUndo(id)
+        target?.focus()
+      },
+      nextFocus,
+      menu: setMenuFor,
+      pressStart(id, pointerType) {
+        longPress = false
+        // A second finger (a pinch, a two-finger tap) is no long-press: it cancels the first
+        // one's.
+        if (press !== undefined) return pressEnd()
+        // A mouse beside the touch screen right-clicks for the menu instead.
+        if (pointerType === 'mouse') return
+        press = setTimeout(() => {
+          press = undefined
+          longPress = true
+          setMenuFor(id)
+        }, 500)
+      },
+      pressEnd,
+      wasLongPress() {
+        const was = longPress
+        longPress = false
+        return was
+      },
+    }
+  })
 
   return (
     <>
@@ -188,7 +382,7 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
               aria-label="New note"
               title="New note"
               onClick={() => {
-                s().newNote()
+                getStore().getState().newNote()
                 onOpened?.()
               }}
               className="grid size-6 place-items-center rounded text-fg-muted hover:bg-bg-hover hover:text-fg max-sm:size-11"
@@ -204,115 +398,56 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
         aria-label="Notes"
         // Focus lands here when the last note leaves the list.
         tabIndex={-1}
+        onScroll={cut ? drawAhead : undefined}
+        onFocus={
+          cut
+            ? (e) => {
+                // Tabbing down the list: rows come before the keyboard reaches the last one.
+                const at = Number(e.target.closest('li')?.getAttribute('aria-posinset'))
+                if (at > drawn - 10) setDrawn(drawn + PAGE)
+              }
+            : undefined
+        }
         className="flex-1 overflow-y-auto px-1.5 pb-2"
       >
-        {notes.map((n) => {
-          const title = displayTitle(n)
-          const sub = preview(n)
-          return (
-            <li key={n.id} data-note={n.id} className="group relative">
-              <button
-                type="button"
-                onClick={() => {
-                  if (longPress.current) return void (longPress.current = false)
-                  s().openNote(n.id)
-                  onOpened?.()
-                }}
-                onContextMenu={
-                  touch
-                    ? (e) => {
-                        e.preventDefault()
-                        setMenuFor(n.id)
-                      }
-                    : undefined
-                }
-                onPointerDown={
-                  touch
-                    ? (e) => {
-                        longPress.current = false
-                        // A second finger (a pinch, a two-finger tap) is no long-press: it
-                        // cancels the first one's.
-                        if (press.current !== undefined) return endPress()
-                        // A mouse beside the touch screen right-clicks for the menu instead.
-                        if (e.pointerType === 'mouse') return
-                        press.current = setTimeout(() => {
-                          press.current = undefined
-                          longPress.current = true
-                          setMenuFor(n.id)
-                        }, 500)
-                      }
-                    : undefined
-                }
-                onPointerUp={touch ? endPress : undefined}
-                onPointerLeave={touch ? endPress : undefined}
-                onPointerCancel={touch ? endPress : undefined}
-                onKeyDown={(e) => {
-                  if (e.key === 'Delete' || (e.key === 'Backspace' && (e.metaKey || e.ctrlKey))) {
-                    e.preventDefault()
-                    // Held down, the key repeats: one press moves one note, not a note per repeat.
-                    if (!e.repeat) trashRow(n.id, e.currentTarget.closest('li'))
-                  }
-                }}
-                aria-current={n.id === activeId ? 'true' : undefined}
-                className={rowClass(n.id === activeId) + (touch ? ' min-h-12 pr-12' : '')}
-              >
-                <span className="flex items-center gap-1.5">
-                  {n.pinned && <Pin size={10} className="shrink-0 text-warn" aria-label="Pinned" />}
-                  {n.locked && (
-                    <LockKeyhole size={10} className="shrink-0 text-fg-muted" aria-label="Locked" />
-                  )}
-                  {/* Cut short to fit, it's there in full on hover. */}
-                  <span title={title} className="min-w-0 flex-1 truncate text-fg">
-                    {title}
-                  </span>
-                  {openIds.includes(n.id) && (
-                    <span
-                      className="size-1.5 shrink-0 rounded-full bg-accent group-focus-within:invisible group-hover:invisible"
-                      title="Open in a tab"
-                    />
-                  )}
-                  <span className="shrink-0 text-ui-10.5 tabular-nums text-fg-faint group-focus-within:invisible group-hover:invisible">
-                    {relativeTime(lastEdited(n), now)}
-                  </span>
-                </span>
-                {sub && <span className="block truncate text-ui-11.5 text-fg-faint">{sub}</span>}
-                {!!n.tags?.length && (
-                  <span className="block truncate text-ui-11 text-fg-muted">
-                    {n.tags.map((t) => `#${t}`).join(' ')}
-                  </span>
-                )}
-              </button>
-              {touch ? (
-                <NoteRowMenu
-                  note={n}
-                  title={title}
-                  onOpen={() => {
-                    s().openNote(n.id)
-                    onOpened?.()
-                  }}
-                  onTrash={() => trashWithUndo(n.id)}
-                  focusAfterTrash={() => nextFocus(n.id)}
-                  open={menuFor === n.id}
-                  onOpenChange={(o) => setMenuFor(o ? n.id : null)}
-                />
-              ) : (
-                // Shown on hover or focus in the row, and only then clickable: hidden, it can't
-                // take a click meant for the row under it.
+        {(cut ? notes.slice(0, drawn) : notes).map((n, i) => (
+          <NoteRow
+            key={n.id}
+            note={n}
+            active={n.id === activeId}
+            inTab={openIds.includes(n.id)}
+            touch={touch}
+            now={now}
+            menuOpen={menuFor === n.id}
+            setSize={cut ? notes.length : undefined}
+            position={cut ? i + 1 : undefined}
+            act={act}
+          />
+        ))}
+        {cut && (
+          <li ref={end} aria-hidden="true" style={{ height: (notes.length - drawn) * ROW_PX }} />
+        )}
+        {notes.length === 0 && (
+          <li className="px-2 py-6 text-center text-ui-12 text-fg-faint">
+            {allInTrash ? (
+              <>
+                <span className="block">All your notes are in Trash.</span>
                 <button
                   type="button"
-                  aria-label={`Move “${title}” to Trash`}
-                  title="Move to Trash (Delete)"
-                  onClick={(e) => trashRow(n.id, e.currentTarget.closest('li'))}
-                  className="pointer-events-none absolute right-1 top-1 grid size-6 place-items-center rounded text-fg-muted opacity-0 hover:bg-bg-hover outline-none hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                  onClick={() => {
+                    // This button goes as the Trash shows: the list there takes the focus.
+                    getStore().getState().setUi({ focusTrash: true })
+                    COMMANDS.find((c) => c.id === 'view.trash')?.run({ store: getStore() })
+                  }}
+                  className={`mt-1 rounded text-accent hover:bg-bg-hover ${touch ? 'min-h-11 px-3' : 'px-2 py-0.5'}`}
                 >
-                  <Trash2 size={13} />
+                  Show Trash
                 </button>
-              )}
-            </li>
-          )
-        })}
-        {notes.length === 0 && (
-          <li className="px-2 py-6 text-center text-ui-12 text-fg-faint">No notes yet.</li>
+              </>
+            ) : (
+              'No notes yet.'
+            )}
+          </li>
         )}
       </ul>
     </>

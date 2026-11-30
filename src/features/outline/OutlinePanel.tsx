@@ -18,6 +18,16 @@ export function OutlinePanel({ noteId }: { noteId: string }) {
   const headings = useMemo(() => outline(content), [content])
   const current = currentHeading(headings, head)
   const top = Math.min(...headings.map((h) => h.level))
+  // Each row named by its heading's text (and which one of that text it is), not where it is:
+  // typing above a heading moves it along, and its row stays as it was.
+  const keys = useMemo(() => {
+    const seen = new Map<string, number>()
+    return headings.map((h) => {
+      const n = seen.get(h.text) ?? 0
+      seen.set(h.text, n + 1)
+      return `${n}:${h.text}`
+    })
+  }, [headings])
 
   return (
     // Hidden where there's no room beside the note: OUTLINE_ROOM_QUERY (outlineRoom.ts) says where.
@@ -33,7 +43,12 @@ export function OutlinePanel({ noteId }: { noteId: string }) {
           type="button"
           aria-label="Close outline"
           title="Close outline"
-          onClick={() => getStore().getState().updateSettings({ showOutline: false })}
+          onClick={(e) => {
+            // From the keyboard, the cursor goes back into the note, not to the page.
+            const focused = e.currentTarget === document.activeElement
+            getStore().getState().updateSettings({ showOutline: false })
+            if (focused) viewForNote(noteId)?.focus()
+          }}
           className="grid size-6 place-items-center rounded hover:bg-bg-hover hover:text-fg"
         >
           <X size={14} />
@@ -42,7 +57,7 @@ export function OutlinePanel({ noteId }: { noteId: string }) {
       {headings.length ? (
         <ul className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {headings.map((h, i) => (
-            <li key={`${h.from}-${h.text}`}>
+            <li key={keys[i]}>
               <button
                 type="button"
                 aria-current={i === current ? 'location' : undefined}

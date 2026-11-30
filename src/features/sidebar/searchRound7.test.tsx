@@ -27,8 +27,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** The search panel beside the rail, as on a laptop. */
-function panel() {
+/** The search panel beside the rail, as on a laptop, once it shows. */
+async function panel() {
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const mk = (content: string) => {
@@ -43,6 +43,7 @@ function panel() {
     </>,
   )
   act(() => s().setSidebar({ open: true, panel: 'search' }))
+  await screen.findByRole('searchbox', { name: 'Search all notes' })
   return { s, mk, user: userEvent.setup() }
 }
 
@@ -108,7 +109,7 @@ describe('search ignores accents and how they were typed', () => {
   })
 
   it('opening the result selects the match as written in the note', async () => {
-    const { s, mk, user } = panel()
+    const { s, mk, user } = await panel()
     const id = mk(`Menu\nthe ${apart} is open`)
     await user.type(screen.getByRole('searchbox', { name: 'Search all notes' }), 'cafe')
     await user.click(await screen.findByRole('button', { name: /^Menu/ }))
@@ -127,7 +128,7 @@ describe('match counts', () => {
   })
 
   it('names each result by its title and how many matches it has', async () => {
-    const { mk, user } = panel()
+    const { mk, user } = await panel()
     mk('Budget\nbudget one\nbudget two')
     mk('Plan\nbudget once')
     await user.type(screen.getByRole('searchbox', { name: 'Search all notes' }), 'budget')
@@ -140,7 +141,7 @@ describe('match counts', () => {
   })
 
   it('shows 9999+ once it stops counting, as Find does', async () => {
-    const { mk, user } = panel()
+    const { mk, user } = await panel()
     mk('Many\n' + 'a '.repeat(12_000))
     await user.type(screen.getByRole('searchbox', { name: 'Search all notes' }), 'a')
     const many = await screen.findByRole('button', { name: 'Many, 9999+ matches' })
@@ -152,7 +153,7 @@ describe('opening a result in a note shown as Preview', () => {
   it('scrolls the preview to the match and selects it (laptop)', async () => {
     const { s, user } = appWithPreview()
     act(() => s().setSidebar({ open: true, panel: 'search' }))
-    await user.type(screen.getByRole('searchbox', { name: 'Search all notes' }), 'needle')
+    await user.type(await screen.findByRole('searchbox', { name: 'Search all notes' }), 'needle')
     const results = screen.getByRole('list', { name: 'Search results' })
     await user.click(await within(results).findByRole('button', { name: /^Plan/ }))
     const pane = await screen.findByRole('region', { name: 'Preview: Plan' })
@@ -192,7 +193,7 @@ describe('opening a result in a note shown as Preview', () => {
 
 describe('the search is kept until cleared', () => {
   it('survives closing and opening the side panel (Cmd+B twice)', async () => {
-    const { s, mk, user } = panel()
+    const { s, mk, user } = await panel()
     mk('the needle is here')
     await user.type(screen.getByRole('searchbox', { name: 'Search all notes' }), 'needle')
     await screen.findByRole('button', { name: /needle/ })
@@ -221,7 +222,7 @@ describe('the search is kept until cleared', () => {
   })
 
   it('is gone once cleared', async () => {
-    const { s, mk, user } = panel()
+    const { s, mk, user } = await panel()
     mk('the needle is here')
     const box = screen.getByRole('searchbox', { name: 'Search all notes' })
     await user.type(box, 'needle{Escape}')

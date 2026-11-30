@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions, saveVersion, VERSIONS_KEPT } from '../../db/versionsRepo'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
@@ -16,8 +16,9 @@ import { setShareHost } from '../share/shareStore'
 import type { ShareTransport } from '../share/transport'
 import { applyImport, exportAll } from './actions'
 import * as backup from './backup'
-import { backupText, buildBackup, parseBackup, planImport } from './backup'
+import { backupText, buildBackup, parseBackup, planImport, type BackupVersion } from './backup'
 import * as download from './download'
+import { rememberWords } from '../spell/personalDictionary'
 
 let db: BlankleafDB
 beforeEach(() => {
@@ -128,6 +129,46 @@ describe('version history in backups', () => {
     expect(out).toMatchObject({ withVersions: true, leftOut: 2 })
     const kept = parseBackup(out.text).versions?.map((x) => x.at)
     expect(kept?.sort()).toEqual([3, 4])
+  })
+
+  it('is the backup itself as JSON, to the byte, with whatever versions fit', () => {
+    // The spelling dictionary's words go last in the file.
+    rememberWords(['Blankleaf', 'naïve'])
+    onTestFinished(() => localStorage.removeItem('blankleaf:dictionary'))
+    const notes = [{ ...note('a'), content: 'Ça va? 日本語 👋🏽' }, note('b')]
+    const versions = [v('a', 1, 'été 👨‍👩‍👧'), v('b', 3, 'two\nlines "quoted"'), v('a', 2, 'Привет')]
+    const json = (kept: BackupVersion[]) =>
+      JSON.stringify(buildBackup(notes, DEFAULT_SETTINGS, 1, kept), null, 2)
+    expect(backupText(notes, DEFAULT_SETTINGS, 1, versions).text).toBe(json(versions))
+    expect(backupText(notes, DEFAULT_SETTINGS, 1, []).text).toBe(json([]))
+    // Room for the two newest, to the byte (in UTF-8): one byte less, and only the newest fits.
+    const room = new Blob([json(versions.slice(1))]).size
+    expect(backupText(notes, DEFAULT_SETTINGS, 1, versions, room)).toEqual({
+      text: json(versions.slice(1)),
+      withVersions: true,
+      leftOut: 1,
+    })
+    expect(backupText(notes, DEFAULT_SETTINGS, 1, versions, room - 1).leftOut).toBe(2)
+  })
+
+  // A big backup is made after each pause in typing: making it does nothing twice.
+  it('makes each note and each version into text once', () => {
+    const reads = new Map<string, number>()
+    /** `item`, counting each time its text is read. */
+    const watched = <T extends object>(item: T, name: string, content: string): T =>
+      Object.defineProperty({ ...item }, 'content', {
+        enumerable: true,
+        get: () => (reads.set(name, (reads.get(name) ?? 0) + 1), content),
+      })
+    const notes = ['a', 'b'].map((id) => watched(note(id), id, `${id} now`))
+    const versions = [1, 2, 3].map((at) => watched(v('a', at), `a${at}`, `draft ${at}`))
+    const out = backupText(notes, DEFAULT_SETTINGS, 1, versions)
+    expect(
+      parseBackup(out.text)
+        .versions?.map((x) => x.content)
+        .sort(),
+    ).toEqual(['draft 1', 'draft 2', 'draft 3'])
+    expect(Object.fromEntries(reads)).toEqual({ a: 1, b: 1, a1: 1, a2: 1, a3: 1 })
   })
 
   it('Export says how many of the oldest versions it had to leave out', async () => {

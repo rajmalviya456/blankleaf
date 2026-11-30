@@ -12,7 +12,7 @@ import { WORD_COUNT_LIMIT } from '../../lib/textStats'
 import { createAppStore, initStore } from '../../store/store'
 import { phoneStore } from '../phone/phoneStore'
 import { readabilityStore } from './readabilityStore'
-import { loadScorer, scorer } from './scorer'
+import { loadScorer, SCORE_LIMIT, scorer } from './scorer'
 
 // The real scoring, watched: a note too long to score mustn't be scored at all.
 vi.mock('../../domain/readability', async (importOriginal) => {
@@ -47,6 +47,22 @@ describe('Readability panel', () => {
     expect(panel).toHaveTextContent('1 long sentence')
   })
 
+  it('says the grade once it opens, leaving focus in the note', async () => {
+    const { store } = setup()
+    const text = document.querySelector<HTMLElement>('.cm-content')!
+    act(() => text.focus())
+    act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
+    const panel = await screen.findByRole('region', { name: 'Readability' })
+    const status = within(panel).getByRole('status')
+    await waitFor(() => expect(status).toHaveTextContent(/^Readability: Grade \d+ · \w/))
+    expect(text).toHaveFocus()
+    // Said once: a grade changing as you write isn't read out, nor left there out of date.
+    const grade = status.textContent
+    act(() => store.getState().updateContent(store.getState().session.activeTabId!, 'Go.'))
+    await waitFor(() => expect(panel).not.toHaveTextContent(grade!.replace('Readability: ', '')))
+    expect(status).toBeEmptyDOMElement()
+  })
+
   it('shows no English grade for text in another language, but still counts it', async () => {
     const { store } = setup('La casa es muy bonita. Vamos a la playa mañana por la tarde.')
     act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
@@ -65,6 +81,17 @@ describe('Readability panel', () => {
     await waitFor(() => expect(document.querySelector('.np-long-sentence')?.textContent).toBe(LONG))
     await user.click(within(panel).getByRole('button', { name: 'Close readability' }))
     await waitFor(() => expect(document.querySelector('.np-long-sentence')).toBeNull())
+  })
+
+  // As the format chip's Close does: gone with the focus on it, focus goes back to the note.
+  it('closes from the keyboard with the cursor back in the note', async () => {
+    const { store, user } = setup()
+    act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
+    const panel = await screen.findByRole('region', { name: 'Readability' })
+    act(() => within(panel).getByRole('button', { name: 'Close readability' }).focus())
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(panel).not.toBeInTheDocument())
+    expect(document.querySelector('.cm-content')).toHaveFocus()
   })
 
   it('the highlight switch has an edge (3:1), so it shows when off', async () => {
@@ -145,16 +172,19 @@ describe('Readability panel when its scoring can’t download', () => {
 })
 
 describe('Readability panel on a note too long to score', () => {
-  // Over the size limit the status bar counts characters only; scoring would hold up typing.
-  const long = ('word '.repeat(9) + 'word\n').repeat(42_001)
+  // Scoring a note this long after each pause in typing would hold the typing up (its words are
+  // still counted in the status bar: counting is quicker).
+  const long = ('word '.repeat(9) + 'word\n').repeat(38_000)
 
   it('says so, and doesn’t score it', async () => {
-    expect(long.length).toBeGreaterThan(WORD_COUNT_LIMIT)
+    expect(long.length).toBeGreaterThan(SCORE_LIMIT)
+    expect(long.length).toBeLessThan(WORD_COUNT_LIMIT)
     const { store } = setup(long)
     vi.mocked(readability).mockClear()
     act(() => COMMANDS.find((c) => c.id === 'note.readability')!.run({ store }))
     const panel = await screen.findByRole('region', { name: 'Readability' })
     expect(panel).toHaveTextContent('This note is too long to score.')
+    expect(panel).toHaveTextContent('Readability works on notes of up to 1,000,000 characters.')
     expect(within(panel).queryByRole('switch')).toBeNull()
     expect(within(panel).getByRole('button', { name: 'Close readability' })).toBeInTheDocument()
     expect(readability).not.toHaveBeenCalled()

@@ -3,10 +3,11 @@
  * sheet and menus all read from here.
  */
 import type { StoreApi } from 'zustand'
-import { exportAll, pickFilesToImport, saveNoteAsFile } from '../features/backup/actions'
+import { exportAll, pickFilesToImport, saveNoteAsFile } from '../features/backup/backupActions'
 import { shareStore } from '../features/share/shareStore'
 import { trashWithUndo } from '../features/sidebar/trashWithUndo'
 import { exportNoteAs } from '../features/export/exportNote'
+import { downloadNotesZip } from '../features/export/downloadNotesZip'
 import { historyStore } from '../features/history/historyStore'
 import { printStore } from '../features/print/printStore'
 import { tagsStore } from '../features/tags/tagsStore'
@@ -625,7 +626,7 @@ export const COMMANDS: Command[] = [
     shortcuts: [],
     run: (ctx) => {
       st(ctx).setUi({ paletteOpen: false })
-      void import('../features/export/notesZip').then((m) => m.downloadAllAsFiles())
+      void downloadNotesZip()
     },
   },
   {
