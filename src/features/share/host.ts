@@ -27,8 +27,11 @@ export const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024
 export const COOL_DOWN_START_MS = 30_000
 const MAX_FAILURES = 5
 const MAX_RETRY_MS = 30_000
-/** A note goes to a recipient that can take it in parts this big (see Parts in protocol.ts). */
-const PART_CHARS = 64 * 1024
+/**
+ * A note goes to a recipient that can take it in parts this big (see Parts in protocol.ts), so
+ * each message stays under the 16 KB every browser passes on whole.
+ */
+const PART_CHARS = 16_000
 
 export type ShareErrorKind = 'too-large' | 'invalid-password' | 'unavailable'
 
@@ -197,6 +200,9 @@ export function createShareHost(o: {
       ok = false
     }
     if (!ok) {
+      // Without a password there's nothing to guess: a made-up token mustn't start a cool-down
+      // that locks out everyone with the link.
+      if (row.password === null) return { type: 'denied' }
       const failures = row.failures + 1
       const patch: Partial<ShareRow> =
         failures >= MAX_FAILURES

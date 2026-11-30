@@ -119,22 +119,55 @@ export async function deriveSecrets(
   return { peerId, readToken, encKey, aad: enc.encode(`notepadz-share-v1|${exp}|${flag}`) }
 }
 
-async function pipe(bytes: Uint8Array, stream: GenericTransformStream): Promise<Uint8Array> {
-  const source = new ReadableStream<Uint8Array>({
-    start(c) {
-      c.enqueue(buf(bytes))
-      c.close()
+/**
+ * A shared note unpacks to at most this much text: well over what a note within the sender's
+ * 5 MB limit takes, unless it's the same few words over and over.
+ */
+export const MAX_SNAPSHOT_TEXT_BYTES = 50 * 1024 * 1024
+
+/** A shared note bigger than the recipient will open. */
+export class TooLargeError extends Error {
+  constructor() {
+    super('too large')
+  }
+}
+
+/** Bytes fed in at a time, so unpacking stops soon after `max` (any one step grows ≤ 1000×). */
+const STEP = 16 * 1024
+
+async function pipe(
+  bytes: Uint8Array,
+  stream: GenericTransformStream,
+  max = Infinity,
+): Promise<Uint8Array> {
+  let at = 0
+  const source = new ReadableStream<Uint8Array>(
+    {
+      pull(c) {
+        if (at >= bytes.length) return c.close()
+        c.enqueue(buf(bytes.subarray(at, (at += STEP))))
+      },
     },
-  })
+    { highWaterMark: 0 },
+  )
   const reader = (source.pipeThrough(stream) as ReadableStream<Uint8Array>).getReader()
   const chunks: Uint8Array[] = []
-  for (let r = await reader.read(); !r.done; r = await reader.read()) chunks.push(r.value)
+  let size = 0
+  for (let r = await reader.read(); !r.done; r = await reader.read()) {
+    size += r.value.length
+    if (size > max) {
+      reader.cancel().catch(() => {})
+      throw new TooLargeError()
+    }
+    chunks.push(r.value)
+  }
   return concat(...chunks)
 }
 
 /** deflate-raw (exported for tests). */
 export const deflate = (bytes: Uint8Array) => pipe(bytes, new CompressionStream('deflate-raw'))
-const inflate = (bytes: Uint8Array) => pipe(bytes, new DecompressionStream('deflate-raw'))
+const inflate = (bytes: Uint8Array) =>
+  pipe(bytes, new DecompressionStream('deflate-raw'), MAX_SNAPSHOT_TEXT_BYTES)
 
 export async function packSnapshot(note: Note): Promise<Uint8Array> {
   const snap: Snapshot = {
@@ -149,6 +182,7 @@ export async function packSnapshot(note: Note): Promise<Uint8Array> {
 
 const LANGUAGE_IDS = new Set<string>(['auto', ...LANGUAGES.map((l) => l.id)])
 
+/** Throws TooLargeError for a note that unpacks to more than MAX_SNAPSHOT_TEXT_BYTES. */
 export async function unpackSnapshot(bytes: Uint8Array): Promise<Snapshot> {
   const json = JSON.parse(dec.decode(await inflate(bytes)))
   if (

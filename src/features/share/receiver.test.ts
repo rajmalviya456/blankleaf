@@ -1,10 +1,18 @@
 import { openDb, type BlankleafDB } from '../../db/db'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
-import { __setPbkdf2Iterations, deriveSecrets, PBKDF2_ITERATIONS } from './crypto'
+import { toB64url } from './b64'
+import {
+  __setPbkdf2Iterations,
+  deflate,
+  deriveSecrets,
+  encryptSnapshot,
+  PBKDF2_ITERATIONS,
+  type Secrets,
+} from './crypto'
 import { createShareHost, type ShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
-import { isHello } from './protocol'
+import { isHello, type Reply } from './protocol'
 import { createReceiver, type ReceiveState } from './receiver'
 import { TransportError, type Conn, type ShareTransport } from './transport'
 
@@ -96,6 +104,46 @@ describe('receiver', () => {
     const st = r.state()
     if (st.s !== 'cooldown') throw new Error()
     expect(st.retryAt).toBeGreaterThan(Date.now() + 20_000)
+  })
+
+  it('junk hellos can’t lock anyone out of a share without a password', async () => {
+    const t = createMemoryTransport()
+    const created = await host(t).create(note, { expiresInMs: 300_000, password: null })
+    const { peerId } = await deriveSecrets(
+      parseShareHash(new URL(created.link).hash)!.key,
+      Math.ceil(created.expiresAt / 1000),
+      null,
+    )
+    // Five hellos with made-up tokens: with no password there's nothing to guess, so no cool-down.
+    for (let i = 0; i < 5; i++) {
+      const c = await t.connect(peerId)
+      const reply = new Promise((r) => c.onMessage(r))
+      c.send({ type: 'hello', v: 1, readToken: `junk${i}` })
+      expect(await reply).toEqual({ type: 'denied' })
+      c.close()
+    }
+    const { r, until } = receive(t, created.link)
+    await until('ready')
+    expect(r.state()).toMatchObject({ snapshot: { content: 'the plan' } })
+  })
+
+  it('a link without a password never asks for one, whatever the sender says', async () => {
+    const t = createMemoryTransport()
+    const url = `https://x.dev/#/s/${'A'.repeat(43)}.${Math.ceil(Date.now() / 1000 + 300).toString(36)}.n`
+    const parts = parseShareHash(new URL(url).hash)!
+    const { peerId } = await deriveSecrets(parts.key, parts.exp, null)
+    // A sender from before this fix, still in a cool-down from junk hellos, then turning it down.
+    const says: Reply[] = [{ type: 'wait', retryInMs: 100 }, { type: 'denied' }]
+    const sender = await t.host(peerId, (c) => c.onMessage(() => c.send(says.shift()!)))
+    cleanups.push(() => sender.stop())
+    const seen = new Set<string>()
+    const { r } = receive(t, url, { retryMs: 50 })
+    r.subscribe(() => seen.add(r.state().s))
+    await vi.waitFor(() => expect(says).toEqual([]), { timeout: 3000 })
+    await vi.waitFor(() => expect(r.state().s).toBe('corrupt'))
+    expect([...seen]).not.toContain('need-password')
+    expect([...seen]).not.toContain('wrong-password')
+    expect([...seen]).not.toContain('cooldown')
   })
 
   it('waits while the sender is offline, then connects when it comes online', async () => {
@@ -239,6 +287,48 @@ describe('big notes', () => {
     await until('ready')
     expect(replies).toEqual([expect.objectContaining({ type: 'share' })])
     expect(r.state()).toMatchObject({ snapshot: { content: 'the plan' } })
+  })
+})
+
+describe('a note too large to open', () => {
+  /** A sender at `url`'s peer id that answers any hello with `reply`, made with its secrets. */
+  async function sender(t: ShareTransport, url: string, reply: (s: Secrets) => Promise<unknown[]>) {
+    const parts = parseShareHash(new URL(url).hash)!
+    const secrets = await deriveSecrets(parts.key, parts.exp, null)
+    const messages = await reply(secrets)
+    const h = await t.host(secrets.peerId, (c) =>
+      c.onMessage((m) => isHello(m) && messages.forEach((x) => c.send(x as Reply))),
+    )
+    cleanups.push(() => h.stop())
+  }
+  const link = () =>
+    `https://x.dev/#/s/${'A'.repeat(43)}.${Math.ceil(Date.now() / 1000 + 300).toString(36)}.n`
+
+  it('a small reply that would unpack to a huge note is turned down', async () => {
+    const t = createMemoryTransport()
+    const url = link()
+    await sender(t, url, async (s) => {
+      // 67 million characters of the same letter: about 90 KB on the way.
+      const snap = { v: 1, title: '', language: 'auto', mode: 'plain', content: 'a'.repeat(67e6) }
+      const packed = await deflate(new TextEncoder().encode(JSON.stringify(snap)))
+      expect(packed.length).toBeLessThan(100_000)
+      const { iv, ciphertext } = await encryptSnapshot(s, packed)
+      return [{ type: 'share', iv: toB64url(iv), ciphertext: toB64url(ciphertext) }]
+    })
+    const { until } = receive(t, url)
+    await until('too-large')
+  }, 30_000)
+
+  it('parts adding up to more than any note can be are turned down as they come', async () => {
+    const t = createMemoryTransport()
+    const url = link()
+    await sender(t, url, async () => [
+      { type: 'parts', iv: 'AAAAAAAAAAAAAAAA', count: 3 },
+      { type: 'part', i: 0, data: 'A'.repeat(5e6) },
+      { type: 'part', i: 1, data: 'A'.repeat(5e6) },
+    ])
+    const { until } = receive(t, url)
+    await until('too-large')
   })
 })
 

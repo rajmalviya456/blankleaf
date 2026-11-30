@@ -293,14 +293,14 @@ function Options({ noteId }: { noteId: string }) {
     )
 
   const tooBig = size !== null && size > MAX_SNAPSHOT_BYTES
-  const canCreate = !busy && !tooBig && (!protect || isPasswordValid(password))
+  const canCreate = !tooBig && (!protect || isPasswordValid(password))
   // Only once something's typed: an empty field isn't an error yet (Create waits for it).
   const tooShort = protect && password !== '' && !isPasswordValid(password)
 
   const create = async () => {
     const host = getShareHost()
     const signal = whileOpen.current
-    if (!host || !signal) return
+    if (!host || !signal || busy) return
     setBusy(true)
     setError(null)
     const at = Date.now()
@@ -436,8 +436,10 @@ function Options({ noteId }: { noteId: string }) {
           ref={createButton}
           type="button"
           disabled={!canCreate}
+          // While it works it's only marked unavailable: `disabled` would throw focus off it.
+          aria-disabled={busy || undefined}
           onClick={() => void create()}
-          className="ml-auto flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-accent px-4 text-ui-12 font-medium text-accent-fg disabled:opacity-40"
+          className="ml-auto flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-accent px-4 text-ui-12 font-medium text-accent-fg disabled:opacity-40 aria-disabled:opacity-40"
         >
           {busy && <Loader size={12} className="animate-spin" />}
           {busy ? 'Creating link…' : 'Create link'}

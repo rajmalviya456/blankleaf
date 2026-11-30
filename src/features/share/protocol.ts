@@ -28,6 +28,12 @@ export type Got = { type: 'got'; i: number }
 
 export type Message = Hello | Reply | Parts | Part | Got
 
+/**
+ * The most a note's ciphertext can be as text: a little over what the sender's 5 MB limit
+ * (MAX_SNAPSHOT_BYTES in host.ts) takes in base64.
+ */
+export const MAX_CIPHERTEXT_CHARS = 8 * 1024 * 1024
+
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
 /** A whole number from `min` to `max`. */
 const isWhole = (x: unknown, min: number, max = Number.MAX_SAFE_INTEGER): x is number =>

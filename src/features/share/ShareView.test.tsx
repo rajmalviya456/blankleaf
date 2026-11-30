@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { DB_NAME, openDb, type BlankleafDB } from '../../db/db'
 import { DEFAULT_SETTINGS, editorFontStack, newNoteDraft } from '../../domain/defaults'
 import type { Note } from '../../domain/types'
-import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from './crypto'
+import { __setPbkdf2Iterations, deriveSecrets, PBKDF2_ITERATIONS } from './crypto'
 import { COOL_DOWN_START_MS, createShareHost, type ShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
@@ -134,6 +134,26 @@ describe('ShareView', () => {
     await h.stop(created.id)
     view(t, created.link)
     expect(await screen.findByRole('heading', { name: /stopped sharing/i })).toBeInTheDocument()
+  })
+
+  it('a note too large to open says so, with a way back to the notes and no password asked', async () => {
+    const t = createMemoryTransport()
+    const link = `https://x.dev/blankleaf/#/s/${'A'.repeat(43)}.${Math.ceil(Date.now() / 1000 + 300).toString(36)}.n`
+    const parts = parseShareHash(new URL(link).hash)!
+    const { peerId } = await deriveSecrets(parts.key, parts.exp, null)
+    const sender = await t.host(peerId, (c) =>
+      c.onMessage(() => {
+        c.send({ type: 'parts', iv: 'AAAAAAAAAAAAAAAA', count: 2 })
+        c.send({ type: 'part', i: 0, data: 'A'.repeat(9e6) })
+      }),
+    )
+    cleanups.push(() => sender.stop())
+    view(t, link)
+    expect(
+      await screen.findByRole('heading', { name: 'This note is too large to open' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to my notes' })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^password$/i)).toBeNull()
   })
 
   it('stays readable after the countdown hits zero', async () => {

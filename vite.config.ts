@@ -25,6 +25,19 @@ function sitePages(): Plugin {
   }
 }
 
+/**
+ * The page's Content-Security-Policy is for the built app: the dev server adds inline scripts of
+ * its own (hot reload), which it would block.
+ */
+function noContentSecurityPolicyInDev(): Plugin {
+  return {
+    name: 'blankleaf-no-csp-in-dev',
+    apply: 'serve',
+    transformIndexHtml: (html) =>
+      html.replace(/<meta\s+http-equiv="Content-Security-Policy"[^>]*>/, ''),
+  }
+}
+
 const pageSlugs = PAGES.map((p) => p.slug).join('|')
 
 const CODEMIRROR_SETUP_STUB = fileURLToPath(
@@ -50,6 +63,7 @@ export default defineConfig(({ command }) => ({
     react(),
     tailwindcss(),
     sitePages(),
+    noContentSecurityPolicyInDev(),
     VitePWA({
       // Ask before swapping in a new version so nobody loses a half-typed note to a reload.
       registerType: 'prompt',

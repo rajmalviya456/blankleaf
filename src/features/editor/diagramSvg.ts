@@ -21,11 +21,36 @@ export function cleanDiagramSvg(svg: string): string {
 }
 
 /**
- * Removes image shapes from a diagram's source. Mermaid fetches these while it draws, before the
- * finished drawing can be cleaned.
+ * Removes image shapes and sequence diagram participants' outside icons from a diagram's source.
+ * Mermaid fetches these while it draws, before the finished drawing can be cleaned.
  */
 export function withoutOutsideImages(code: string): string {
-  return code.replace(/@\{[^}]*\}/g, (shape) =>
+  const shapes = code.replace(/@\{[^}]*\}/g, (shape) =>
     shape.replace(/\b(?:img|image|src)\s*:\s*("[^"]*"|'[^']*'|[^,}\s]+)\s*,?\s*/gi, ''),
   )
+  // Only in a sequence diagram: elsewhere a line can start with “properties” (an ER diagram's table).
+  if (!/^\s*sequenceDiagram/im.test(code)) return shapes
+  return shapes.replace(PROPERTIES, (statement, before: string, json: string) =>
+    ownIconsOnly(json) ? statement : before,
+  )
+}
+
+/** A `properties Alice: {…}` statement, as Mermaid reads one (to the end of the line, `;` or `#`). */
+const PROPERTIES = /(^|[;}])\s*properties\b[^:\n;#]*:([^#\n;]*)/gim
+
+/**
+ * Properties Mermaid reads the same way (it decodes HTML entities first) with no icon, or only
+ * one drawn in the diagram itself (`@clock`): anything else could be an outside image. Mermaid
+ * copies a second statement's properties onto the first's, so `__proto__` could add an icon.
+ */
+function ownIconsOnly(json: string): boolean {
+  if (/[&<\\]|__proto__/.test(json)) return false
+  try {
+    const p: unknown = JSON.parse(json)
+    if (typeof p !== 'object' || p === null) return false
+    const icon = (p as { icon?: unknown }).icon
+    return icon === undefined || (typeof icon === 'string' && icon.trim().startsWith('@'))
+  } catch {
+    return false
+  }
 }

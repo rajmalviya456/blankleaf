@@ -33,9 +33,31 @@ function errorKind(type: string | undefined): TransportError['kind'] {
   }
 }
 
+/**
+ * Messages travel as JSON text, which PeerJS passes on as it arrives ('raw'). Its default,
+ * BinaryPack, unpacks every message before Blankleaf sees it and trusts the sizes a message
+ * claims: five bytes from anyone with the link could freeze the sender's window.
+ */
+const SERIALIZATION = 'raw'
+/** Far longer than any message Blankleaf sends (a part of a note is 16 KB): dropped unread. */
+const MAX_MESSAGE_CHARS = 64 * 1024
+
+/** A message as sent, or undefined for anything else. */
+function read(d: unknown): unknown {
+  if (typeof d !== 'string' || d.length > MAX_MESSAGE_CHARS) return undefined
+  try {
+    return JSON.parse(d)
+  } catch {
+    return undefined
+  }
+}
+
 function wrap(dc: DataConnection): Conn {
   const h = new ConnHandlers()
-  dc.on('data', (d) => h.deliver(d))
+  dc.on('data', (d) => {
+    const m = read(d)
+    if (m !== undefined) h.deliver(m)
+  })
   dc.on('close', () => h.fireClose())
   dc.on('error', () => h.fireClose())
   dc.on('iceStateChanged', (s) => {
@@ -43,7 +65,7 @@ function wrap(dc: DataConnection): Conn {
   })
   return {
     send: (m) => {
-      if (dc.open) void dc.send(m)
+      if (dc.open) void dc.send(JSON.stringify(m))
     },
     onMessage: h.onMessage,
     onClose: h.onClose,
@@ -95,7 +117,11 @@ export function createPeerTransport(
     async host(peerId, onConn) {
       // Given up in time if the signaling server never answers: the share host tries again.
       const peer = await registered(peerId, o.hostTimeoutMs ?? 15_000)
-      peer.on('connection', (dc) => dc.on('open', () => onConn(wrap(dc))))
+      peer.on('connection', (dc) => {
+        // Hung up on before its first message: PeerJS would unpack those itself (see SERIALIZATION).
+        if (dc.serialization !== SERIALIZATION) return dc.close()
+        dc.on('open', () => onConn(wrap(dc)))
+      })
       // Keep the registration alive if the signaling socket drops, backing off (1s → 60s)
       // so an offline laptop doesn't hammer the signaling server.
       let backoff = 1000
@@ -137,7 +163,7 @@ export function createPeerTransport(
         )
         let iceStarted = false
         peer.on('error', (e) => fail(errorKind(e.type)))
-        const dc = peer.connect(peerId, { reliable: true })
+        const dc = peer.connect(peerId, { reliable: true, serialization: SERIALIZATION })
         dc.on('iceStateChanged', (s) => {
           iceStarted = true
           if (s === 'failed') fail('blocked')
