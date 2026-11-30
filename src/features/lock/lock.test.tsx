@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fillDisk } from '../../../tests/fullDisk'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { COMMANDS, commandEnabled } from '../../commands/registry'
@@ -8,6 +9,7 @@ import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions, saveVersion } from '../../db/versionsRepo'
 import { editorFontStack } from '../../domain/defaults'
 import { cleanLocked } from '../../domain/locked'
+import { bootstrap } from '../../store/bootstrap'
 import { registerStorage } from '../../store/dataReset'
 import {
   startPersistence,
@@ -443,6 +445,49 @@ describe('a storage problem while locking', () => {
     } finally {
       setShareHost(null)
     }
+  })
+
+  it('with the disk full, says the locked copy isn’t saved, and a restart still opens it locked', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { s, id } = setup()
+    act(() => s().updateContent(id, `${SECRET}.`))
+    await persistence.flush()
+    expect((await db.notes.get(id))?.content).toContain(SECRET)
+    fillDisk()
+    lockStore.getState().open(id)
+    const result = await lockNote(id, PASSWORD)
+    act(() => lockStore.getState().close())
+    expect(result).not.toEqual({ outcome: 'locked', left: [] })
+    expect(result).toEqual({ outcome: 'locked', left: ['note'] })
+    // The readable copy is still stored, until there's room for the locked one.
+    expect((await db.notes.get(id))?.content).toContain(SECRET)
+    // The window is gone without a page hide (a crash, say), and opens again, the disk still full.
+    persistence.stop()
+    const again = await bootstrap(Date.now(), () => openDb(db.name))
+    try {
+      expect(again.state.notes[id].locked).toBeDefined()
+      expect(JSON.stringify(again.state.notes)).not.toContain(SECRET)
+    } finally {
+      again.db?.close()
+    }
+  })
+
+  it('the dialog says plainly when the locked copy couldn’t be saved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { s, id } = setup()
+    act(() => s().updateContent(id, `${SECRET}.`))
+    await persistence.flush()
+    fillDisk()
+    render(<LockDialog />)
+    await lockInDialog(id)
+    await waitFor(() =>
+      expect(toastStore.getState().toasts.at(-1)?.msg).toMatch(
+        /^Note locked here, but the locked copy isn’t saved yet/,
+      ),
+    )
+    const said = toastStore.getState().toasts.at(-1)!
+    expect(said.msg).toMatch(/readable text .* this browser’s storage until there’s space/)
+    expect(said.msg).not.toMatch(/^Note locked\.$/)
   })
 
   it('a locked note that still has versions (from before a restart) loses them when shown', async () => {

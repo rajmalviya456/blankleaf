@@ -54,6 +54,8 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
     const persistence = startPersistence(store, boot.db, {
       // With several windows open, only the most recently used one owns the saved tab session.
       shouldPersistSession: () => sync?.ownsSession() ?? true,
+      // Words from the last close a full disk kept out of storage: saved from here.
+      unsaved: boot.unsaved,
     })
     if (typeof BroadcastChannel !== 'undefined') sync = startSync(store, boot.db, persistence)
     // Unsaved words of a window that closed too soon, just replayed: the windows open take them in.

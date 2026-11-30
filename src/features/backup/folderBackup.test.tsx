@@ -11,6 +11,7 @@ import {
   onTestFinished,
   vi,
 } from 'vitest'
+import { fillDisk } from '../../../tests/fullDisk'
 import { openDb, type BlankleafDB } from '../../db/db'
 import { saveVersion } from '../../db/versionsRepo'
 import { WELCOME_CONTENT } from '../../domain/defaults'
@@ -319,6 +320,39 @@ describe('automatic backup to a folder', () => {
     await turnOffFolderBackup()
     expect(folderBackupStore.getState().status).toBe('off')
     expect(remembered).toBeNull()
+  })
+
+  it('a backup written to the folder counts as saved, even with browser storage full', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => quiet.mockRestore())
+    const { folder } = await setup()
+    await chooseBackupFolder()
+    // Only when it was made can't be kept with the notes.
+    fillDisk()
+    folder.files.clear()
+    const before = Date.now()
+    expect(await backupToFolderNow()).toBe('saved')
+    expect(folder.files.has(latestFile())).toBe(true)
+    expect(folderBackupStore.getState().savedAt).toBeGreaterThanOrEqual(before)
+    const said = toastStore.getState().toasts.map((t) => t.msg)
+    expect(said.filter((m) => /couldn’t save/.test(m))).toEqual([])
+  })
+
+  it('says it couldn’t save once, not at every try, until a save works again', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => quiet.mockRestore())
+    const { folder } = await setup()
+    await chooseBackupFolder()
+    const failures = () =>
+      toastStore.getState().toasts.filter((t) => /couldn’t save\. It will try again/.test(t.msg))
+    folder.failWith = new Error('disk busy')
+    for (let i = 0; i < 3; i++) expect(await backupToFolderNow()).toBe('failed')
+    expect(failures()).toHaveLength(1)
+    folder.failWith = null
+    expect(await backupToFolderNow()).toBe('saved')
+    folder.failWith = new Error('disk busy')
+    await backupToFolderNow()
+    expect(failures()).toHaveLength(2)
   })
 })
 

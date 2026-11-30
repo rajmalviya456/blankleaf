@@ -82,23 +82,46 @@ export interface LoadedData {
   settings?: KvMap['settings']
   meta?: Meta
   tombstoneIds: string[]
+  /** Notes stored that couldn't be read: left as they are. */
+  unreadable?: string[]
 }
 
-export function loadAll(db: BlankleafDB): Promise<LoadedData> {
-  return db.transaction('r', db.notes, db.kv, db.tombstones, async () => {
-    const [notes, kv, tombstoneIds] = await Promise.all([
-      db.notes.toArray(),
-      db.kv.toArray(),
-      db.tombstones.toCollection().primaryKeys(),
-    ])
-    const get = <K extends KvKey>(k: K) =>
-      kv.find((r) => r.key === k)?.value as KvMap[K] | undefined
-    return {
-      notes,
-      session: get('session'),
-      settings: get('settings'),
-      meta: get('meta'),
-      tombstoneIds,
+export async function loadAll(db: BlankleafDB): Promise<LoadedData> {
+  const read = (notes: () => Promise<Note[]>) =>
+    db.transaction('r', db.notes, db.kv, db.tombstones, async () => {
+      const [all, kv, tombstoneIds] = await Promise.all([
+        notes(),
+        db.kv.toArray(),
+        db.tombstones.toCollection().primaryKeys(),
+      ])
+      const get = <K extends KvKey>(k: K) =>
+        kv.find((r) => r.key === k)?.value as KvMap[K] | undefined
+      return {
+        notes: all,
+        session: get('session'),
+        settings: get('settings'),
+        meta: get('meta'),
+        tombstoneIds,
+      }
+    })
+  try {
+    return await read(() => db.notes.toArray())
+  } catch (e) {
+    // One damaged note (Chrome can lose a large one's file) fails them all: then each is read on
+    // its own, so the rest still open.
+    console.error('Blankleaf: could not read the notes all at once; reading them one by one', e)
+  }
+  const ids = await db.notes.toCollection().primaryKeys()
+  const notes: Note[] = []
+  const unreadable: string[] = []
+  for (const id of ids) {
+    try {
+      const note = await db.notes.get(id)
+      if (note) notes.push(note)
+    } catch (e) {
+      console.error(`Blankleaf: could not read note ${id}; it’s left as it is`, e)
+      unreadable.push(id)
     }
-  })
+  }
+  return { ...(await read(async () => [])), notes, unreadable }
 }

@@ -14,12 +14,13 @@ import { focusPassword, lockStore } from './lockStore'
 const field =
   'h-9 w-full rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent max-sm:h-11'
 
-/** What a lock couldn't remove yet, in words. */
+/** What a lock couldn't remove yet besides the note itself, in words. */
 function stillThere(left: Leftover[]): string {
-  if (left.length > 1) return 'Its earlier versions and share links couldn’t all be removed yet.'
-  return left[0] === 'versions'
-    ? 'Its earlier versions couldn’t all be deleted yet.'
-    : 'Its share links couldn’t all be stopped yet.'
+  const copies = left.filter((l) => l !== 'note')
+  if (copies.length > 1) return 'Its earlier versions and share links couldn’t all be removed yet.'
+  if (copies[0] === 'versions') return 'Its earlier versions couldn’t all be deleted yet.'
+  if (copies[0] === 'links') return 'Its share links couldn’t all be stopped yet.'
+  return ''
 }
 
 function Form({ noteId }: { noteId: string }) {
@@ -53,8 +54,16 @@ function Form({ noteId }: { noteId: string }) {
     const { outcome, left } = result
     if (outcome === 'cancelled') return
     const done = outcome === 'locked' ? 'Note locked.' : 'This note is already locked.'
-    if (!left.length) toast(done)
-    else toast(`${done} ${stillThere(left)} Blankleaf will try again.`, { tone: 'warn' })
+    const rest = stillThere(left)
+    // Storage full: what's stored is still the readable note, until the locked one fits. Said
+    // until dismissed.
+    if (left.includes('note'))
+      toast(
+        `Note locked here, but the locked copy isn’t saved yet: its readable text stays in this browser’s storage until there’s space. ${rest}${rest && ' '}Blankleaf will keep trying.`,
+        { tone: 'warn', durationMs: 0 },
+      )
+    else if (!left.length) toast(done)
+    else toast(`${done} ${rest} Blankleaf will try again.`, { tone: 'warn' })
   }
 
   return (
