@@ -1,5 +1,6 @@
+import { useDndMonitor } from '@dnd-kit/core'
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import { useRef, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { Note } from '../../domain/types'
 import { canCloseOthers, canCloseToRight } from '../../store/selectors'
 import { getStore } from '../../store/store'
@@ -27,8 +28,16 @@ const itemBase =
   'flex cursor-default select-none items-center rounded px-2 py-1.5 text-ui-12.5 text-fg outline-none data-[disabled]:text-fg-faint data-[highlighted]:bg-accent-soft'
 const itemClass = `${itemBase} data-[highlighted]:text-fg`
 
+/** A finger that stays within this many pixels of where it came down is holding still. */
+export const STILL_PX = 5
+
 export function TabContextMenu({ note, onClose, children }: Props) {
   const wide = useIsWide()
+  const [open, setOpen] = useState(false)
+  // A hold that opened the menu and then moved picks the tab up: the menu goes as it lifts.
+  useDndMonitor({ onDragStart: ({ active }) => void (active.id === note.id && setOpen(false)) })
+  /** Where a finger came down, for its long-press. */
+  const downAt = useRef<{ x: number; y: number } | null>(null)
   const s = () => getStore().getState()
   // Says it's copied, or that the browser blocked it, like Copy all text elsewhere.
   const copy = () => void copyAllText(note.id)
@@ -52,16 +61,26 @@ export function TabContextMenu({ note, onClose, children }: Props) {
 
   return (
     <ContextMenu.Root
-      onOpenChange={(open) => {
-        if (open) opener.current = pressed.current ?? document.activeElement
+      open={open}
+      onOpenChange={(next) => {
+        if (next) opener.current = pressed.current ?? document.activeElement
         pressed.current = null
+        setOpen(next)
       }}
     >
       <ContextMenu.Trigger
         asChild
         ref={trigger}
-        onPointerDown={() => {
+        onPointerDown={(e) => {
           pressed.current = document.activeElement
+          downAt.current = { x: e.clientX, y: e.clientY }
+        }}
+        // A long-press opens the menu, and Radix lets the finger's first move end it. A finger is
+        // never quite still: only one that has moved off where it came down ends it.
+        onPointerMove={(e) => {
+          const at = downAt.current
+          if (e.pointerType === 'mouse' || !at) return
+          if (Math.hypot(e.clientX - at.x, e.clientY - at.y) <= STILL_PX) e.preventDefault()
         }}
         // Opened from the keyboard (the menu key or Shift+F10 on the tab): back to the tab.
         onKeyDown={() => {
@@ -72,7 +91,8 @@ export function TabContextMenu({ note, onClose, children }: Props) {
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content
-          className="z-50 min-w-48 rounded-md border border-border bg-bg-elev p-1 shadow-lg"
+          // Fits the space it has and scrolls: all 17 rows don't fit a phone held sideways.
+          className="z-50 max-h-[var(--radix-context-menu-content-available-height)] min-w-48 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
           onCloseAutoFocus={(e) => {
             const run = afterClose.current
             afterClose.current = null

@@ -2,7 +2,8 @@
 import { useSyncExternalStore } from 'react'
 
 export const PHONE_QUERY = '(max-width: 639px)'
-export const TOUCH_QUERY = '(pointer: coarse)'
+/** Any touch screen, even beside a trackpad or mouse (a touch laptop): fingers can't hover. */
+export const TOUCH_QUERY = '(any-pointer: coarse)'
 export const WIDE_QUERY = '(min-width: 900px)'
 
 function useMedia(query: string): boolean {
@@ -20,8 +21,11 @@ function useMedia(query: string): boolean {
 
 /** Portrait phone: the phone layout applies. */
 export const useIsPhone = (): boolean => useMedia(PHONE_QUERY)
-/** Touch screen (any layout): no hover, long-press instead of right-click. */
+/** A touch screen (any layout): no hover, long-press instead of right-click, bigger targets. */
 export const useIsTouch = (): boolean => useMedia(TOUCH_QUERY)
 
 /** Room for two notes side by side. */
 export const useIsWide = () => useMedia(WIDE_QUERY)
+/** The same, read once, outside React (the store's tab navigation). */
+export const isWideNow = (): boolean =>
+  typeof window.matchMedia === 'function' && window.matchMedia(WIDE_QUERY).matches

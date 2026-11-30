@@ -74,6 +74,10 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
   // Touch: ⋯ or a long-press (500ms) on a row opens its menu.
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const endPress = () => {
+    clearTimeout(press.current)
+    press.current = undefined
+  }
   const longPress = useRef(false)
   const allNotes = useAppStore(useShallow(liveNotesSorted))
   const tags = useMemo(() => tagCounts(allNotes), [allNotes])
@@ -174,17 +178,24 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
                 }
                 onPointerDown={
                   touch
-                    ? () => {
+                    ? (e) => {
                         longPress.current = false
+                        // A second finger (a pinch, a two-finger tap) is no long-press: it
+                        // cancels the first one's.
+                        if (press.current !== undefined) return endPress()
+                        // A mouse beside the touch screen right-clicks for the menu instead.
+                        if (e.pointerType === 'mouse') return
                         press.current = setTimeout(() => {
+                          press.current = undefined
                           longPress.current = true
                           setMenuFor(n.id)
                         }, 500)
                       }
                     : undefined
                 }
-                onPointerUp={touch ? () => clearTimeout(press.current) : undefined}
-                onPointerLeave={touch ? () => clearTimeout(press.current) : undefined}
+                onPointerUp={touch ? endPress : undefined}
+                onPointerLeave={touch ? endPress : undefined}
+                onPointerCancel={touch ? endPress : undefined}
                 onKeyDown={(e) => {
                   if (e.key === 'Delete' || (e.key === 'Backspace' && (e.metaKey || e.ctrlKey))) {
                     e.preventDefault()
@@ -232,12 +243,14 @@ export function NotesList({ onOpened }: { onOpened?: () => void } = {}) {
                   onOpenChange={(o) => setMenuFor(o ? n.id : null)}
                 />
               ) : (
+                // Shown on hover or focus in the row, and only then clickable: hidden, it can't
+                // take a click meant for the row under it.
                 <button
                   type="button"
                   aria-label={`Move “${title}” to Trash`}
                   title="Move to Trash (Delete)"
                   onClick={(e) => trashRow(n.id, e.currentTarget.closest('li'))}
-                  className="absolute right-1 top-1 grid size-6 place-items-center rounded text-fg-muted opacity-0 hover:bg-bg-hover outline-none hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+                  className="pointer-events-none absolute right-1 top-1 grid size-6 place-items-center rounded text-fg-muted opacity-0 hover:bg-bg-hover outline-none hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
                 >
                   <Trash2 size={13} />
                 </button>

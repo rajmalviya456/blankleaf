@@ -36,6 +36,16 @@ describe('note templates', () => {
     },
   )
 
+  it('the template menu fits a short screen and scrolls (a phone held sideways)', async () => {
+    initStore(createAppStore())
+    render(<App />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'New from template' }))
+    expect(await screen.findByRole('menu')).toHaveClass(
+      'max-h-[var(--radix-dropdown-menu-content-available-height)]',
+      'overflow-y-auto',
+    )
+  })
+
   it('dates the journal and meeting notes', () => {
     const date = new Date(NOW).toLocaleDateString(undefined, { dateStyle: 'long' })
     for (const id of ['journal', 'meeting'] as const)

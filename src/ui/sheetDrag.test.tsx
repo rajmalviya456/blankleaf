@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../tests/media'
 import { DialogSurface } from './DialogSurface'
 
@@ -68,5 +68,41 @@ describe('dragging a sheet', () => {
     media = stubMedia({ phone: true })
     render(<Sheet className="fixed z-[60] w-80" />)
     expect(sheet().className).not.toContain('z-[60]')
+  })
+})
+
+describe('flicking a sheet away', () => {
+  /** Moves the handle to each `[ms, clientY]` in turn, on a clock that reads `ms`, and lets go at the last. */
+  async function drag(...steps: [number, number][]) {
+    media = stubMedia({ phone: true })
+    render(<Sheet />)
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      steps.forEach(([ms, y], i) => {
+        now = ms
+        const at = { clientY: y, pointerId: 1 }
+        if (i === 0) fireEvent.pointerDown(handle(), at)
+        else if (i < steps.length - 1) fireEvent.pointerMove(handle(), at)
+        else fireEvent.pointerUp(handle(), at)
+      })
+    } finally {
+      clock.mockRestore()
+    }
+    await tick()
+    return screen.queryByRole('dialog', { name: 'Settings' })
+  }
+
+  it('closes it after a pause on the handle: how fast the finger was going as it let go counts', async () => {
+    // A rest of 400ms, then 70px in 60ms.
+    expect(await drag([0, 100], [400, 100], [430, 135], [460, 170])).toBeNull()
+  })
+
+  it('a slow drag short of the distance springs back', async () => {
+    expect(await drag([0, 100], [200, 120], [400, 140], [600, 160], [700, 170])).not.toBeNull()
+  })
+
+  it('a flick that stopped before letting go springs back', async () => {
+    expect(await drag([0, 100], [30, 135], [60, 170], [300, 170])).not.toBeNull()
   })
 })

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
@@ -294,5 +294,30 @@ describe('Tabs sheet', () => {
     expect(close('beta')).toHaveFocus()
     await user.click(close('beta'))
     expect(within(sheet).getByRole('button', { name: 'New note' })).toHaveFocus()
+  })
+})
+
+describe('two fingers on the Tabs sheet', () => {
+  it('a pinch or two-finger tap opens no tab’s actions', async () => {
+    setup(['alpha', 'beta'])
+    const sheet = await openSheet()
+    const row = (name: string) => within(sheet).getByRole('button', { name })
+    vi.useFakeTimers()
+    try {
+      fireEvent.pointerDown(row('alpha'), { pointerType: 'touch', pointerId: 1 })
+      fireEvent.pointerDown(row('beta'), { pointerType: 'touch', pointerId: 2 })
+      // The browser takes the pinch to zoom: both pointers are cancelled, then leave.
+      fireEvent.pointerCancel(row('alpha'), { pointerType: 'touch', pointerId: 1 })
+      fireEvent.pointerLeave(row('beta'), { pointerType: 'touch', pointerId: 2 })
+      act(() => void vi.advanceTimersByTime(700))
+      expect(phoneStore.getState().stack).toEqual(['tabs'])
+      // Held down together, neither is a long-press either.
+      fireEvent.pointerDown(row('alpha'), { pointerType: 'touch', pointerId: 3 })
+      fireEvent.pointerDown(row('beta'), { pointerType: 'touch', pointerId: 4 })
+      act(() => void vi.advanceTimersByTime(700))
+      expect(phoneStore.getState().stack).toEqual(['tabs'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

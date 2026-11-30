@@ -46,6 +46,15 @@ describe('More tools', () => {
     expect(screen.getByRole('menu')).toBeInTheDocument()
   })
 
+  it('fits the space it has and scrolls, at any size (a phone held sideways)', async () => {
+    const { user } = setup(3)
+    const menu = await open(user)
+    expect(menu).toHaveClass(
+      'max-h-[var(--radix-dropdown-menu-content-available-height)]',
+      'overflow-y-auto',
+    )
+  })
+
   it('holds the note actions once they are folded away', async () => {
     const { user } = setup(1)
     const menu = await open(user)

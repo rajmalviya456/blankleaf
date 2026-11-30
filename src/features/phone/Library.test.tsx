@@ -1,6 +1,6 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import type { ShareRow } from '../../db/db'
@@ -291,5 +291,59 @@ describe('touch targets in the Library', () => {
     await user.click(within(lib).getByRole('tab', { name: 'Trash' }))
     const empty = within(lib).getByRole('button', { name: 'Empty Trash' })
     expect(empty.className).toContain('max-sm:min-h-11')
+  })
+})
+
+describe('a row’s ⋯ in the Library', () => {
+  it('a scroll that starts on it opens nothing; a tap opens its menu', async () => {
+    setup(['alpha'])
+    const lib = await openLibrary()
+    const more = within(lib).getByRole('button', { name: 'Actions for alpha' })
+    // The browser takes the touch to scroll the list: pointercancel, and no click.
+    fireEvent.pointerDown(more, { pointerType: 'touch', clientX: 300, clientY: 100 })
+    fireEvent.pointerCancel(more, { pointerType: 'touch' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(phoneStore.getState().stack).toEqual(['library'])
+    // A tap: lifted about where it came down.
+    fireEvent.pointerDown(more, { pointerType: 'touch', clientX: 300, clientY: 100 })
+    fireEvent.pointerUp(more, { pointerType: 'touch', clientX: 302, clientY: 101 })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    expect(phoneStore.getState().stack).toHaveLength(2)
+  })
+
+  it('its menu fits the space it has and scrolls (a top row, phone held sideways)', async () => {
+    const { user } = setup(['alpha'])
+    const lib = await openLibrary()
+    await user.click(within(lib).getByRole('button', { name: 'Actions for alpha' }))
+    expect(await screen.findByRole('menu')).toHaveClass(
+      'max-h-[var(--radix-dropdown-menu-content-available-height)]',
+      'overflow-y-auto',
+    )
+  })
+})
+
+describe('two fingers on the Library’s notes', () => {
+  it('a pinch or two-finger tap opens no note’s menu', async () => {
+    setup(['alpha', 'beta'])
+    const lib = await openLibrary()
+    const row = (title: string) => within(lib).getByText(title).closest('button')!
+    vi.useFakeTimers()
+    try {
+      fireEvent.pointerDown(row('alpha'), { pointerType: 'touch', pointerId: 1 })
+      fireEvent.pointerDown(row('beta'), { pointerType: 'touch', pointerId: 2 })
+      // The browser takes the pinch to zoom: both pointers are cancelled, then leave.
+      fireEvent.pointerCancel(row('alpha'), { pointerType: 'touch', pointerId: 1 })
+      fireEvent.pointerLeave(row('beta'), { pointerType: 'touch', pointerId: 2 })
+      act(() => void vi.advanceTimersByTime(700))
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(phoneStore.getState().stack).toEqual(['library'])
+      // Held down together, neither is a long-press either.
+      fireEvent.pointerDown(row('alpha'), { pointerType: 'touch', pointerId: 3 })
+      fireEvent.pointerDown(row('beta'), { pointerType: 'touch', pointerId: 4 })
+      act(() => void vi.advanceTimersByTime(700))
+      expect(screen.queryByRole('menu')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
