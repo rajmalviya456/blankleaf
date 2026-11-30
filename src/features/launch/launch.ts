@@ -43,7 +43,7 @@ export function takeSharedNote(): Partial<Note> | null {
 }
 
 interface LaunchParams {
-  files?: readonly { getFile(): Promise<File> }[]
+  files?: readonly { name: string; getFile(): Promise<File> }[]
 }
 interface LaunchQueue {
   setConsumer(consumer: (params: LaunchParams) => void | Promise<void>): void
@@ -55,15 +55,24 @@ export function openLaunchedFiles(): void {
   queue?.setConsumer(async ({ files }) => {
     // Browsers hand the same files over again on reload: they're already notes by then.
     if (!files?.length || !isFreshVisit()) return
-    const before = getStore().getState()
-    const active = before.session.activeTabId
-    const note = active ? before.notes[active] : undefined
-    const startedBlank = !!note && note.title === null && !note.content.trim() && !note.locked
-    await importFileList(await Promise.all(files.map((f) => f.getFile())))
-    // The blank page was only waiting for something to open.
-    const now = getStore().getState()
-    if (startedBlank && active && now.session.activeTabId !== active) now.closeTab(active)
+    const blank = waitingBlank(getStore().getState())
+    // Each is read in its turn: one moved or deleted since doesn't keep the others from opening.
+    await importFileList(files)
+    closeIfReplaced(getStore(), blank)
   })
+}
+
+/** The blank page this visit started on, if it's still only waiting for something to open. */
+function waitingBlank(s: AppStore): string | null {
+  const active = s.session.activeTabId
+  const note = active ? s.notes[active] : undefined
+  return note && note.title === null && !note.content.trim() && !note.locked ? active : null
+}
+
+/** That page goes once something else has opened in its place. */
+function closeIfReplaced(store: StoreApi<AppStore>, blank: string | null): void {
+  const now = store.getState()
+  if (blank && now.session.activeTabId !== blank) now.closeTab(blank)
 }
 
 /** The installed app's icon menu: New note, Today's note, Search notes. */
@@ -82,7 +91,11 @@ export function takeLaunchShortcut(): LaunchShortcut | null {
 
 export function runLaunchShortcut(shortcut: LaunchShortcut, store: StoreApi<AppStore>): void {
   const s = store.getState()
-  if (shortcut === 'today') return void openToday(store)
+  if (shortcut === 'today') {
+    const blank = waitingBlank(s)
+    openToday(store)
+    return closeIfReplaced(store, blank)
+  }
   if (shortcut === 'search') return COMMANDS.find((c) => c.id === 'view.search')?.run({ store })
   const active = s.session.activeTabId ? s.notes[s.session.activeTabId] : undefined
   if (!active || active.content || active.locked) s.newNote()
