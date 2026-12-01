@@ -268,7 +268,17 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
     [side, noteId],
   )
 
-  const onChange = useCallback((value: string) => s().updateContent(noteId, value), [noteId])
+  // A live pad's text reaches the note from the pad (features/pad/noteMirror), never from here.
+  const bound = useRef(collab)
+  useEffect(() => {
+    bound.current = collab
+  }, [collab])
+  const onChange = useCallback(
+    (value: string) => {
+      if (!bound.current) s().updateContent(noteId, value)
+    },
+    [noteId],
+  )
 
   const onUpdate = useCallback(
     (u: ViewUpdate) => {

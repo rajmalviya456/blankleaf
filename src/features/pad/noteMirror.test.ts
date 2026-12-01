@@ -60,10 +60,35 @@ describe('mirrorPad', () => {
     expect(padMeta(doc).get('mode')).toBe('plain')
   })
 
-  it('never writes the note text into the pad (the editor binding does)', () => {
-    const { store, id, doc } = setup('pad text')
-    store.getState().updateContent(id, 'typed elsewhere')
-    expect(padText(doc).toString()).toBe('pad text')
+  it('sends text changed outside the pad (a box ticked, a version restored) to the pad', () => {
+    const { store, id, doc } = setup('- [ ] milk\n- [ ] eggs')
+    const peer = new Y.Doc()
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc))
+    const sent: Uint8Array[] = []
+    doc.on('update', (u: Uint8Array) => sent.push(u))
+    store.getState().updateContent(id, '- [ ] milk\n- [x] eggs')
+    expect(padText(doc).toString()).toBe('- [ ] milk\n- [x] eggs')
+    // Just the part that changed, once: no echo back from the note.
+    expect(sent).toHaveLength(1)
+    sent.forEach((u) => Y.applyUpdate(peer, u))
+    expect(padText(peer).toString()).toBe('- [ ] milk\n- [x] eggs')
+  })
+
+  it('keeps the rest of the pad text where it was (a minimal edit)', () => {
+    const { store, id, doc } = setup('hello world')
+    const pos = Y.createRelativePositionFromTypeIndex(padText(doc), 8) // in "world"
+    store.getState().updateContent(id, 'hello big world')
+    const abs = Y.createAbsolutePositionFromRelativePosition(pos, doc)!
+    expect(abs.index).toBe(12)
+  })
+
+  it('does not send the pad its own text back', () => {
+    const { doc, note } = setup('a')
+    let updates = 0
+    doc.on('update', () => updates++)
+    padText(doc).insert(1, 'b')
+    expect(note().content).toBe('ab')
+    expect(updates).toBe(1)
   })
 
   it('a note reloaded from storage (new rev) takes the pad back, not the other way', () => {

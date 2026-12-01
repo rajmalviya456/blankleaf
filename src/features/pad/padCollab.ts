@@ -7,7 +7,7 @@
  * with `padCollabSource` from padEditor.ts, imported dynamically.
  */
 import type { Extension } from '@codemirror/state'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 /** One editor's binding to one pad document. */
 export interface PadCollab {
@@ -62,46 +62,78 @@ const subscribe = (cb: () => void) => {
 }
 const getVersion = () => version
 
+/** How long after a failed load of the pad editor it is tried again. */
+export const LOAD_RETRY_MS = 5000
+
+interface Bound {
+  noteId: string
+  extension: Extension
+}
+
 /**
  * The collaborative editing extension for a live pad note, once the pad feature has loaded and
  * the pad runs in this tab; null until then, and always for a note that isn't a live pad.
+ *
+ * A binding is never swapped for another in one step: CodeMirror keeps the binding's plugins
+ * across a reconfigure, still reading the old document. The old one goes first, the editor is
+ * drawn without it, and only then does the new one go in.
  */
 export function usePadCollab(noteId: string, live: boolean): Extension | null {
   const loaderVersion = useSyncExternalStore(subscribe, getVersion)
-  const [bound, setBound] = useState<{ noteId: string; extension: Extension } | null>(null)
+  const [source, setSource] = useState<PadCollabSource | null>(null)
+  const [bound, setBound] = useState<Bound | null>(null)
+  // Bumped to try binding again (the host changed) or loading again (it failed).
+  const [attempt, setAttempt] = useState(0)
+  const [reload, setReload] = useState(0)
+  const collab = useRef<PadCollab | null>(null)
 
+  // Load the pad feature, and let go of everything when the note stops being a live pad.
   useEffect(() => {
     if (!live) return
     const loading = load()
     if (!loading) return
     let alive = true
-    let collab: PadCollab | null = null
-    let unsubscribe = () => {}
-    const drop = () => {
-      collab?.destroy()
-      collab = null
-      setBound(null)
-    }
+    let retry: ReturnType<typeof setTimeout> | undefined
     loading.then(
-      (source) => {
-        if (!alive) return
-        const check = () => {
-          if (collab && !collab.current()) drop()
-          if (collab) return
-          collab = source.open(noteId)
-          if (collab) setBound({ noteId, extension: collab.extension })
-        }
-        unsubscribe = source.subscribe(check)
-        check()
+      (s) => alive && setSource(() => s),
+      (e: unknown) => {
+        console.error('Blankleaf: couldn’t load the live pad editor', e)
+        if (alive) retry = setTimeout(() => setReload((r) => r + 1), LOAD_RETRY_MS)
       },
-      (e: unknown) => console.error('Blankleaf: couldn’t load the live pad editor', e),
     )
     return () => {
       alive = false
-      unsubscribe()
-      drop()
+      clearTimeout(retry)
+      collab.current?.destroy()
+      collab.current = null
+      setSource(null)
+      setBound(null)
     }
-  }, [noteId, live, loaderVersion])
+  }, [live, loaderVersion, reload])
+
+  // Watch the host: a binding whose pad stopped or changed document goes; one is tried again.
+  useEffect(() => {
+    if (!source) return
+    return source.subscribe(() => {
+      const c = collab.current
+      if (c && !c.current()) {
+        c.destroy()
+        collab.current = null
+        setBound(null)
+      } else if (!c) setAttempt((a) => a + 1)
+    })
+  }, [source])
+
+  // Bind, once the editor is drawn without a binding.
+  useEffect(() => {
+    if (!live || !source || bound || collab.current) return
+    const c = source.open(noteId)
+    if (!c) return
+    collab.current = c
+    // On purpose after a committed render: that render took the previous binding out (above).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBound({ noteId, extension: c.extension })
+  }, [live, source, bound, attempt, noteId])
 
   return live && bound?.noteId === noteId ? bound.extension : null
 }

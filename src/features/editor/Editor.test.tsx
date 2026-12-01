@@ -9,6 +9,7 @@ import { whenParsed } from '../../../tests/editor'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
 import { Editor } from './Editor'
+import { editorRedo, editorRedoDepth, editorUndo, editorUndoDepth } from './undoCommands'
 
 function setup(content = 'hello\nworld') {
   const store = initStore(createAppStore())
@@ -321,11 +322,24 @@ describe('Editor and live pads', () => {
     expect(view.state.readOnly).toBe(false)
   })
 
+  it('the toolbar’s undo and redo use CodeMirror’s history on a plain note', () => {
+    const { view, id, s } = setup('abc')
+    expect(editorUndoDepth(view)).toBe(0)
+    act(() => view.dispatch({ changes: { from: 3, insert: 'def' } }))
+    expect(editorUndoDepth(view)).toBe(1)
+    act(() => void editorUndo(view))
+    expect(s().notes[id].content).toBe('abc')
+    expect(editorRedoDepth(view)).toBe(1)
+    act(() => void editorRedo(view))
+    expect(s().notes[id].content).toBe('abcdef')
+  })
+
   // The start-up bundle stays without Yjs (spec §7.6): the pad editor arrives with the pad chunk.
   it.each([
     'src/features/editor/Editor.tsx',
     'src/features/editor/useEditorExtensions.ts',
     'src/features/pad/padCollab.ts',
+    'src/features/editor/undoCommands.ts',
   ])('%s imports nothing of the pad chunk', (file) => {
     const source = readFileSync(resolve(file), 'utf8')
     const statics = [...source.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+'([^']+)'/gm)].map(

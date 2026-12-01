@@ -4,8 +4,10 @@
  * `Note`.
  *
  * - Yjs → store: text, title, language and mode, after every change.
- * - Store → Yjs: title, language and mode changed in the app. Never the text: the editor binding
- *   edits the Yjs text itself.
+ * - Store → Yjs: title, language and mode changed in the app, and text changed outside the editor
+ *   (a box ticked in the preview, a version restored, an import), as the smallest edit, so the
+ *   rest of the text and everyone's cursors stay put. The editor's own typing reaches the pad
+ *   through its binding and comes back here already equal.
  * - A note whose `rev` moved was reloaded from storage (another window's save), not changed here:
  *   it takes the pad's values back rather than giving older ones to the pad. So does a note that
  *   only now arrives in the store.
@@ -20,6 +22,24 @@ import { padMeta, padText, snapshotOf } from './doc'
 const ORIGIN = { mirror: true }
 
 const titleOf = (n: Note) => n.title?.trim() ?? ''
+
+/** Makes `text` read `next` by changing only what lies between their shared start and end. */
+function editInto(text: Y.Text, next: string) {
+  const cur = text.toString()
+  const most = Math.min(cur.length, next.length)
+  let start = 0
+  while (start < most && cur.charCodeAt(start) === next.charCodeAt(start)) start++
+  let end = 0
+  while (
+    end < most - start &&
+    cur.charCodeAt(cur.length - 1 - end) === next.charCodeAt(next.length - 1 - end)
+  )
+    end++
+  const removed = cur.length - start - end
+  if (removed > 0) text.delete(start, removed)
+  const added = next.slice(start, next.length - end)
+  if (added) text.insert(start, added)
+}
 
 export function mirrorPad(doc: Y.Doc, store: StoreApi<AppStore>, noteId: string): () => void {
   const text = padText(doc)
@@ -45,18 +65,29 @@ export function mirrorPad(doc: Y.Doc, store: StoreApi<AppStore>, noteId: string)
     }
   }
 
-  const toPad = (n: Note) => {
+  const toPad = (n: Note, before: Note) => {
     const snap = snapshotOf(doc)
     const title = titleOf(n)
-    if (title === snap.title.trim() && n.language === snap.language && n.mode === snap.mode) return
+    // Only text the note changed itself: one the pad wrote is equal already.
+    const textChanged = n.content !== before.content && n.content !== snap.content
+    if (
+      !textChanged &&
+      title === snap.title.trim() &&
+      n.language === snap.language &&
+      n.mode === snap.mode
+    )
+      return
     doc.transact(() => {
+      if (textChanged) editInto(text, n.content)
       if (title !== snap.title.trim()) meta.set('title', title)
       if (n.language !== snap.language) meta.set('language', n.language)
       if (n.mode !== snap.mode) meta.set('mode', n.mode)
     }, ORIGIN)
   }
 
-  const onText = () => toStore({ text: true })
+  const onText = (_e: Y.YTextEvent, tr: Y.Transaction) => {
+    if (tr.origin !== ORIGIN) toStore({ text: true })
+  }
   const onMeta = (_e: Y.YMapEvent<string>, tr: Y.Transaction) => {
     if (tr.origin !== ORIGIN) toStore({ meta: true })
   }
@@ -70,7 +101,7 @@ export function mirrorPad(doc: Y.Doc, store: StoreApi<AppStore>, noteId: string)
     if (!n || n === before) return
     // Arrived (made here or loaded) or reloaded from storage: the pad's values win.
     if (!before || n.rev !== before.rev) toStore({ text: true, meta: true })
-    else toPad(n)
+    else toPad(n, before)
   })
 
   toStore({ text: true, meta: true })

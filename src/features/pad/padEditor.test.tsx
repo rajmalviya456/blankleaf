@@ -2,15 +2,18 @@ import { historyField, undoDepth } from '@codemirror/commands'
 import { EditorState } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { act, render, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ySyncFacet } from 'y-codemirror.next'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { NotePad } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
 import { Editor } from '../editor/Editor'
+import { editorRedo, editorRedoDepth, editorUndo, editorUndoDepth } from '../editor/undoCommands'
 import { PAD_COLORS } from './colors'
 import { createPadDoc, loadPadDoc, padText } from './doc'
-import { setPadCollabLoader } from './padCollab'
+import { mirrorPad } from './noteMirror'
+import { LOAD_RETRY_MS, setPadCollabLoader } from './padCollab'
 import { padCollabSource, padExtension } from './padEditor'
 
 const cleanups: (() => void)[] = []
@@ -84,25 +87,29 @@ function editorOn(doc: Y.Doc, awareness: Awareness): EditorView {
   return view
 }
 
-function twoEditors(content: string) {
+/** Two editors on two linked copies of a pad, once their bindings are in (a microtask). */
+async function twoEditors(content: string) {
   const { a, b } = linkedDocs(content)
   const { awA, awB } = linkedAwareness(a, b)
-  return { a, b, awA, awB, local: editorOn(a, awA), remote: editorOn(b, awB) }
+  const local = editorOn(a, awA)
+  const remote = editorOn(b, awB)
+  await Promise.resolve()
+  return { a, b, awA, awB, local, remote }
 }
 
 const undoKey = (view: EditorView) =>
   runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }), 'editor')
 
 describe('padExtension', () => {
-  it('typing in one editor appears in the other', () => {
-    const { local, remote, b } = twoEditors('hello')
+  it('typing in one editor appears in the other', async () => {
+    const { local, remote, b } = await twoEditors('hello')
     local.dispatch({ changes: { from: 5, insert: ' world' }, userEvent: 'input.type' })
     expect(remote.state.doc.toString()).toBe('hello world')
     expect(padText(b).toString()).toBe('hello world')
   })
 
-  it('a remote edit before the cursor keeps the local cursor on the same word', () => {
-    const { local, remote } = twoEditors('hello world')
+  it('a remote edit before the cursor keeps the local cursor on the same word', async () => {
+    const { local, remote } = await twoEditors('hello world')
     local.dispatch({ selection: { anchor: 11 } })
     remote.dispatch({ changes: { from: 0, insert: 'big ' }, userEvent: 'input.type' })
     expect(local.state.doc.toString()).toBe('big hello world')
@@ -110,8 +117,8 @@ describe('padExtension', () => {
     expect(local.state.sliceDoc(head - 5, head)).toBe('world')
   })
 
-  it('undo removes only my own edits', () => {
-    const { local, remote, a, b } = twoEditors('middle')
+  it('undo removes only my own edits', async () => {
+    const { local, remote, a, b } = await twoEditors('middle')
     local.dispatch({ changes: { from: 0, insert: 'mine ' }, userEvent: 'input.type' })
     remote.dispatch({ changes: { from: 11, insert: ' theirs' }, userEvent: 'input.type' })
     expect(local.state.doc.toString()).toBe('mine middle theirs')
@@ -124,16 +131,16 @@ describe('padExtension', () => {
     expect(local.state.doc.toString()).toBe('middle theirs')
   })
 
-  it('a remote line break written as \\r\\n keeps both sides on the same positions', () => {
-    const { local, remote, a } = twoEditors('one')
+  it('a remote line break written as \\r\\n keeps both sides on the same positions', async () => {
+    const { local, remote, a } = await twoEditors('one')
     Y.transact(a, () => padText(a).insert(3, '\r\ntwo'))
     remote.dispatch({ changes: { from: remote.state.doc.length, insert: '!' } })
     expect(padText(a).toString()).toBe('one\r\ntwo!')
     expect(local.state.doc.length).toBe(padText(a).length)
   })
 
-  it('remote cursor labels are hidden from screen readers', () => {
-    const { local, b, awB } = twoEditors('hello world')
+  it('remote cursor labels are hidden from screen readers', async () => {
+    const { local, b, awB } = await twoEditors('hello world')
     placeCursor(b, awB, 2, 5)
     const caret = local.dom.querySelector('.cm-ySelectionCaret')
     expect(caret).not.toBeNull()
@@ -143,14 +150,61 @@ describe('padExtension', () => {
     expect(local.dom.querySelector('.cm-ySelection')?.closest('[aria-hidden]')).toBeNull()
   })
 
-  it('a remote cursor is drawn in its color, and a color outside the palette is not used', () => {
-    const { local, b, awB } = twoEditors('hello world')
+  it('a remote cursor is drawn in its color, and a color outside the palette is not used', async () => {
+    const { local, b, awB } = await twoEditors('hello world')
     placeCursor(b, awB, 2, 2)
     const caret = () => local.dom.querySelector<HTMLElement>('.cm-ySelectionCaret')!
     expect(caret().style.backgroundColor).toBe(rgb(PAD_COLORS[3]))
     awB.setLocalStateField('user', { name: 'Ben', color: 'red; background-image: url(x)' })
     expect(PAD_COLORS.map(rgb)).toContain(caret().style.backgroundColor)
     expect(caret().style.backgroundImage).toBe('')
+  })
+
+  it('a pad change that arrives before the editor shows the pad’s text is not lost', async () => {
+    const doc = newDoc('the pad text')
+    const aw = new Awareness(doc)
+    cleanups.push(() => aw.destroy())
+    const parent = document.body.appendChild(document.createElement('div'))
+    // The editor still shows the note as it was (shorter than the pad's text); the binding goes
+    // in, then the pad changes past the end of what the editor shows.
+    const view = new EditorView({
+      parent,
+      state: EditorState.create({ doc: 'old', extensions: [padExtension(doc, aw)] }),
+    })
+    cleanups.push(() => view.destroy())
+    expect(() => Y.transact(doc, () => padText(doc).insert(12, ', edited'))).not.toThrow()
+    await Promise.resolve()
+    expect(view.state.doc.toString()).toBe('the pad text, edited')
+    expect(padText(doc).toString()).toBe('the pad text, edited')
+    view.dispatch({ changes: { from: view.state.doc.length, insert: '!' } })
+    expect(padText(doc).toString()).toBe('the pad text, edited!')
+  })
+
+  it('clears my cursor for the others when my last editor on the pad closes', async () => {
+    const { a, awA, local } = await twoEditors('hello')
+    const second = editorOn(a, awA)
+    await Promise.resolve()
+    placeCursor(a, awA, 1, 1)
+    second.destroy()
+    expect(awA.getLocalState()?.cursor).not.toBeNull()
+    local.destroy()
+    expect(awA.getLocalState()?.cursor).toBeNull()
+    expect(awA.getLocalState()?.user).toMatchObject({ name: 'Ana' })
+  })
+
+  it('the toolbar’s undo and redo work on the pad’s undo', async () => {
+    const { local, remote } = await twoEditors('middle')
+    expect(editorUndoDepth(local)).toBe(0)
+    local.dispatch({ changes: { from: 0, insert: 'mine ' }, userEvent: 'input.type' })
+    remote.dispatch({ changes: { from: 11, insert: ' theirs' }, userEvent: 'input.type' })
+    expect(editorUndoDepth(local)).toBe(1)
+    expect(editorUndo(local)).toBe(true)
+    expect(local.state.doc.toString()).toBe('middle theirs')
+    expect([editorUndoDepth(local), editorRedoDepth(local)]).toEqual([0, 1])
+    expect(editorUndo(local)).toBe(false)
+    expect(editorRedo(local)).toBe(true)
+    expect(local.state.doc.toString()).toBe('mine middle theirs')
+    expect(editorRedoDepth(local)).toBe(0)
   })
 })
 
@@ -178,16 +232,28 @@ describe('a pad note in the editor', () => {
     return { store, id, s: () => store.getState() }
   }
 
-  /** The pad feature, loaded: serves `doc` for the note. */
-  function serve(noteId: string, doc: Y.Doc) {
-    const awareness = new Awareness(doc)
-    cleanups.push(() => awareness.destroy())
+  type Store = ReturnType<typeof padNote>['store']
+
+  /**
+   * The pad feature, loaded: serves `doc` for the note, mirrored into the store as the runner
+   * does. `swap` puts another document in its place; `stop` stops it in this tab.
+   */
+  function serve(store: Store, noteId: string, doc: Y.Doc | null) {
     const subs = new Set<() => void>()
-    let session: { doc: Y.Doc; awareness: Awareness; session: null } | null = {
-      doc,
-      awareness,
-      session: null,
+    let session: { doc: Y.Doc; awareness: Awareness; session: null } | null = null
+    let stopMirror = () => {}
+    const notify = () => act(() => subs.forEach((cb) => cb()))
+    const run = (d: Y.Doc | null) => {
+      stopMirror()
+      stopMirror = () => {}
+      if (!d) return void (session = null)
+      const awareness = new Awareness(d)
+      cleanups.push(() => awareness.destroy())
+      stopMirror = mirrorPad(d, store, noteId)
+      session = { doc: d, awareness, session: null }
     }
+    run(doc)
+    cleanups.push(() => stopMirror())
     const host = {
       sessionFor: (id: string) => (id === noteId ? session : null),
       subscribe(cb: () => void) {
@@ -195,11 +261,17 @@ describe('a pad note in the editor', () => {
         return () => subs.delete(cb)
       },
     }
-    setPadCollabLoader(() => Promise.resolve(padCollabSource(host)))
+    const loader = vi.fn(() => Promise.resolve(padCollabSource(host)))
+    setPadCollabLoader(loader)
     return {
+      loader,
+      swap(d: Y.Doc | null) {
+        run(d)
+        notify()
+      },
       stop() {
-        session = null
-        subs.forEach((cb) => cb())
+        run(null)
+        notify()
       },
     }
   }
@@ -223,9 +295,9 @@ describe('a pad note in the editor', () => {
   })
 
   it('a live pad note edits the pad, with the pad’s undo instead of the note’s history', async () => {
-    const { id, s } = padNote({ id: 'p1', role: 'guest', state: 'live' })
+    const { store, id, s } = padNote({ id: 'p1', role: 'guest', state: 'live' })
     const doc = newDoc('shared text')
-    serve(id, doc)
+    serve(store, id, doc)
     const { view } = mount(id)
     await collabOn(view)
     expect(view.state.readOnly).toBe(false)
@@ -237,11 +309,11 @@ describe('a pad note in the editor', () => {
   })
 
   it('waits read-only until the pad is ready, then shows the pad’s text', async () => {
-    const { id } = padNote({ id: 'p1', role: 'owner', state: 'live' }, 'older text')
+    const { store, id } = padNote({ id: 'p1', role: 'owner', state: 'live' }, 'older text')
     const doc = newDoc('newer text from the pad')
     const { view } = mount(id)
     expect(view.state.readOnly).toBe(true)
-    serve(id, doc)
+    serve(store, id, doc)
     await collabOn(view)
     await waitFor(() => expect(view.state.doc.toString()).toBe('newer text from the pad'))
     expect(view.state.readOnly).toBe(false)
@@ -249,21 +321,89 @@ describe('a pad note in the editor', () => {
     expect(padText(doc).toString()).toBe('newer text from the pad')
   })
 
-  it('a change made to the note outside the editor does not go into the pad', async () => {
-    const { id, s } = padNote({ id: 'p1', role: 'owner', state: 'live' })
-    const doc = newDoc('shared text')
-    serve(id, doc)
+  it('a change made to the note outside the editor (a box ticked) goes into the pad once', async () => {
+    const { store, id, s } = padNote({ id: 'p1', role: 'owner', state: 'live' }, '- [ ] milk')
+    const doc = newDoc('- [ ] milk')
+    serve(store, id, doc)
     const { view } = mount(id)
     await collabOn(view)
-    act(() => s().updateContent(id, 'something else'))
-    expect(view.state.doc.toString()).toBe('shared text')
-    expect(padText(doc).toString()).toBe('shared text')
+    let updates = 0
+    doc.on('update', () => updates++)
+    act(() => s().updateContent(id, '- [x] milk'))
+    expect(padText(doc).toString()).toBe('- [x] milk')
+    expect(view.state.doc.toString()).toBe('- [x] milk')
+    expect(s().notes[id].content).toBe('- [x] milk')
+    expect(updates).toBe(1)
+  })
+
+  it('only the pad writes a live pad’s text into the note', async () => {
+    const { store, id, s } = padNote({ id: 'p1', role: 'owner', state: 'live' })
+    const doc = newDoc('shared text')
+    serve(store, id, doc)
+    const { view } = mount(id)
+    await collabOn(view)
+    const spy = vi.spyOn(s(), 'updateContent')
+    store.setState({ updateContent: spy })
+    act(() => view.dispatch({ changes: { from: 0, insert: 'our ' }, userEvent: 'input.type' }))
+    // Once, from the pad (noteMirror), not a second time from the editor.
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(s().notes[id].content).toBe('our shared text')
+  })
+
+  it('moves to the new document when the pad’s document is replaced', async () => {
+    const { store, id, s } = padNote({ id: 'p1', role: 'owner', state: 'live' })
+    const old = newDoc('shared text')
+    const pad = serve(store, id, old)
+    const { view } = mount(id)
+    await collabOn(view)
+    const next = loadPadDoc(Y.encodeStateAsUpdate(old))
+    pad.swap(next)
+    await waitFor(() => expect(view.state.facet(ySyncFacet)?.ytext).toBe(padText(next)))
+    act(() => view.dispatch({ changes: { from: 0, insert: 'x' }, userEvent: 'input.type' }))
+    expect(padText(next).toString()).toBe('xshared text')
+    expect(padText(old).toString()).toBe('shared text')
+    act(() => void Y.transact(next, () => padText(next).insert(padText(next).length, '!')))
+    expect(view.state.doc.toString()).toBe('xshared text!')
+    expect(s().notes[id].content).toBe('xshared text!')
+    act(() => void undoKey(view))
+    expect(padText(next).toString()).toBe('shared text!')
+    expect(view.state.doc.toString()).toBe('shared text!')
+  })
+
+  it('binds once the pad starts running in this tab', async () => {
+    const { store, id } = padNote({ id: 'p1', role: 'owner', state: 'live' })
+    const pad = serve(store, id, null)
+    const { view } = mount(id)
+    await waitFor(() => expect(pad.loader).toHaveBeenCalled())
+    expect(view.state.readOnly).toBe(true)
+    pad.swap(newDoc('shared text'))
+    await collabOn(view)
+    expect(view.state.readOnly).toBe(false)
+  })
+
+  it('tries loading the pad editor again after a failed load', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    cleanups.push(() => vi.useRealTimers())
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    cleanups.push(() => errors.mockRestore())
+    const { store, id } = padNote({ id: 'p1', role: 'owner', state: 'live' })
+    const pad = serve(store, id, newDoc('shared text'))
+    const working = pad.loader.getMockImplementation()!
+    pad.loader.mockImplementationOnce(() => Promise.reject(new Error('offline')))
+    const { view } = mount(id)
+    await act(async () => {})
+    expect(pad.loader).toHaveBeenCalledTimes(1)
+    expect(view.state.readOnly).toBe(true)
+    pad.loader.mockImplementation(working)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(LOAD_RETRY_MS)))
+    expect(pad.loader).toHaveBeenCalledTimes(2)
+    expect(view.state.readOnly).toBe(false)
   })
 
   it('goes read-only again when the pad stops running in this tab', async () => {
-    const { id } = padNote({ id: 'p1', role: 'owner', state: 'live' })
+    const { store, id } = padNote({ id: 'p1', role: 'owner', state: 'live' })
     const doc = newDoc('shared text')
-    const pad = serve(id, doc)
+    const pad = serve(store, id, doc)
     const { view } = mount(id)
     await collabOn(view)
     act(() => pad.stop())

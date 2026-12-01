@@ -6,7 +6,13 @@
  *
  * Part of the pad chunk: the start-up editor reaches it only through padCollab.ts.
  */
-import { EditorState, type Extension, type Range, Transaction } from '@codemirror/state'
+import {
+  Compartment,
+  EditorState,
+  type Extension,
+  type Range,
+  Transaction,
+} from '@codemirror/state'
 import {
   Decoration,
   type DecorationSet,
@@ -16,16 +22,11 @@ import {
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view'
-import {
-  yCollab,
-  yRemoteSelectionsTheme,
-  ySyncAnnotation,
-  ySyncFacet,
-  yUndoManagerKeymap,
-} from 'y-codemirror.next'
+import { yCollab, yRemoteSelectionsTheme, yUndoManagerKeymap } from 'y-codemirror.next'
 import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { smallestEdit } from '../editor/smallestEdit'
+import { editorUndoFacet } from '../editor/undoCommands'
 import { colorFor, PAD_COLORS } from './colors'
 import { padText } from './doc'
 import type { PadCollab, PadCollabSource } from './padCollab'
@@ -49,14 +50,23 @@ export function createPadCollab(
   // Tracks only what the editor binding adds (its own origin): updates from other browsers and
   // the app's own changes to the pad aren't this person's to undo.
   const undoManager = new Y.UndoManager(text, { trackedOrigins: new Set() })
-  const extension: Extension = [
+  const binding: Extension = [
     // Before the binding, so Mod-z reaches the pad's undo rather than anything else.
     keymap.of(yUndoManagerKeymap),
     // Remote cursors are drawn here, not by yCollab, so they can be hidden from screen readers.
     yCollab(text, null, { undoManager }),
     yRemoteSelectionsTheme,
     remoteCursors(text, awareness),
-    alignWithPad(text),
+    // The toolbar's Undo and Redo (editor/undoCommands) use the pad's undo too.
+    editorUndoFacet.of({
+      undo: () => undoManager.undo() != null,
+      redo: () => undoManager.redo() != null,
+      undoDepth: () => undoManager.undoStack.length,
+      redoDepth: () => undoManager.redoStack.length,
+    }),
+  ]
+  const extension: Extension = [
+    bindWhenAligned(text, binding),
     // Only "\n" breaks a line, so the editor counts the text as Yjs does: a "\r\n" from another
     // browser stays two characters on both sides. Pasted line breaks become "\n".
     EditorState.lineSeparator.of('\n'),
@@ -85,34 +95,38 @@ export function padCollabSource(host: Pick<PadHost, 'sessionFor' | 'subscribe'>)
 }
 
 /**
- * The binding assumes the editor starts with the pad's text. An editor already showing the note
- * (waiting, read-only, for the pad) takes the pad's text when the binding arrives, without
- * writing it back into the pad. Microtask: before any other pad update can come in.
+ * The binding assumes the editor shows exactly the pad's text when it goes in: it maps each pad
+ * change onto the editor by position. An editor may still show the note as it was (waiting,
+ * read-only, for the pad), so the binding goes in by one transaction of our own that first gives
+ * the editor the pad's text (without writing it back into the pad). It can't be dispatched while
+ * this extension is being added, so it waits for a microtask: nothing else runs before it, and
+ * until then no binding is listening to the pad to apply its changes to the wrong text.
  */
-function alignWithPad(text: Y.Text): Extension {
-  return ViewPlugin.define((view) => {
-    let gone = false
-    if (view.state.doc.toString() !== text.toString()) {
+function bindWhenAligned(text: Y.Text, binding: Extension): Extension {
+  const slot = new Compartment()
+  return [
+    slot.of([]),
+    ViewPlugin.define((view) => {
+      let gone = false
       queueMicrotask(() => {
-        if (gone) return
-        const edit = smallestEdit(view.state.doc.toString(), text.toString())
-        if (!edit) return
+        if (gone || slot.get(view.state) === binding) return
         view.dispatch({
-          changes: edit,
-          annotations: [
-            ySyncAnnotation.of(view.state.facet(ySyncFacet)),
-            Transaction.addToHistory.of(false),
-          ],
+          changes: smallestEdit(view.state.doc.toString(), text.toString()) ?? [],
+          effects: slot.reconfigure(binding),
+          annotations: Transaction.addToHistory.of(false),
         })
       })
-    }
-    return {
-      destroy() {
-        gone = true
-      },
-    }
-  })
+      return {
+        destroy() {
+          gone = true
+        },
+      }
+    }),
+  ]
 }
+
+/** How many editors draw cursors for each awareness: the last one to go clears this cursor. */
+const editorsOn = new WeakMap<Awareness, number>()
 
 interface RemoteUser {
   name: string
@@ -210,6 +224,7 @@ function remoteCursors(text: Y.Text, awareness: Awareness): Extension {
           if (ids.some((id) => id !== awareness.clientID)) view.dispatch({})
         }
         awareness.on('change', this.onChange)
+        editorsOn.set(awareness, (editorsOn.get(awareness) ?? 0) + 1)
         this.decorations = this.draw(view.state)
       }
 
@@ -220,6 +235,12 @@ function remoteCursors(text: Y.Text, awareness: Awareness): Extension {
 
       destroy() {
         awareness.off('change', this.onChange)
+        const left = (editorsOn.get(awareness) ?? 1) - 1
+        editorsOn.set(awareness, left)
+        // Nobody here is editing the pad now: the others stop seeing a cursor for this browser.
+        const local: unknown = awareness.getLocalState()
+        if (left === 0 && isRecord(local) && local.cursor != null)
+          awareness.setLocalStateField('cursor', null)
       }
 
       private publish(u: ViewUpdate) {
