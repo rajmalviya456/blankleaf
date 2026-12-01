@@ -89,6 +89,7 @@ export function RenameInput({ initial, onCommit, onCancel, onKeyboardDone, ancho
     <input
       ref={ref}
       aria-label="Rename note"
+      dir="auto"
       // Escape cancels the rename and only that: a sheet the box is in stays open.
       data-own-escape
       value={value}

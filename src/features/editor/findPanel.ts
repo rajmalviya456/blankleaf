@@ -236,6 +236,8 @@ export function createFindPanel(view: EditorView): Panel {
     class: 'np-find-input',
     'aria-label': 'Find',
     placeholder: 'Find',
+    // Hebrew or Arabic typed here reads from the right.
+    dir: 'auto',
     spellcheck: 'false',
     autocomplete: 'off',
     'main-field': 'true',
@@ -292,6 +294,7 @@ export function createFindPanel(view: EditorView): Panel {
     class: 'np-find-input',
     'aria-label': 'Replace',
     placeholder: 'Replace',
+    dir: 'auto',
     spellcheck: 'false',
     autocomplete: 'off',
   })

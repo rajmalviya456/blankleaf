@@ -273,7 +273,10 @@ function ReadyView({
               tabIndex={-1}
               className={`min-w-0 truncate max-sm:whitespace-normal ${FOCUS_TARGET}`}
             >
-              <b className="font-semibold">Shared note</b> · <span title={title}>{title}</span>
+              <b className="font-semibold">Shared note</b> ·{' '}
+              <span dir="auto" title={title}>
+                {title}
+              </span>
             </h1>
             <p className={`relative ${expired ? 'text-warn' : 'tabular-nums'}`}>
               <span aria-hidden="true" className="absolute right-full w-3 text-center text-fg">

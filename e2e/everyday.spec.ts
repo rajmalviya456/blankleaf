@@ -10,7 +10,7 @@ test.beforeEach(async ({ context }) => {
   })
 })
 
-test('prints only the note, in dark mode too, on white', async ({ page }) => {
+test('prints only the note, in dark mode too, on white', async ({ page, browserName }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   await openApp(page)
   await newNote(page, 'line one\n  keeps its indent')
@@ -28,6 +28,8 @@ test('prints only the note, in dark mode too, on white', async ({ page }) => {
     () => getComputedStyle(document.getElementById('print-root')!).colorScheme,
   )
   expect(scheme).toBe('light')
+  // Playwright makes PDFs in Chromium only.
+  if (browserName !== 'chromium') return
   const pdf = await page.pdf()
   expect(pdf.length).toBeGreaterThan(1000)
 })

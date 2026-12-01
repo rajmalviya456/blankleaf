@@ -12,6 +12,7 @@ import {
 import { useStore } from 'zustand'
 import { redo, undo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
+import { composing } from '../../lib/ime'
 import { useIsPhone } from '../../lib/media'
 import { getStore, useAppStore } from '../../store/store'
 import { useBackStackEntry } from '../phone/useBackStackEntry'
@@ -414,6 +415,10 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
           sticky="always"
           ref={content}
           onKeyDown={onKeyDown}
+          // Escape while typing with an input method (Japanese, Chinese…) only ends that typing.
+          onEscapeKeyDown={(e) => {
+            if (composing({ nativeEvent: e, keyCode: e.keyCode })) e.preventDefault()
+          }}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
             // Back to the note (or the box it was opened from), after what was typed, unless a

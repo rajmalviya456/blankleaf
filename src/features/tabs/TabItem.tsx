@@ -145,7 +145,9 @@ export function TabItem({ note, active, droppable = true, onRequestClose }: Prop
               className="shrink-0 text-fg-muted"
             />
           )}
-          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span dir="auto" className="min-w-0 flex-1 truncate">
+            {title}
+          </span>
         </div>
         {/* Once the tab is on the page: the rename box measures it to float over it. */}
         {renaming && node && (

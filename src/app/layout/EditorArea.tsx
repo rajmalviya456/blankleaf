@@ -421,7 +421,9 @@ function SideNote({ activeId }: { activeId: string }) {
           editing ? 'border-b-accent text-fg' : 'border-border text-fg-muted'
         }`}
       >
-        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span dir="auto" className="min-w-0 flex-1 truncate">
+          {title}
+        </span>
         <button
           type="button"
           aria-label="Close side-by-side note"

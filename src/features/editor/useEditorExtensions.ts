@@ -16,6 +16,7 @@ import { editorFontStack } from '../../domain/defaults'
 import type { Settings } from '../../domain/types'
 import { findInNote } from './findPanel'
 import { newlineKeepingIndent } from './keepIndent'
+import { lineDirection } from './textDirection'
 
 interface Options {
   wrap: boolean
@@ -49,6 +50,8 @@ export function useEditorExtensions({ wrap, settings, large = false }: Options):
       // one to show where it will land.
       dropCursor(),
       findInNote,
+      // Hebrew or Arabic lines from the right, English ones from the left.
+      lineDirection,
       EditorState.allowMultipleSelections.of(true),
       EditorState.tabSize.of(tabSize),
       indentUnit.of(' '.repeat(tabSize)),

@@ -183,7 +183,10 @@ function Row({ note, active, droppable, pressRef }: RowProps) {
               </span>
             </>
           )}
-          <span className={['truncate', active ? 'font-semibold text-fg' : 'text-fg'].join(' ')}>
+          <span
+            dir="auto"
+            className={['truncate', active ? 'font-semibold text-fg' : 'text-fg'].join(' ')}
+          >
             {title}
           </span>
         </button>

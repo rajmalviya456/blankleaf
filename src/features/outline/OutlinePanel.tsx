@@ -62,6 +62,7 @@ export function OutlinePanel({ noteId }: { noteId: string }) {
                 type="button"
                 aria-current={i === current ? 'location' : undefined}
                 title={h.text}
+                dir="auto"
                 onClick={() => jumpTo(noteId, h.from)}
                 style={{ paddingLeft: `${8 + (h.level - top) * 12}px` }}
                 className={`block min-h-7 w-full truncate rounded py-1 pr-2 text-left hover:bg-bg-hover hover:text-fg ${

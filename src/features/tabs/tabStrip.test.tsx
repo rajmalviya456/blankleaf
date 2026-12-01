@@ -260,6 +260,31 @@ describe('the tab menu on a short screen', () => {
   })
 })
 
+describe('the tab menu from the keyboard', () => {
+  // Safari sends no "contextmenu" for these keys (nor does jsdom): the tab opens its menu itself.
+  it.each([
+    ['the menu key', { key: 'ContextMenu' }],
+    ['Shift+F10', { key: 'F10', shiftKey: true }],
+  ])('opens on %s, once, even where the browser opens it too', async (_, keys) => {
+    setup()
+    const ideas = tab(/Ideas/)
+    ideas.focus()
+    fireEvent.keyDown(ideas, keys)
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument()
+    // Where the browser also opens it (Chrome), the menu is the same one.
+    fireEvent.contextMenu(ideas)
+    expect(screen.getAllByRole('menu')).toHaveLength(1)
+  })
+
+  it('leaves other keys alone', async () => {
+    setup()
+    fireEvent.keyDown(tab(/Ideas/), { key: 'F10' })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
 describe('the tab menu offers only what would do something', () => {
   it('Close others and Close tabs to the right are off when they would close nothing', async () => {
     const { ids, s, user } = setup()

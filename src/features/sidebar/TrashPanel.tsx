@@ -109,7 +109,11 @@ export function TrashPanel({ onOpened }: { onOpened?: () => void } = {}) {
               className="group flex items-center gap-1 rounded-md px-2 py-1.5 hover:bg-bg-hover"
             >
               <span className="min-w-0 flex-1">
-                <span title={title} className="block truncate text-ui-12.5 text-fg-muted">
+                <span
+                  dir="auto"
+                  title={title}
+                  className="block truncate text-ui-12.5 text-fg-muted"
+                >
                   {title}
                 </span>
                 <span className="text-ui-10.5 text-fg-faint">

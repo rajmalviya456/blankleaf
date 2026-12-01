@@ -33,6 +33,22 @@ export default defineConfig({
         isMobile: true,
       },
     },
+    // Safari's engine (every browser on an iPhone), on a laptop and a phone screen.
+    {
+      name: 'webkit',
+      testIgnore: /\.phone\.spec\.ts$/,
+      use: { browserName: 'webkit', viewport: { width: 1280, height: 800 } },
+    },
+    {
+      name: 'phone-webkit',
+      testMatch: /\.phone\.spec\.ts$/,
+      use: {
+        browserName: 'webkit',
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      },
+    },
   ],
   webServer: {
     command: `npm run build && npx vite preview --base /blankleaf/ --port ${PORT} --strictPort`,

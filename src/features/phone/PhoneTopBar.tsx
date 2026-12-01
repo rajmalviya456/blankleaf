@@ -93,7 +93,9 @@ export function PhoneTopBar() {
           onClick={() => open('tabs')}
           className="flex h-11 min-w-0 flex-1 items-center gap-1 rounded-lg px-2 text-left active:bg-bg-hover"
         >
-          <span className="truncate text-ui-15 font-semibold text-fg">{title}</span>
+          <span dir="auto" className="truncate text-ui-15 font-semibold text-fg">
+            {title}
+          </span>
           <ChevronDown size={15} className="shrink-0 text-fg-muted" aria-hidden />
         </button>
         <SaveState />

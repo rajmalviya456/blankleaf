@@ -119,13 +119,19 @@ function TagsForm({ noteId }: { noteId: string }) {
     <>
       <div>
         <Dialog.Title className="text-sm font-medium text-fg">Tags</Dialog.Title>
-        {note && <p className="truncate text-ui-12 text-fg-muted">{displayTitle(note)}</p>}
+        {note && (
+          <p dir="auto" className="truncate text-ui-12 text-fg-muted">
+            {displayTitle(note)}
+          </p>
+        )}
       </div>
       {tags.length > 0 && (
         <ul aria-label="Tags on this note" className="flex flex-wrap gap-1.5">
           {tags.map((t) => (
             <li key={t} className={touch ? chip : `${chip} py-0.5 pr-1`}>
-              <span className="max-w-56 truncate">{t}</span>
+              <span dir="auto" className="max-w-56 truncate">
+                {t}
+              </span>
               <button
                 type="button"
                 aria-label={`Remove tag ${t}`}
@@ -155,6 +161,7 @@ function TagsForm({ noteId }: { noteId: string }) {
         ref={field}
         type="text"
         aria-label="Add a tag"
+        dir="auto"
         placeholder="Add a tag, then press Enter"
         value={draft}
         maxLength={TAG_MAX_LENGTH + 2}
@@ -186,7 +193,9 @@ function TagsForm({ noteId }: { noteId: string }) {
                 className={`inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2.5 py-0.5 text-ui-12.5 text-fg-muted hover:bg-bg-hover hover:text-fg ${touch ? 'min-h-11 min-w-11' : ''}`}
               >
                 <Plus size={11} className="shrink-0" />
-                <span className="truncate">{t}</span>
+                <span dir="auto" className="truncate">
+                  {t}
+                </span>
               </button>
             ))}
           </div>
