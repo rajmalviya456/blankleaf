@@ -179,6 +179,113 @@ describe('pad mesh', () => {
     expect(a.seen).toEqual([])
   })
 
+  it('hangs up on a caller that claims our own slot id', async () => {
+    const plain = createMemoryTransport<Wire>()
+    // A transport that would get a caller's id wrong; the mesh still mustn't talk to itself.
+    const t: ShareTransport<Wire> = {
+      connect: plain.connect,
+      host: (id, onConn) => plain.host(id, (c) => onConn({ ...c, remoteId: SLOTS[0] })),
+    }
+    const a = browser(t)
+    await a.mesh.start()
+    const stranger = await plain.host(SLOTS[9], () => {})
+    hosts.push(stranger)
+    const c = await stranger.connect(SLOTS[0])
+    let closed = false
+    c.onClose(() => (closed = true))
+    await settle()
+    expect(closed).toBe(true)
+    expect(a.seen).toEqual([])
+  })
+
+  it('skips a connection that closed before it could be taken up', async () => {
+    const plain = createMemoryTransport<Wire>()
+    const t: ShareTransport<Wire> = {
+      connect: plain.connect,
+      host: async (id, onConn) => {
+        const h = await plain.host(id, onConn)
+        return {
+          ...h,
+          connect: async (to, ms) => {
+            const c = await h.connect(to, ms)
+            c.close()
+            await new Promise<void>((r) => queueMicrotask(r))
+            return c
+          },
+        }
+      },
+    }
+    await squat(plain, 4)
+    const a = browser(t)
+    await a.mesh.start()
+    expect(a.seen).toEqual([])
+  })
+
+  it('stops trying slots once stopped mid-claim', async () => {
+    const plain = createMemoryTransport<Wire>()
+    for (let i = 0; i < 3; i++) await squat(plain, i)
+    const tried: string[] = []
+    const t: ShareTransport<Wire> = {
+      connect: plain.connect,
+      host: (id, onConn) => {
+        tried.push(id)
+        return plain.host(id, onConn)
+      },
+    }
+    const a = browser(t)
+    const started = a.mesh.start()
+    a.mesh.stop()
+    await started
+    expect(tried).toEqual([SLOTS[0]])
+    expect(a.mesh.slot()).toBeNull()
+  })
+
+  it('a browser whose slot was given away takes another and reconnects to the others', async () => {
+    const t = createMemoryTransport<Wire>()
+    const bs = [browser(t), browser(t), browser(t)]
+    for (const b of bs) await b.mesh.start()
+    const cb = vi.fn()
+    bs[1].mesh.subscribe(cb)
+    // Asleep too long: the signaling server let go of slot 1, and a newcomer took it.
+    t.evict(SLOTS[1])
+    await squat(t, 1)
+    await settle()
+    expect(cb).toHaveBeenCalled()
+    expect(bs[1].mesh.slot()).toBe(3)
+    expect(bs[1].open().map((s) => s.c.remoteId)).toEqual([SLOTS[0], SLOTS[1], SLOTS[2]])
+    for (const b of [bs[0], bs[2]]) expect(b.open().map((s) => s.c.remoteId)).toContain(SLOTS[3])
+    // What it had from slot 1 is closed on both ends.
+    expect(bs[0].open().filter((s) => s.c.remoteId === SLOTS[1])).toEqual([])
+    expect(bs[2].open().filter((s) => s.c.remoteId === SLOTS[1])).toEqual([])
+  })
+
+  it('a signaling socket that drops and comes back keeps the slot and its connections', async () => {
+    const plain = createMemoryTransport<Wire>()
+    let socketDown = false
+    const t: ShareTransport<Wire> = {
+      connect: plain.connect,
+      host: async (id, onConn) => {
+        const h = await plain.host(id, onConn)
+        return {
+          ...h,
+          connect: (to, ms) =>
+            socketDown ? Promise.reject(new TransportError('unavailable')) : h.connect(to, ms),
+        }
+      },
+    }
+    const [a, b] = [browser(t), browser(t)]
+    await a.mesh.start()
+    await b.mesh.start()
+    socketDown = true
+    await vi.advanceTimersByTimeAsync(60_000)
+    socketDown = false
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect([a.mesh.slot(), b.mesh.slot()]).toEqual([0, 1])
+    expect(a.seen.length).toBe(1)
+    expect(a.open().length).toBe(1)
+    expect(b.open().length).toBe(1)
+  })
+
   it('when both dial at once, both keep the connection dialed by the lower slot', async () => {
     const plain = createMemoryTransport<Wire>()
     // Dials between slots 0 and 1 start only when released, so the two can cross.
@@ -190,6 +297,7 @@ describe('pad mesh', () => {
         const h = await plain.host(id, onConn)
         return {
           stop: h.stop,
+          onLost: h.onLost,
           connect: async (to, ms) => {
             if (hold && (to === SLOTS[0] || to === SLOTS[1]))
               await new Promise<void>((r) => held.push(r))
@@ -259,6 +367,7 @@ describe('pad mesh', () => {
         const h = await plain.host(id, onConn)
         return {
           stop: h.stop,
+          onLost: h.onLost,
           connect: (to, ms) => {
             if (to === SLOTS[15]) dials.push(Date.now())
             return h.connect(to, ms)

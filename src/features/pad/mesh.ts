@@ -37,7 +37,10 @@ export interface Mesh {
   stop(): void
   /** The slot held, or null. */
   slot(): number | null
-  /** Look again now: take a slot if none is held (or a lower one, see below), dial the rest. */
+  /**
+   * Look again now: take a slot if none is held (or a lower one, see below), dial the rest.
+   * A slot whose registration is lost is given up and another taken at once.
+   */
   rescan(): void
   /** Called when the slot held or the set of connections changes. */
   subscribe(cb: () => void): () => void
@@ -81,6 +84,15 @@ export function createMesh(o: MeshOptions): Mesh {
     const id = c.remoteId
     const theirs = o.slotIds.indexOf(id)
     if (!running || mine === null || theirs < 0 || theirs === mine) return c.close()
+    // Registered first, so a connection that already closed shows itself here (and is skipped).
+    let closed = false
+    c.onClose(() => {
+      closed = true
+      if (conns.get(id)?.c !== c) return
+      conns.delete(id)
+      notify()
+    })
+    if (closed) return
     const cur = conns.get(id)
     if (cur) {
       const keepDialed = mine < theirs
@@ -92,11 +104,6 @@ export function createMesh(o: MeshOptions): Mesh {
     }
     const wasAlone = conns.size === 0
     conns.set(id, { c, dialer })
-    c.onClose(() => {
-      if (conns.get(id)?.c !== c) return
-      conns.delete(id)
-      notify()
-    })
     if (wasAlone) schedule()
     notify()
     o.onConn(c, dialer)
@@ -128,6 +135,7 @@ export function createMesh(o: MeshOptions): Mesh {
   /** Register the first free slot of `order`, or null if all are taken. */
   const take = async (order: number[]): Promise<{ h: Host<Wire>; slot: number } | null> => {
     for (const slot of order) {
+      if (!running) return null
       try {
         const h = await o.transport.host(o.slotIds[slot], accept(slot))
         return { h, slot }
@@ -159,6 +167,13 @@ export function createMesh(o: MeshOptions): Mesh {
     host = h
     mine = slot
     takenAs = as
+    // The signaling server gave our id away (say, while the laptop slept): take another slot.
+    h.onLost(() => {
+      if (!running || host !== h) return
+      release()
+      notify()
+      void scan().catch(() => {})
+    })
     for (const e of waiting) adopt(e.c, false)
     notify()
   }

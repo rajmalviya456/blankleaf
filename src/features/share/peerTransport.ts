@@ -5,7 +5,13 @@
  */
 import type { DataConnection, Peer as PeerType } from 'peerjs'
 import type { Message } from './protocol'
-import { ConnHandlers, TransportError, type Conn, type ShareTransport } from './transport'
+import {
+  ConnHandlers,
+  LostSignal,
+  TransportError,
+  type Conn,
+  type ShareTransport,
+} from './transport'
 
 type PeerCtor = typeof PeerType
 
@@ -123,6 +129,7 @@ function dialFrom<Out>(peer: PeerType, peerId: string, timeoutMs: number): Promi
       done = true
       clearTimeout(timer)
       peer.off('error', onPeerError)
+      peer.off('close', onPeerClose)
     }
     const fail = (kind: TransportError['kind']) => {
       if (done) return
@@ -135,8 +142,11 @@ function dialFrom<Out>(peer: PeerType, peerId: string, timeoutMs: number): Promi
     const onPeerError = (e: { type?: string; message?: string }) => {
       if (e.type === 'peer-unavailable' && e.message === missing) fail('offline')
     }
+    // The host stopped or lost its id: PeerJS closes an unopened connection without a word.
+    const onPeerClose = () => fail('unavailable')
     const timer = setTimeout(() => fail(iceStarted ? 'blocked' : 'offline'), timeoutMs)
     peer.on('error', onPeerError)
+    peer.on('close', onPeerClose)
     const dc = peer.connect(peerId, { reliable: true, serialization: SERIALIZATION })
     dc.on('iceStateChanged', (s) => {
       iceStarted = true
@@ -179,11 +189,25 @@ export function createPeerTransport<Out = Message>(
         }, backoff)
         backoff = Math.min(backoff * 2, 60_000)
       })
+      // Lost for good: someone else registered the id while the socket was down (PeerJS would
+      // retry it forever), or the Peer was destroyed without stop(). A dropped socket isn't.
+      const lost = new LostSignal()
+      const loseIt = () => {
+        lost.fire()
+        peer.destroy()
+        clearTimeout(retry)
+      }
+      peer.on('error', (e) => {
+        if (e.type === 'unavailable-id') loseIt()
+      })
+      peer.on('close', loseIt)
       return {
         stop: () => {
+          lost.cancel()
           clearTimeout(retry)
           peer.destroy()
         },
+        onLost: lost.on,
         // From the hosted Peer, so the other end sees this host's id; destroying the Peer
         // on stop closes these connections too.
         connect: (target, timeoutMs = 15_000) => dialFrom<Out>(peer, target, timeoutMs),

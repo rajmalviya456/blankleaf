@@ -3,9 +3,10 @@ import {
   ConnHandlers,
   TransportError,
   anonymousId,
+  LostSignal,
   type Conn,
   type Host,
-  type ShareTransport,
+  type TestTransport,
 } from './transport'
 
 type Envelope =
@@ -23,8 +24,9 @@ type Envelope =
  */
 export function createChannelTransport<Out = Message>(
   name = 'blankleaf-share-test',
-): ShareTransport<Out> {
+): TestTransport<Out> {
   type Hosted = {
+    lost: LostSignal
     onConn: (c: Conn<Out>) => void
     conns: Map<string, ConnHandlers>
     /** Connections this host dialed, closed when it stops. */
@@ -134,12 +136,16 @@ export function createChannelTransport<Out = Message>(
       const answered = waitFor(probe, 100)
       post({ k: 'probe', peerId, probe })
       if (await answered) throw new TransportError('taken')
-      const entry: Hosted = { onConn, conns: new Map(), dialed: new Map() }
+      const entry: Hosted = { onConn, conns: new Map(), dialed: new Map(), lost: new LostSignal() }
       hosted.set(peerId, entry)
+      let stopped = false
       const host: Host<Out> = {
+        onLost: entry.lost.on,
         stop() {
-          if (hosted.get(peerId) !== entry) return
-          hosted.delete(peerId)
+          if (stopped) return
+          stopped = true
+          entry.lost.cancel()
+          if (hosted.get(peerId) === entry) hosted.delete(peerId)
           for (const [connId, h] of [...entry.conns, ...entry.dialed]) {
             post({ k: 'close', connId })
             h.fireClose()
@@ -153,5 +159,11 @@ export function createChannelTransport<Out = Message>(
       return host
     },
     connect: (peerId, timeoutMs = 3000) => dial(anonymousId(), peerId, timeoutMs),
+    evict(peerId) {
+      const entry = hosted.get(peerId)
+      if (!entry) return
+      hosted.delete(peerId)
+      queueMicrotask(() => entry.lost.fire())
+    },
   }
 }

@@ -74,8 +74,15 @@ const peerjs = vi.hoisted(() => {
         })
       return dc
     }
+    reconnect() {
+      this.reconnects++
+    }
+    reconnects = 0
     destroy() {
+      if (this.destroyed) return
       this.destroyed = true
+      this.disconnected = true
+      this.emit('close')
     }
   }
   return Object.assign(fake, { Peer, Connection })
@@ -192,6 +199,69 @@ describe('peer transport', () => {
     })
   })
 
+  describe('losing a hosted id', () => {
+    type FakePeer = InstanceType<typeof peerjs.Peer>
+    type FakeConn = InstanceType<typeof peerjs.Connection>
+
+    it('a dropped signaling socket is not a lost id: connections stay open, and it reconnects', async () => {
+      vi.useFakeTimers()
+      try {
+        const onConn = vi.fn()
+        const host = await createPeerTransport().host('bpad-a', onConn)
+        const peer = peerjs.peers.at(-1) as FakePeer
+        const dc: FakeConn = new peerjs.Connection()
+        dc.serialization = 'raw'
+        dc.peer = 'bpad-b'
+        peer.emit('connection', dc)
+        dc.open = true
+        dc.emit('open')
+        const conn = onConn.mock.calls[0][0]
+        const closed = vi.fn()
+        conn.onClose(closed)
+        const lost = vi.fn()
+        host.onLost(lost)
+        peer.disconnected = true
+        peer.emit('disconnected')
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(peer.reconnects).toBe(1)
+        expect(lost).not.toHaveBeenCalled()
+        expect(closed).not.toHaveBeenCalled()
+        expect(peer.destroyed).toBe(false)
+        host.stop()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('an id taken by someone else while away is lost: the host says so and lets go', async () => {
+      const host = await createPeerTransport().host('bpad-a', () => {})
+      const peer = peerjs.peers.at(-1) as FakePeer
+      const lost = vi.fn()
+      host.onLost(lost)
+      peer.emit('error', { type: 'unavailable-id', message: 'ID "bpad-a" is taken' })
+      expect(lost).toHaveBeenCalledTimes(1)
+      // No reconnect loop against an id someone else holds.
+      expect(peer.destroyed).toBe(true)
+      await expect(host.connect('bpad-b')).rejects.toMatchObject({ kind: 'unavailable' })
+      host.stop()
+      expect(lost).toHaveBeenCalledTimes(1)
+    })
+
+    it('a Peer destroyed out from under the host is lost; stop() is not', async () => {
+      const t = createPeerTransport()
+      const host = await t.host('bpad-a', () => {})
+      const lost = vi.fn()
+      host.onLost(lost)
+      ;(peerjs.peers.at(-1) as FakePeer).destroy()
+      expect(lost).toHaveBeenCalledTimes(1)
+      const other = await t.host('bpad-c', () => {})
+      const notLost = vi.fn()
+      other.onLost(notLost)
+      other.stop()
+      expect(notLost).not.toHaveBeenCalled()
+    })
+  })
+
   describe('dialing from a hosted id', () => {
     type FakePeer = InstanceType<typeof peerjs.Peer>
     type FakeConn = InstanceType<typeof peerjs.Connection>
@@ -235,6 +305,18 @@ describe('peer transport', () => {
       peerjs.connectionsOpen = false
       await expect(host.connect('bpad-b', 50)).rejects.toMatchObject({ kind: 'offline' })
       host.stop()
+    })
+
+    it('stopping a host fails its dials at once', async () => {
+      const host = await createPeerTransport().host('bpad-a', () => {})
+      peerjs.connectionsOpen = false
+      const dialing = host.connect('bpad-b', 5000).catch((e: unknown) => e)
+      host.stop()
+      const outcome = await Promise.race([
+        dialing,
+        new Promise((r) => setTimeout(() => r('still dialing'), 50)),
+      ])
+      expect(outcome).toMatchObject({ kind: 'unavailable' })
     })
 
     it('a stopped host dials no more', async () => {

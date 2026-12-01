@@ -1,7 +1,7 @@
 import { createChannelTransport } from './channelTransport'
 import { createMemoryTransport } from './memoryTransport'
 import { isHello, isReply } from './protocol'
-import type { Conn, ShareTransport } from './transport'
+import type { Conn, TestTransport } from './transport'
 
 const next = (c: Conn) => new Promise<unknown>((resolve) => c.onMessage(resolve))
 
@@ -20,7 +20,7 @@ describe.each([
       return [createChannelTransport(name), createChannelTransport(name)] as const
     },
   ],
-])('%s transport', (_label, make: () => readonly [ShareTransport, ShareTransport]) => {
+])('%s transport', (_label, make: () => readonly [TestTransport, TestTransport]) => {
   it('host and connect exchange messages', async () => {
     const [a, b] = make()
     const host = await a.host('peer-1', (conn) => {
@@ -94,6 +94,39 @@ describe.each([
     c1.close()
     c2.close()
     host.stop()
+  })
+
+  it('a host whose id the broker gives away is told it is lost; the id is free again', async () => {
+    const [a, b] = make()
+    const accepted: Conn[] = []
+    const hostA = await a.host('peer-7', (conn) => accepted.push(conn))
+    const hostB = await b.host('peer-8', () => {})
+    const c = await hostB.connect('peer-7', 500)
+    await vi.waitFor(() => expect(accepted).toHaveLength(1))
+    const lost = vi.fn()
+    hostA.onLost(lost)
+    a.evict('peer-7')
+    await vi.waitFor(() => expect(lost).toHaveBeenCalledTimes(1))
+    await expect(hostA.connect('peer-8', 200)).rejects.toMatchObject({ kind: 'unavailable' })
+    const again = await b.host('peer-7', () => {})
+    // Its connections last until it stops.
+    const closed = new Promise<void>((resolve) => c.onClose(resolve))
+    hostA.stop()
+    await closed
+    expect(lost).toHaveBeenCalledTimes(1)
+    again.stop()
+    hostB.stop()
+  })
+
+  it('stopping a host is not losing it', async () => {
+    const [a] = make()
+    const host = await a.host('peer-9', () => {})
+    const lost = vi.fn()
+    host.onLost(lost)
+    host.stop()
+    a.evict('peer-9')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(lost).not.toHaveBeenCalled()
   })
 
   it('a stopped host closes the connections it dialed and dials no more', async () => {

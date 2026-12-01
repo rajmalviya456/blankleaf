@@ -3,14 +3,15 @@ import {
   ConnHandlers,
   TransportError,
   anonymousId,
+  LostSignal,
   type Conn,
   type Host,
-  type ShareTransport,
+  type TestTransport,
 } from './transport'
 
 /** In-process transport for tests: one registry per factory call. */
-export function createMemoryTransport<Out = Message>(): ShareTransport<Out> {
-  type Entry = { onConn: (c: Conn<Out>) => void; conns: Set<() => void> }
+export function createMemoryTransport<Out = Message>(): TestTransport<Out> {
+  type Entry = { onConn: (c: Conn<Out>) => void; conns: Set<() => void>; lost: LostSignal }
   const hosts = new Map<string, Entry>()
 
   /** A connected pair: [the dialer's end, the acceptor's end, close both]. */
@@ -51,18 +52,28 @@ export function createMemoryTransport<Out = Message>(): ShareTransport<Out> {
   return {
     async host(peerId, onConn) {
       if (hosts.has(peerId)) throw new TransportError('taken')
-      const entry: Entry = { onConn, conns: new Set() }
+      const entry: Entry = { onConn, conns: new Set(), lost: new LostSignal() }
       hosts.set(peerId, entry)
+      let stopped = false
       const host: Host<Out> = {
         stop() {
-          if (hosts.get(peerId) !== entry) return
-          hosts.delete(peerId)
+          if (stopped) return
+          stopped = true
+          entry.lost.cancel()
+          if (hosts.get(peerId) === entry) hosts.delete(peerId)
           entry.conns.forEach((close) => close())
         },
         connect: (target) => dial(peerId, target, entry),
+        onLost: entry.lost.on,
       }
       return host
     },
     connect: (peerId) => dial(anonymousId(), peerId),
+    evict(peerId) {
+      const entry = hosts.get(peerId)
+      if (!entry) return
+      hosts.delete(peerId)
+      queueMicrotask(() => entry.lost.fire())
+    },
   }
 }
