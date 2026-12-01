@@ -49,6 +49,12 @@ export default defineConfig({
         isMobile: true,
       },
     },
+    // Firefox's engine. Playwright can't emulate a phone in Firefox (no isMobile), so laptop only.
+    {
+      name: 'firefox',
+      testIgnore: /\.phone\.spec\.ts$/,
+      use: { browserName: 'firefox', viewport: { width: 1280, height: 800 } },
+    },
   ],
   webServer: {
     command: `npm run build && npx vite preview --base /blankleaf/ --port ${PORT} --strictPort`,
