@@ -182,6 +182,200 @@ describe('pad updates', () => {
   })
 })
 
+/** An update with several groups of structs, `[client, clock, count, write]` each. */
+function groups(...gs: [number, number, number, (e: E.Encoder) => void][]) {
+  const e = E.createEncoder()
+  E.writeVarUint(e, gs.length)
+  for (const [client, clock, n, write] of gs) {
+    E.writeVarUint(e, n)
+    E.writeVarUint(e, client)
+    E.writeVarUint(e, clock)
+    write(e)
+  }
+  E.writeVarUint(e, 0)
+  return E.toUint8Array(e)
+}
+
+/** Writers for one item: text or string values, after `o` or before `r`, or under a root. */
+const item = {
+  text: (s: string, o: Y.ID) => (e: E.Encoder) => {
+    E.writeUint8(e, 0x80 | 4)
+    E.writeVarUint(e, o.client)
+    E.writeVarUint(e, o.clock)
+    E.writeVarString(e, s)
+  },
+  textBefore: (s: string, r: Y.ID) => (e: E.Encoder) => {
+    E.writeUint8(e, 0x40 | 4)
+    E.writeVarUint(e, r.client)
+    E.writeVarUint(e, r.clock)
+    E.writeVarString(e, s)
+  },
+  textIn: (root: string, s: string) => (e: E.Encoder) => {
+    E.writeUint8(e, 4)
+    E.writeVarUint(e, 1)
+    E.writeVarString(e, root)
+    E.writeVarString(e, s)
+  },
+  values: (vs: string[], o: Y.ID) => (e: E.Encoder) => {
+    E.writeUint8(e, 0x80 | 8)
+    E.writeVarUint(e, o.client)
+    E.writeVarUint(e, o.clock)
+    E.writeVarUint(e, vs.length)
+    for (const v of vs) E.writeAny(e, v)
+  },
+  valuesBefore: (vs: string[], r: Y.ID) => (e: E.Encoder) => {
+    E.writeUint8(e, 0x40 | 8)
+    E.writeVarUint(e, r.client)
+    E.writeVarUint(e, r.clock)
+    E.writeVarUint(e, vs.length)
+    for (const v of vs) E.writeAny(e, v)
+  },
+  valuesIn: (key: string, vs: string[]) => (e: E.Encoder) => {
+    E.writeUint8(e, 0x20 | 8)
+    E.writeVarUint(e, 1)
+    E.writeVarString(e, 'meta')
+    E.writeVarString(e, key)
+    E.writeVarUint(e, vs.length)
+    for (const v of vs) E.writeAny(e, v)
+  },
+  gc: (len: number) => (e: E.Encoder) => {
+    E.writeUint8(e, 0)
+    E.writeVarUint(e, len)
+  },
+}
+
+const ten = (p: string) => Array.from({ length: 10 }, (_, i) => `${p}${i}`)
+const titleId = (doc: Y.Doc) => (padMeta(doc)._map.get('title') as Y.Item).id
+/** The text's length agrees with its string: no values or misplaced items inside it. */
+const sound = (doc: Y.Doc) => padText(doc).length === padText(doc).toString().length
+
+describe('structs the doc already has part of', () => {
+  /** A doc holding `hello world` and client 9's ten items from `first`, already checked. */
+  function withFirst(first: (d: Y.Doc) => (e: E.Encoder) => void) {
+    const d = createPadDoc({ content: 'hello world', title: 'T', language: 'auto', mode: 'plain' })
+    const u = encode(9, 0, 1, first(d))
+    expect(verdict(d, u)).toBe('ok')
+    Y.applyUpdate(d, u)
+    return d
+  }
+  const metaFirst = () => item.valuesIn('k', ten('v'))
+  const textFirst = (d: Y.Doc) => item.text('0123456789', charId(d, 10))
+
+  it('rejects a new part whose own origins point elsewhere than the part the doc has', () => {
+    const cases: [
+      string,
+      (d: Y.Doc) => (e: E.Encoder) => void,
+      (d: Y.Doc) => (e: E.Encoder) => void,
+    ][] = [
+      [
+        'text after the text, part in meta',
+        metaFirst,
+        (d) => item.text('ABCDEFGHIJ', charId(d, 4)),
+      ],
+      [
+        'text before the text, part in meta',
+        metaFirst,
+        (d) => item.textBefore('ABCDEFGHIJ', charId(d, 4)),
+      ],
+      ['text in content, part in meta', metaFirst, () => item.textIn('content', 'ABCDEFGHIJ')],
+      ['a value under another key', metaFirst, () => item.valuesIn('j', ten('x'))],
+      [
+        'values after the title, part in the text',
+        textFirst,
+        (d) => item.values(ten('x'), titleId(d)),
+      ],
+      [
+        'values before the title, part in the text',
+        textFirst,
+        (d) => item.valuesBefore(ten('x'), titleId(d)),
+      ],
+      ['values under a key, part in the text', textFirst, () => item.valuesIn('k', ten('x'))],
+      [
+        'text after the text, part a GC',
+        () => item.gc(10),
+        (d) => item.text('ABCDEFGHIJ', charId(d, 4)),
+      ],
+      ['text in content, part a GC', () => item.gc(10), () => item.textIn('content', 'ABCDEFGHIJ')],
+    ]
+    for (const [what, first, then] of cases) {
+      const d = withFirst(first)
+      expect(verdict(d, encode(9, 5, 1, then(d))), what).toBe('rejected')
+    }
+  })
+
+  it('accepts a text update sent again after part of it arrived', () => {
+    const d = createPadDoc({ content: 'hello world', title: 'T', language: 'auto', mode: 'plain' })
+    const other = loadPadDoc(Y.encodeStateAsUpdate(d))
+    const ups: Uint8Array[] = []
+    other.on('update', (u: Uint8Array) => ups.push(u))
+    padText(other).insert(3, 'abcde')
+    padText(other).insert(8, 'fghij')
+    const all = Y.encodeStateAsUpdate(other, Y.encodeStateVector(d))
+    expect(Y.decodeUpdate(all).structs).toHaveLength(1)
+    Y.applyUpdate(d, ups[0])
+    expect(verdict(d, all)).toBe('ok')
+    Y.applyUpdate(d, all)
+    expect(padText(d).toString()).toBe('helabcdefghijlo world')
+    expect(sound(d)).toBe(true)
+  })
+
+  it('accepts a sync that picks up halfway through a struct, and items after its new part', () => {
+    const d = withFirst(textFirst)
+    const more = encode(9, 5, 2, (e) => {
+      item.text('56789ABCDE', Y.createID(9, 4))(e)
+      item.text('F', Y.createID(9, 14))(e)
+    })
+    expect(verdict(d, more)).toBe('ok')
+    Y.applyUpdate(d, more)
+    expect(padText(d).toString()).toBe('hello world0123456789ABCDEF')
+    expect(sound(d)).toBe(true)
+  })
+})
+
+describe('how an update is laid out', () => {
+  it('rejects a client written twice, as Yjs keeps only its last run', () => {
+    const d = createPadDoc({ content: 'hello world', title: 'T', language: 'auto', mode: 'plain' })
+    // Checked against the first run, client 10's value would land in the text.
+    const twice = groups(
+      [10, 0, 1, item.values(['q'], Y.createID(9, 1))],
+      [9, 0, 1, item.valuesIn('k', ['a', 'b', 'c'])],
+      [9, 0, 1, item.text('abc', charId(d, 4))],
+    )
+    expect(verdict(d, twice)).toBe('rejected')
+    const apart = groups(
+      [9, 0, 1, item.text('abc', charId(d, 4))],
+      [10, 0, 1, item.text('q', charId(d, 4))],
+      [9, 3, 1, item.text('def', Y.createID(9, 2))],
+    )
+    expect(verdict(d, apart)).toBe('rejected')
+  })
+
+  it('rejects empty items', () => {
+    const d = createPadDoc({ content: 'hello world', title: 'T', language: 'auto', mode: 'plain' })
+    expect(verdict(d, encode(9, 0, 1, item.text('', charId(d, 4))))).toBe('rejected')
+    expect(verdict(d, encode(9, 0, 1, item.valuesIn('k', [])))).toBe('rejected')
+    expect(verdict(d, encode(9, 0, 1, item.gc(0)))).toBe('rejected')
+  })
+
+  it("leaves unapplied items that build on each other through a client's clock order", () => {
+    const d = createPadDoc({ content: 'hello world', title: 'T', language: 'auto', mode: 'plain' })
+    // 20:0 is after 10:0, which is after 20:1, which needs 20:0 first.
+    const u = groups(
+      [
+        20,
+        0,
+        2,
+        (e) => {
+          item.text('a', Y.createID(10, 0))(e)
+          item.text('b', charId(d, 4))(e)
+        },
+      ],
+      [10, 0, 1, item.text('c', Y.createID(20, 1))],
+    )
+    expect(verdict(d, u)).toBe('unresolved')
+  })
+})
+
 describe('size guard', () => {
   /** A doc `headroom` bytes under the cap, a guard measured on it, and what it said per update. */
   function nearCap(headroom: number) {

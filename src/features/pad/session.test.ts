@@ -19,7 +19,7 @@ import {
   type CloseMsg,
   type PadSecrets,
 } from './crypto'
-import { createPadDoc, encodedSize, loadPadDoc, padText, wouldExceed } from './doc'
+import { createPadDoc, encodedSize, loadPadDoc, padMeta, padText, wouldExceed } from './doc'
 import { MAX_PAD_BYTES } from './limits'
 import type { PadLinkParts } from './link'
 import type { Priority } from './mesh'
@@ -742,6 +742,101 @@ describe('pad session', () => {
     await until(() => r.closed(), 'hung up on')
     expect(a.text()).toBe('hello world')
     expect(padText(a.doc).length).toBe(11)
+  })
+
+  /** An update of one struct by client 9 at `clock`, written by `write`. */
+  function struct9(clock: number, write: (e: E.Encoder) => void) {
+    const e = E.createEncoder()
+    for (const n of [1, 1, 9, clock]) E.writeVarUint(e, n)
+    write(e)
+    E.writeVarUint(e, 0)
+    return E.toUint8Array(e)
+  }
+  const ten = (p: string) => Array.from({ length: 10 }, (_, i) => `${p}${i}`)
+
+  /**
+   * A member sends `first` (fine on its own), then a struct starting inside it whose own origins
+   * point somewhere else. Yjs would link the new part after `first`, in the wrong place.
+   */
+  async function partlyKnown(
+    first: (text: Y.ID, title: Y.ID) => (e: E.Encoder) => void,
+    then: (text: Y.ID, title: Y.ID) => (e: E.Encoder) => void,
+  ) {
+    const net = network()
+    const a = await peer(net, 'a', { doc: ownerDoc('hello world') })
+    const r = await rogueJoin(net, 5)
+    await until(() => live(a, 1), 'joined')
+    const start = padText(a.doc)._start
+    if (!start) throw new Error('empty')
+    const text = start.id
+    const title = (padMeta(a.doc)._map.get('title') as Y.Item).id
+    r.c.send(
+      await sealedWire(S, { type: 'update', update: toB64url(struct9(0, first(text, title))) }),
+    )
+    await until(() => Y.getState(a.doc.store, 9) === 10, 'first part applied')
+    const before = Y.encodeStateAsUpdate(a.doc)
+    r.c.send(
+      await sealedWire(S, { type: 'update', update: toB64url(struct9(5, then(text, title))) }),
+    )
+    await until(() => r.closed(), 'hung up on')
+    expect(Y.encodeStateAsUpdate(a.doc)).toEqual(before)
+    expect(padText(a.doc).length).toBe(padText(a.doc).toString().length)
+    return a
+  }
+
+  it('text whose doc part is a meta value is refused, though its origin is in the text', async () => {
+    const a = await partlyKnown(
+      () => (e) => {
+        E.writeUint8(e, 0x20 | 8) // parent sub | ContentAny, under meta
+        E.writeVarUint(e, 1) // a root's name
+        E.writeVarString(e, 'meta')
+        E.writeVarString(e, 'k')
+        E.writeVarUint(e, 10)
+        for (const v of ten('v')) E.writeAny(e, v)
+      },
+      (text) => (e) => {
+        E.writeUint8(e, 0x80 | 4) // origin | ContentString
+        for (const n of [text.client, text.clock + 4]) E.writeVarUint(e, n)
+        E.writeVarString(e, 'ABCDEFGHIJ')
+      },
+    )
+    expect(a.text()).toBe('hello world')
+    expect(padMeta(a.doc).get('k')).toBe('v9')
+  })
+
+  it('values whose doc part is text are refused, though their origin is the title', async () => {
+    const a = await partlyKnown(
+      (text) => (e) => {
+        E.writeUint8(e, 0x80 | 4)
+        for (const n of [text.client, text.clock + 10]) E.writeVarUint(e, n)
+        E.writeVarString(e, '0123456789')
+      },
+      (_, title) => (e) => {
+        E.writeUint8(e, 0x80 | 8) // origin | ContentAny
+        for (const n of [title.client, title.clock, 10]) E.writeVarUint(e, n)
+        for (const v of ten('x')) E.writeAny(e, v)
+      },
+    )
+    expect(a.text()).toBe('hello world0123456789')
+    expect(padMeta(a.doc).get('title')).toBe('Pad')
+  })
+
+  it('a text update sent again after part of it arrived is applied', async () => {
+    const net = network()
+    const a = await peer(net, 'a', { doc: ownerDoc('hello world') })
+    const r = await rogueJoin(net, 5)
+    await until(() => live(a, 1), 'joined')
+    const other = loadPadDoc(Y.encodeStateAsUpdate(a.doc))
+    const ups: Uint8Array[] = []
+    other.on('update', (u: Uint8Array) => ups.push(u))
+    padText(other).insert(3, 'abcde')
+    padText(other).insert(8, 'fghij')
+    const all = Y.encodeStateAsUpdate(other, Y.encodeStateVector(a.doc))
+    r.c.send(await sealedWire(S, { type: 'update', update: toB64url(ups[0]) }))
+    await until(() => a.text() === 'helabcdelo world', 'first part')
+    r.c.send(await sealedWire(S, { type: 'sync2', update: toB64url(all) }))
+    await until(() => a.text() === 'helabcdefghijlo world', 'the rest')
+    expect(r.closed()).toBe(false)
   })
 
   it('back under the cap after deleting older text, the paste still reaches the others', async () => {

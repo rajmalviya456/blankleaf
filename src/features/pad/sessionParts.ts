@@ -190,28 +190,36 @@ const samePlace = (a: Place, b: Place) =>
  *
  * 'unresolved' if anything it builds on is neither in the doc nor in the update: a gap in a
  * client's clocks, an origin, right origin or deleted range the doc hasn't seen, or items that
- * only build on each other. Yjs would hold such an update back as pending; we don't apply it.
+ * only build on each other (through origins, or a client's own clock order, since Yjs adds a
+ * client's items in order). Yjs would hold such an update back as pending; we don't apply it.
  *
  * Throws (a broken protocol) unless every new item fits the pad's schema: root `content` is a
- * Y.Text of plain strings, root `meta` a Y.Map of string values. Where an item lands is its
- * explicit parent, or else that of the items its origins point at (as Yjs decides), so a value
- * can't be slipped into the text, or text into meta, through its neighbours. No nested types
- * (whose deletion would delete children the update doesn't list), formatting, embeds, binary,
- * JSON or subdocs.
+ * Y.Text of plain strings, root `meta` a Y.Map of string values. Where an item lands is worked
+ * out as Yjs decides it, so a value can't be slipped into the text, or text into meta:
+ * - its explicit parent, or else that of the items its origins point at;
+ * - for an item the doc already has the start of, also the doc's last item of it, as Yjs links
+ *   the new part after that one: the two must agree.
+ * No nested types (whose deletion would delete children the update doesn't list), formatting,
+ * embeds, binary, JSON or subdocs. Each client comes once, its clocks in a row (Yjs would keep
+ * only a client's last run), and no struct is empty.
  */
 export function checkPadUpdate(doc: Y.Doc, d: Decoded): 'ok' | 'unresolved' {
   const store = doc.store
   const known = (client: number) => Y.getState(store, client)
   // The update's structs per client, in clock order, and how far each client then reaches.
   const own = new Map<number, Struct[]>()
+  let prev: Struct | null = null
   for (const s of d.structs) {
-    const list = own.get(s.id.client) ?? []
-    list.push(s)
-    own.set(s.id.client, list)
+    if (s.length < 1) throw new Error('empty struct')
+    const list = own.get(s.id.client)
+    if (!list) own.set(s.id.client, [s])
+    else if (prev?.id.client === s.id.client && s.id.clock === prev.id.clock + prev.length)
+      list.push(s)
+    else throw new Error('client written twice')
+    prev = s
   }
   const reach = new Map<number, number>()
   for (const [client, list] of own) {
-    list.sort((a, b) => a.id.clock - b.id.clock)
     let next = known(client)
     for (const s of list) {
       if (s.id.clock > next) return 'unresolved'
@@ -244,52 +252,67 @@ export function checkPadUpdate(doc: Y.Doc, d: Decoded): 'ok' | 'unresolved' {
   }
 
   const placed = new Map<Y.Item, Place>()
-  /** Where `start` lands, following origins through the doc and the update. */
+  /** Where the item holding `id` is, in the doc or (already placed) in the update. */
+  const placeAt = (id: Y.ID): Place => {
+    if (id.clock < known(id.client)) {
+      const t = Y.getItem(store, id) as Y.Item | Y.GC
+      return t instanceof Y.Item ? { root: rootOf(t.parent), key: t.parentSub } : 'gc'
+    }
+    const t = inUpdate(id) as Y.Item | Y.GC
+    return t instanceof Y.GC ? 'gc' : (placed.get(t) as Place)
+  }
+  /** Where `s` lands, once everything it builds on is placed. */
+  const placeHere = (s: Y.Item): Place => {
+    const parent: unknown = s.parent
+    let place: Place
+    if (parent !== null) {
+      // Decoded, an explicit parent is a root's name, or a nested type's id.
+      if (typeof parent !== 'string') throw new Error('not a pad type')
+      place = { root: parent, key: s.parentSub }
+    } else {
+      const sides: Place[] = []
+      for (const id of [s.origin, s.rightOrigin]) if (id) sides.push(placeAt(id))
+      if (!sides.length) throw new Error('no parent')
+      // Next to a GC on either side the item becomes a GC; else it joins its neighbours.
+      if (sides.includes('gc')) place = 'gc'
+      else if (sides.length === 2 && !samePlace(sides[0], sides[1])) throw new Error('torn item')
+      else place = sides[0]
+    }
+    // The doc has the start of it: Yjs links the new part after the doc's last item of it.
+    const { client, clock } = s.id
+    if (clock < known(client) && !samePlace(placeAt(Y.createID(client, known(client) - 1)), place))
+      throw new Error('torn item')
+    return place
+  }
+  /** Where `start` lands, following what it builds on through the doc and the update. */
   const placeOf = (start: Y.Item): Place | 'unresolved' => {
     const stack = [start]
     const onStack = new Set<Y.Item>([start])
     while (stack.length) {
       const s = stack[stack.length - 1]
-      const parent: unknown = s.parent
-      let place: Place | undefined
-      if (parent !== null) {
-        // Decoded, an explicit parent is a root's name, or a nested type's id.
-        if (typeof parent !== 'string') throw new Error('not a pad type')
-        place = { root: parent, key: s.parentSub }
-      } else {
-        const sides: Place[] = []
-        let waiting: Y.Item | null = null
-        for (const id of [s.origin, s.rightOrigin]) {
-          if (!id) continue
-          if (id.client === s.id.client && id.clock >= s.id.clock) throw new Error('bad origin')
-          if (id.clock < known(id.client)) {
-            const t = Y.getItem(store, id) as Y.Item | Y.GC
-            sides.push(t instanceof Y.Item ? { root: rootOf(t.parent), key: t.parentSub } : 'gc')
-            continue
-          }
-          const t = inUpdate(id)
-          if (!t || t instanceof Y.Skip) return 'unresolved'
-          if (t instanceof Y.GC) sides.push('gc')
-          else if (placed.has(t)) sides.push(placed.get(t) as Place)
-          else if (onStack.has(t))
-            return 'unresolved' // they build on each other
-          else {
-            waiting = t
-            break
-          }
-        }
-        if (waiting) {
-          stack.push(waiting)
-          onStack.add(waiting)
-          continue
-        }
-        if (!sides.length) throw new Error('no parent')
-        // Next to a GC on either side the item becomes a GC; else it joins its neighbours.
-        if (sides.includes('gc')) place = 'gc'
-        else if (sides.length === 2 && !samePlace(sides[0], sides[1])) throw new Error('torn item')
-        else place = sides[0]
+      const { client, clock } = s.id
+      for (const id of [s.origin, s.rightOrigin]) {
+        if (id && id.client === client && id.clock >= clock) throw new Error('bad origin')
       }
-      placed.set(s, place)
+      // What it builds on that's new: its client's previous struct (Yjs adds a client's
+      // structs in order), and the items its origins point at.
+      const before = clock > known(client) ? Y.createID(client, clock - 1) : null
+      let waiting: Y.Item | null = null
+      for (const id of [before, s.origin, s.rightOrigin]) {
+        if (!id || id.clock < known(id.client)) continue
+        const t = inUpdate(id)
+        if (!t || t instanceof Y.Skip) return 'unresolved'
+        if (t instanceof Y.GC || placed.has(t)) continue
+        if (onStack.has(t)) return 'unresolved' // they build on each other
+        waiting = t
+        break
+      }
+      if (waiting) {
+        stack.push(waiting)
+        onStack.add(waiting)
+        continue
+      }
+      placed.set(s, placeHere(s))
       stack.pop()
       onStack.delete(s)
     }
