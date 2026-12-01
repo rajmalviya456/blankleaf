@@ -476,7 +476,11 @@ describe('a storage problem while locking', () => {
   it('says so when a share link couldn’t be stopped, and stops it after a later save', async () => {
     const { s, id } = setup()
     const stop = vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(undefined)
-    setShareHost({ active: () => [{ id: 'link-1', noteId: id }], stop } as unknown as ShareHost)
+    setShareHost({
+      active: () => [{ id: 'link-1', noteId: id }],
+      refresh: async () => {},
+      stop,
+    } as unknown as ShareHost)
     try {
       render(<LockDialog />)
       await lockInDialog(id)

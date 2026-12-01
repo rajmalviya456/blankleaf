@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NotePad } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
-import { CLOSE_PADS_RETRY_MS, closePadsLazily } from './closePadsLazily'
+import { CLOSE_PADS_RETRY_MAX_MS, CLOSE_PADS_RETRY_MS, closePadsLazily } from './closePadsLazily'
 import * as real from './closePadsOfTrashedNotes'
 
 const OWNER: NotePad = { id: 'pad-1', role: 'owner', state: 'live' }
@@ -60,6 +60,28 @@ describe('closePadsLazily', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(host.stop).toHaveBeenCalledWith('pad-1')
     expect(host.dropDoc).toHaveBeenCalledWith('pad-1')
+  })
+
+  it('tries again less often while downloads keep failing, up to every 5 minutes', async () => {
+    const store = initStore(createAppStore())
+    store.getState().newNote({ content: 'pad text', pad: OWNER })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const load = vi.fn<() => Promise<typeof real>>().mockRejectedValue(new Error('offline'))
+    closePadsLazily(store, fakeHost(), load)
+    await vi.advanceTimersByTimeAsync(0)
+    const waits: number[] = []
+    for (let i = 0; i < 9; i++) {
+      const before = load.mock.calls.length
+      let waited = 0
+      while (load.mock.calls.length === before) {
+        await vi.advanceTimersByTimeAsync(1000)
+        waited += 1000
+      }
+      waits.push(waited)
+    }
+    expect(waits).toEqual([5, 10, 20, 40, 80, 160, 300, 300, 300].map((s) => s * 1000))
+    expect(CLOSE_PADS_RETRY_MAX_MS).toBe(300_000)
+    error.mockRestore()
   })
 
   it('a failed download is tried again a little later', async () => {

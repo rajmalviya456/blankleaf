@@ -288,6 +288,8 @@ export async function applyImport(
   // Their links stop too, and the copies stored for them go (as locking here does).
   const host = getShareHost()
   if (host && newlyLocked.length) {
+    // Read from storage first: a host whose code is still loading knows of no shares yet.
+    await host.refresh().catch((e: unknown) => console.error('Blankleaf: couldn’t read shares', e))
     const ids = new Set(newlyLocked.map((n) => n.id))
     await Promise.all(
       host

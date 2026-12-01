@@ -109,8 +109,8 @@ Compare any version, or any two notes, side by side with every change marked:
 ## Privacy
 
 There is no backend. Notes are stored in your browser's IndexedDB and never leave your machine
-unless you export them, share one or make one a live pad. Clearing site data for the page deletes
-them, so export a backup now and then.
+unless you export them, share one, make one a live pad or join someone else's. Clearing site data
+for the page deletes them, so export a backup now and then.
 
 A shared note or live pad goes straight from browser to browser, encrypted in the browser. A free
 public PeerJS server introduces the browsers to each other: it sees their peer ids and IP
@@ -198,7 +198,9 @@ saved in their browser like any other note.
 How it works, and what to know:
 
 - **Who can read it**: everyone with the link, and its password if it has one. Anyone you send
-  the link to can pass it on.
+  the link to can pass it on. Someone with the link can try to guess the password on their own
+  computer, as fast as they like: the generated one is strong, so a short one of your own is the
+  weak spot.
 - **No server holds the pad.** It lives only in the browsers of the people in it, encrypted
   between them (AES-256-GCM, key in the link's `#fragment`). A free public PeerJS server
   introduces the browsers: it sees their peer ids and IP addresses, not the text, key or password.
@@ -207,7 +209,7 @@ How it works, and what to know:
 - **Someone has to be online.** A browser that opens the pad gets it from anyone else in it; when
   none of them has Blankleaf open, the pad can't be reached until one comes back. Edits made
   offline sync when you reconnect.
-- **Up to 8 browsers** at once, and up to 5 MB of text.
+- **Up to 8 browsers** at once, and up to 5 MB.
 - **Stopping is final, but not a recall.** **Stop live pad…** (or moving the note to Trash, once
   its Undo is gone) ends the pad for everyone, and so does its expiry. Copies people already have
   stay with them, read-only, and a modified browser could ignore the stop. A guest can **Leave

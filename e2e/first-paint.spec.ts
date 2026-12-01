@@ -79,9 +79,11 @@ test('the code needed to start stays small', () => {
 })
 
 test('live pad code is not part of start-up', () => {
-  // Yjs, its CodeMirror binding and the pad protocol load only for a pad (live pads spec §7.6).
+  // Yjs, its CodeMirror binding, the pad protocol and PeerJS load only for a pad or a share
+  // (live pads spec §7.6). Markers found in their built code: '0.peerjs.com' is PeerJS's server;
+  // 'y-codemirror' survives minification today, but a minifier could drop it.
   const code = startupCode().join('\n')
-  for (const s of ['y-codemirror', 'yjs', 'bpad-', 'blankleaf-pad-v1'])
+  for (const s of ['y-codemirror', 'yjs', 'bpad-', 'blankleaf-pad-v1', '0.peerjs.com'])
     expect(code).not.toContain(s)
 })
 

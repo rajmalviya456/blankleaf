@@ -7,8 +7,9 @@ import type { Note } from '../../domain/types'
 import type { AppStore } from '../../store/store'
 import type { PadHost } from './padHost'
 
-/** How long after a failed download it is tried again. */
+/** How long after a failed download it is tried again, doubling each time up to the most. */
 export const CLOSE_PADS_RETRY_MS = 5000
+export const CLOSE_PADS_RETRY_MAX_MS = 5 * 60_000
 
 export function closePadsLazily(
   store: StoreApi<AppStore>,
@@ -18,6 +19,7 @@ export function closePadsLazily(
   /** Every pad note seen before closing starts: one gone by then was deleted meanwhile. */
   const seen: Record<string, Note> = {}
   let loading = false
+  let retryMs = CLOSE_PADS_RETRY_MS
   const start = () => {
     loading = true
     load().then(
@@ -27,7 +29,8 @@ export function closePadsLazily(
       },
       (e: unknown) => {
         console.error('Blankleaf: couldn’t load closing live pads', e)
-        setTimeout(start, CLOSE_PADS_RETRY_MS)
+        setTimeout(start, retryMs)
+        retryMs = Math.min(retryMs * 2, CLOSE_PADS_RETRY_MAX_MS)
       },
     )
   }

@@ -58,6 +58,9 @@ export async function removeLeftovers(ids: string[]): Promise<Leftover[]> {
   if (db && todo.length) await deleteVersions(db, todo).catch((e) => failed('versions', e))
   const host = getShareHost()
   if (host) {
+    // Read from storage first: at start the host knows of no shares until its code has loaded
+    // and read them, and those would go on being served. Failing that, it's tried again later.
+    await host.refresh().catch((e: unknown) => failed('links', e))
     const stops = host
       .active()
       .filter((s) => todo.includes(s.noteId))

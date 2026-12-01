@@ -89,7 +89,13 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
       void import('./features/lock/lockNote').then((m) =>
         m.removeLeftovers(locked.map((n) => n.id)),
       )
-    void shareHost.resume()
+    // Its code may fail to download (offline, or a newer deploy): tried once more a little later.
+    const resumeShares = (again: boolean): Promise<void> =>
+      shareHost.resume().catch((e: unknown) => {
+        console.error('Blankleaf: couldn’t resume shares', e)
+        if (again) setTimeout(() => void resumeShares(false), 5000)
+      })
+    void resumeShares(true)
     // A live pad, or a closed one whose close this browser still answers with: served again.
     resumePads().catch((e: unknown) => console.error('Blankleaf: couldn’t resume live pads', e))
     // Its code loads after the app: the first save comes later anyway.
@@ -142,7 +148,10 @@ async function main() {
         },
       )
     : null
-  const share = pad || padUnloaded ? null : takeShareEntry()
+  // A pad link whose reader didn't load still isn't a share; a share link wins over a pad link
+  // this tab only kept.
+  const share =
+    pad || (padUnloaded && location.hash.startsWith(PAD_HASH_PREFIX)) ? null : takeShareEntry()
   if (!share) {
     const shared = takeSharedNote()
     const shortcut = takeLaunchShortcut()
