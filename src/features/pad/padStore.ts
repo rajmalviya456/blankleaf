@@ -144,6 +144,21 @@ export function loadPadHost(): Promise<PadHost> {
 }
 
 /**
+ * After start-up: the pad host loads, and serves this browser's pads, only if one is live or has
+ * a close to keep answering with (spec §7.6). Otherwise it loads once a pad is started, joined
+ * or opened. Only the count of stored pads is read here; deciding needs the pads code.
+ */
+export async function resumePads(): Promise<void> {
+  const db = deps?.db
+  if (!db || !(await db.pads.count())) return
+  const { listPads, tombstoneExpired } = await import('./padsRepo')
+  const t = Date.now()
+  const rows = await listPads(db)
+  if (rows.some((r) => r.state === 'live' || (r.close && !tombstoneExpired(r, t))))
+    await loadPadHost()
+}
+
+/**
  * Stop, leave and dropDoc for start-up code (closing the pads of trashed notes): stop and leave
  * load the pad host; dropDoc only touches storage, so it loads padsRepo alone.
  */

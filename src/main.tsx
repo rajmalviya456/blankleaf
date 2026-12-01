@@ -18,7 +18,7 @@ import { takeShareEntry } from './features/share/shareEntry'
 import { showShareLoadFailed } from './features/share/shareLoadFailed'
 import { setShareHost } from './features/share/shareStore'
 import { closePadsLazily } from './features/pad/closePadsLazily'
-import { configurePads, lazyPadHost } from './features/pad/padStore'
+import { configurePads, lazyPadHost, resumePads } from './features/pad/padStore'
 import type { PadLinkParts } from './features/pad/link'
 import { mayJoinPad, PAD_HASH_PREFIX } from './features/pad/padEntryGate'
 import { stopSharesOfDeletedNotes } from './features/share/stopSharesOfDeletedNotes'
@@ -75,7 +75,8 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
       ),
     )
     setShareHost(shareHost)
-    // Live pads: their code (Yjs, PeerJS) loads only when a pad is started, joined or opened.
+    // Live pads: their code (Yjs, PeerJS) loads only when a pad is started, joined or opened, or
+    // below, when this browser has a pad to serve again.
     configurePads({ db, store, persistence, appUrl })
     // Trashed or deleted pad notes close their pads (its code loads once a note has a pad).
     closePadsLazily(store, lazyPadHost)
@@ -89,6 +90,8 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
         m.removeLeftovers(locked.map((n) => n.id)),
       )
     void shareHost.resume()
+    // A live pad, or a closed one whose close this browser still answers with: served again.
+    resumePads().catch((e: unknown) => console.error('Blankleaf: couldn’t resume live pads', e))
     // Its code loads after the app: the first save comes later anyway.
     void import('./features/backup/folderBackup').then((m) => m.startFolderBackup(store, db))
     // Backup and import load after the app is up, so a click on them doesn't wait.

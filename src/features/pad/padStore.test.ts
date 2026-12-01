@@ -40,8 +40,10 @@ import {
   loadPadHost,
   padActionFor,
   padStore,
+  resumePads,
   setPadHost,
 } from './padStore'
+import { TOMBSTONE_MS } from './padsRepo'
 
 afterEach(() => {
   configurePads(null)
@@ -117,6 +119,40 @@ describe('padStore', () => {
     await lazyPadHost.dropDoc('p3')
     expect(fakes.calls).toEqual(['stop p1', 'leave p2', 'dropDoc p3'])
     expect(fakes.created).toHaveLength(1)
+  })
+
+  it('after start-up, loads the pad host only for a live pad or a close still answered', async () => {
+    const now = Date.now()
+    const closed = { closedAt: now, close: { sig: 'x' } }
+    const cases: [string, object[], boolean][] = [
+      ['no pads', [], false],
+      ['only ended pads', [{ state: 'left' }, { state: 'closed' }], false],
+      [
+        'an expired close',
+        [{ state: 'closed', closedAt: now - TOMBSTONE_MS - 1, close: {} }],
+        false,
+      ],
+      ['a live pad', [{ state: 'closed' }, { state: 'live' }], true],
+      ['a close still answered', [{ state: 'closed', ...closed }], true],
+    ]
+    for (const [what, rows, loads] of cases) {
+      const db = {
+        pads: { count: async () => rows.length, toArray: async () => rows },
+      } as unknown as BlankleafDB
+      configurePads({ ...deps(), db })
+      await resumePads()
+      expect(fakes.created, what).toHaveLength(loads ? 1 : 0)
+      expect(fakes.resumed, what).toBe(loads ? 1 : 0)
+      configurePads(null)
+      setPadHost(null)
+      fakes.created = []
+      fakes.resumed = 0
+    }
+  })
+
+  it('without browser storage there are no pads to resume', async () => {
+    await resumePads()
+    expect(fakes.created).toHaveLength(0)
   })
 
   it('says which pad action a note offers', () => {
