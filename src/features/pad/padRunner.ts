@@ -20,16 +20,18 @@ import type { ShareTransport } from '../share/transport'
 import type { SyncChannel } from '../sync/sync'
 import { colorFor } from './colors'
 import { restorePadSecrets, signClose, type CloseMsg } from './crypto'
-import { loadPadDoc } from './doc'
+import { loadPadDoc, padText } from './doc'
 import type { PadLinkParts } from './link'
 import { mirrorPad } from './noteMirror'
-import { deletePad, getPad, TOMBSTONE_MS, tombstoneExpired } from './padsRepo'
+import { deletePad, getPad, TOMBSTONE_MS, tombstoneExpired, updatePad } from './padsRepo'
 import type { Wire } from './protocol'
 import { createPadSession, type PadPeer, type PadSession, type PadStatus } from './session'
 import { timerAt } from './sessionParts'
 import { createTabRelay, tabChannelName, type TabRelay } from './tabRelay'
 
-/** How often the holder saves the pad's Yjs state while it changes. */
+/** The holder saves the pad's Yjs state this long after a change, like a note's text. */
+export const SAVE_DELAY_MS = 300
+/** And also this often, compacted, while it changes. */
 export const COMPACT_MS = 30_000
 
 export interface RunnerDeps {
@@ -86,36 +88,55 @@ type AppMsg =
   | { k: 'want-status' }
   | { k: 'do'; op: Op; id: string }
   | { k: 'done'; id: string; error?: string }
-  | { k: 'ended'; state: 'closed' | 'left' | 'expired' }
+  | { k: 'ended'; state: 'closed' | 'left' | 'expired'; at: number }
   | { k: 'note'; note: Note }
 
-/** Note fields that aren't in the pad: a change to them in a waiting tab goes to the holder. */
-const OWN_FIELDS = [
-  'pinned',
-  'tags',
-  'deletedAt',
-  'wordGoal',
-  'wrap',
-  'spellcheck',
-  'fontSize',
-  'phoneFontSize',
-  'font',
-] as const satisfies readonly (keyof Note)[]
+/**
+ * Note fields a waiting tab doesn't forward to the holder: the pad's own (they travel in the Yjs
+ * doc), the link to the pad, the save bookkeeping, and the lock (a live pad can't be locked).
+ */
+const NOT_FORWARDED = new Set<string>([
+  'id',
+  'content',
+  'title',
+  'language',
+  'mode',
+  'pad',
+  'rev',
+  'createdAt',
+  'updatedAt',
+  'editedAt',
+  'locked',
+])
 
-const ownFields = (n: Note) => JSON.stringify(OWN_FIELDS.map((k) => n[k] ?? null))
+/** The note's other fields (pin, tags, Trash, view settings, titleFromText…), comparable. */
+const ownFields = (n: Note) =>
+  JSON.stringify(
+    Object.keys(n)
+      .filter((k) => !NOT_FORWARDED.has(k))
+      .sort()
+      .map((k) => [k, (n as unknown as Record<string, unknown>)[k] ?? null]),
+  )
+
+/** Make `text` read `next` with the fewest changes: keep the common start and end. */
+function editInto(text: Y.Text, next: string) {
+  const cur = text.toString()
+  let start = 0
+  while (start < cur.length && start < next.length && cur[start] === next[start]) start++
+  let end = 0
+  while (
+    end < cur.length - start &&
+    end < next.length - start &&
+    cur[cur.length - 1 - end] === next[next.length - 1 - end]
+  )
+    end++
+  const removed = cur.length - start - end
+  if (removed > 0) text.delete(start, removed)
+  const added = next.slice(start, next.length - end)
+  if (added) text.insert(start, added)
+}
 
 export const lockName = (padId: string) => `blankleaf-pad-${padId}`
-
-/**
- * Change a stored pad row: read, then put back whole. (Dexie's `update` deep-copies the row, and
- * its copy turns typed arrays from another realm, as structured clone can give, into objects.)
- */
-async function patchRow(db: BlankleafDB, id: string, patch: Partial<PadRow>): Promise<void> {
-  await db.transaction('rw', db.pads, async () => {
-    const cur = await db.pads.get(id)
-    if (cur) await db.pads.put({ ...cur, ...patch })
-  })
-}
 
 export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   const padId = initial.id
@@ -132,10 +153,14 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   let session: PadSession | null = null
   let remote: { status: PadStatus; peers: PadPeer[] } | null = null
   let dirty = false
+  /** When this tab saw the pad end (closed or expired), for its status. */
+  let endedAt: { state: 'closed' | 'left' | 'expired'; at: number } | null = null
   const cancels: (() => void)[] = []
   const pending = new Map<string, { op: Op; resolve: () => void; reject: (e: Error) => void }>()
 
   const doc = loadPadDoc(row.ydoc)
+  /** The doc as loaded: until anything changes it, it may be older than the note (a crash). */
+  let untouched = true
   const awareness = new Awareness(doc)
   awareness.setLocalState(null)
 
@@ -145,19 +170,29 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     return activeTabId === row.noteId || splitNoteId === row.noteId
   }
 
-  /** The holder always stands for this browser; a waiting tab only while it shows the note. */
+  /**
+   * One presence per browser (spec §7.3): the tab showing the note stands for it, the one with the
+   * lowest awareness client if several do; the holder only while no tab shows it.
+   */
   const setUser = () => {
-    const want = holder || (live && shown())
-    if (want && !awareness.getLocalState()?.user) {
+    const showing = live && relay ? relay.openClients() : []
+    const want = showing.length ? Math.min(...showing) === awareness.clientID : holder
+    const mine = awareness.getLocalState()?.user
+    if (want && !mine) {
       // Not setLocalStateField: it does nothing while the state is null.
       awareness.setLocalState({
         ...awareness.getLocalState(),
         user: { name: d.getName(), color: colorFor(awareness.clientID) },
       })
     } else if (!want && awareness.getLocalState() !== null) {
-      awareness.setLocalState(null)
+      // Hand over without a gap: keep standing for this browser until the tab taking over does.
+      const states = awareness.getStates()
+      const another = relay !== null && [...relay.tabClients()].some((id) => states.get(id)?.user)
+      if (!live || !mine || another) awareness.setLocalState(null)
     }
   }
+  const onPresence = () => setUser()
+  awareness.on('change', onPresence)
 
   // ---- tabs ----
 
@@ -199,7 +234,7 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
         return
       }
       case 'ended':
-        if (!holder) ended(m.state)
+        if (!holder) ended(m.state, m.at)
         return
       case 'note':
         if (holder) takeNote(m.note)
@@ -211,9 +246,16 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   const takeNote = (note: Note) => {
     const cur = s().notes[row.noteId]
     if (!cur || note.id !== cur.id || ownFields(note) === ownFields(cur)) return
-    const merged: Note = { ...cur }
-    for (const k of OWN_FIELDS) (merged as unknown as Record<string, unknown>)[k] = note[k]
-    s().applyRemoteNote({ ...merged, updatedAt: Math.max(cur.updatedAt, note.updatedAt) })
+    const merged = { ...note } as unknown as Record<string, unknown>
+    for (const k of NOT_FORWARDED) {
+      const v = (cur as unknown as Record<string, unknown>)[k]
+      if (v === undefined) delete merged[k]
+      else merged[k] = v
+    }
+    s().applyRemoteNote({
+      ...(merged as unknown as Note),
+      updatedAt: Math.max(cur.updatedAt, note.updatedAt),
+    })
   }
 
   if (live) {
@@ -221,11 +263,13 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     relay = createTabRelay(padId, doc, awareness, d.channel(tabChannelName(padId)), {
       onMessage: onApp,
       onChange: () => {
+        setUser()
         if (holder) publish()
         d.changed()
       },
     })
     relay.setOpen(shown())
+    setUser()
     post({ k: 'want-status' })
   }
 
@@ -239,17 +283,26 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
       if (ownFields(n) !== ownFields(before)) post({ k: 'note', note: n })
   })
 
+  let saveTimer: ReturnType<typeof setTimeout> | undefined
   const onDocUpdate = () => {
+    untouched = false
     dirty = true
+    if (holder && live && saveTimer === undefined)
+      saveTimer = setTimeout(() => {
+        saveTimer = undefined
+        void saveDoc()
+      }, SAVE_DELAY_MS)
   }
   doc.on('update', onDocUpdate)
 
   // ---- storage ----
 
   const saveDoc = async () => {
+    clearTimeout(saveTimer)
+    saveTimer = undefined
     if (!holder || !live || !dirty) return
     dirty = false
-    await patchRow(d.db, padId, { ydoc: Y.encodeStateAsUpdate(doc), updatedAt: d.now() }).catch(
+    await updatePad(d.db, padId, { ydoc: Y.encodeStateAsUpdate(doc), updatedAt: d.now() }).catch(
       () => {
         dirty = true
       },
@@ -288,6 +341,21 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     if (!same) d.store.setState({ notes: { ...s().notes, [id]: { ...now } } })
   }
 
+  /**
+   * After a crash the note can be newer than the pad's saved state (both are saved a moment after
+   * each change, separately). Before going online, bring the note's text into the pad as an edit
+   * of this browser's, so it isn't lost and reaches the others. Only on a doc nothing has changed
+   * since it was loaded: one that another tab kept up to date is newer than any stored note.
+   */
+  const recover = async () => {
+    if (!untouched) return
+    const stored = await d.db.notes.get(row.noteId)
+    if (disposed || !untouched || !stored || stored.locked) return
+    const edited = stored.editedAt ?? stored.updatedAt
+    if (edited <= row.updatedAt || stored.content === padText(doc).toString()) return
+    doc.transact(() => editInto(padText(doc), stored.content))
+  }
+
   // ---- the lock ----
 
   let unlock = () => {}
@@ -295,10 +363,15 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   let nowHolding = () => {}
   const holdingP = new Promise<void>((r) => (nowHolding = r))
 
+  /** The session's list, with this browser's presence (from whichever tab shows it) as "you". */
   const peersHere = (): PadPeer[] => {
     if (!session) return []
     const tabs = relay?.tabClients() ?? new Set<number>()
-    return session.peers().filter((p) => !tabs.has(p.clientId))
+    const owner = row.role === 'owner'
+    return session
+      .peers()
+      .map((p) => (tabs.has(p.clientId) ? { ...p, self: true, owner } : p))
+      .sort((a, b) => Number(b.self) - Number(a.self))
   }
 
   const takeOver = async () => {
@@ -307,7 +380,8 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     if (disposed) return
     if (!fresh) return finish()
     row = { ...fresh, ydoc: row.ydoc }
-    if (live && row.state !== 'live') ended(row.state === 'left' ? 'left' : 'closed')
+    if (live && row.state !== 'live')
+      ended(row.state === 'left' ? 'left' : 'closed', row.close?.at ?? row.closedAt ?? d.now())
     if (!live && (!row.close || tombstoneExpired(row, d.now()))) {
       await deletePad(d.db, padId)
       return finish()
@@ -315,6 +389,8 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     const secrets = await restorePadSecrets(parts, row)
     if (disposed) return
     setUser()
+    if (live) await recover()
+    if (disposed) return
     if (live) await adoptNote()
     nowHolding()
     if (disposed) return
@@ -388,15 +464,17 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   }
 
   /** No more syncing in this tab: the note stops mirroring the pad. */
-  const ended = (state: 'closed' | 'left' | 'expired') => {
+  const ended = (state: 'closed' | 'left' | 'expired', at: number) => {
     if (!live) return
     live = false
+    endedAt = { state, at }
     // Whatever Stop or Leave was asked for here, the pad no longer syncs: that's done.
     for (const p of pending.values()) p.resolve()
     pending.clear()
     stopMirror?.()
     stopMirror = null
-    if (holder) post({ k: 'ended', state })
+    if (holder) post({ k: 'ended', state, at })
+    setUser()
     relay?.stop()
     relay = null
     if (state !== 'closed' && !holder) finish()
@@ -407,13 +485,16 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   const end = async (state: 'closed' | 'left' | 'expired', close?: CloseMsg) => {
     const at = close?.at ?? (state === 'expired' ? row.exp * 1000 : d.now())
     await saveDoc()
+    // Stored before anyone is told: a crash now still leaves the close to answer with.
+    if (state === 'closed' && close) {
+      row = { ...row, state: 'closed', close, closedAt: d.now() }
+      await updatePad(d.db, padId, { state: 'closed', close, closedAt: row.closedAt })
+    }
     const note = s().notes[row.noteId]
     if (note?.pad?.id === padId)
       setPad({ ...note.pad, state: state === 'left' ? 'left' : 'closed', endedAt: at })
-    ended(state)
+    ended(state, at)
     if (state === 'closed' && close) {
-      row = { ...row, state: 'closed', close, closedAt: d.now() }
-      await patchRow(d.db, padId, { state: 'closed', close, closedAt: row.closedAt })
       armTombstone()
     } else {
       session?.stop()
@@ -454,12 +535,14 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     disposed = true
     nowHolding()
     cancels.splice(0).forEach((c) => c())
+    clearTimeout(saveTimer)
     cancelTombstone()
     session?.stop()
     stopMirror?.()
     relay?.stop()
     offStore()
     doc.off('update', onDocUpdate)
+    awareness.off('change', onPresence)
     for (const p of pending.values()) p.reject(new Error('The pad ended in this tab.'))
     pending.clear()
     unlock()
@@ -478,6 +561,8 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     session: () => (holder ? session : null),
     status(): PadStatus {
       if (!live && row.close) return { s: 'closed', at: row.close.at }
+      if (!live && endedAt?.state === 'expired') return { s: 'expired' }
+      if (!live) return { s: 'closed', at: endedAt?.at ?? 0 }
       if (holder && session) return session.status()
       return remote?.status ?? { s: 'connecting' }
     },
@@ -497,7 +582,13 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
       row = { ...row, name }
     },
     holding(ms) {
-      return Promise.race([holdingP, new Promise<void>((r) => setTimeout(r, ms))])
+      return new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, ms)
+        void holdingP.then(() => {
+          clearTimeout(t)
+          resolve()
+        })
+      })
     },
     recheck() {
       if (!live && holder && row.close && tombstoneExpired(row, d.now())) void dropTombstone()

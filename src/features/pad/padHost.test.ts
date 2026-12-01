@@ -16,7 +16,7 @@ import type { ShareTransport, TestTransport } from '../share/transport'
 import { startSync } from '../sync/sync'
 import { padMeta, padText } from './doc'
 import { parsePadHash, type PadLinkParts } from './link'
-import { getPad, listPads, TOMBSTONE_MS } from './padsRepo'
+import { getPad, listPads, putPad, TOMBSTONE_MS } from './padsRepo'
 import { createPadHost, type PadHost } from './padHost'
 import type { Wire } from './protocol'
 
@@ -310,6 +310,9 @@ describe('pad host', () => {
     await vi.waitFor(() => expect(guest.s().notes[guestNote].pad?.state).toBe('closed'), SLOW)
     expect(tab1.s().notes[noteId].pad?.state).toBe('closed')
     await vi.waitFor(() => expect(tab2.host.sessionFor(noteId)).toBeNull(), SLOW)
+    // The waiting tab reports the close too, not the last 'live' it heard.
+    expect(tab2.host.status(noteId)).toMatchObject({ s: 'closed' })
+    expect(tab1.host.status(noteId)).toMatchObject({ s: 'closed' })
     await tab1.persistence.flush()
     await vi.waitFor(() => expect(tab2.s().notes[noteId].pad?.state).toBe('closed'), SLOW)
     expect(await tab1.db.notes.count()).toBe(1)
@@ -326,6 +329,105 @@ describe('pad host', () => {
     await expect(start(guest, guestNote)).rejects.toThrow(/Duplicate/)
   })
 
+  it('a browser shows up once to others: as the tab showing the note, handed over without a gap', async () => {
+    const net = createMemoryTransport<Wire>()
+    const ownerBrowser = browser(net)
+    const tab1 = await openTab(ownerBrowser)
+    const guest = await openTab(browser(net))
+    const noteId = noteWith(tab1, 'pad')
+    const { link } = await start(tab1, noteId)
+    await tab1.persistence.flush()
+    // The note moves to a tab that isn't on the network.
+    tab1.s().closeTab(noteId)
+    const tab2 = await openTab(ownerBrowser)
+    await tab2.host.resume()
+    tab2.s().openNote(noteId)
+    const guestNote = await joined(guest, link)
+    const t2 = () => tab2.host.sessionFor(noteId)!.awareness
+    await vi.waitFor(() => expect(t2()).toBeTruthy(), SLOW)
+    t2().setLocalStateField('cursor', { anchor: 'a', head: 'b' })
+
+    const owners = () => guest.host.peers(guestNote).filter((p) => p.owner)
+    await vi.waitFor(() => {
+      expect(owners().map((p) => p.clientId)).toEqual([t2().clientID])
+      const state = guest.host.sessionFor(guestNote)!.awareness.getStates().get(t2().clientID)
+      expect(state?.cursor).toEqual({ anchor: 'a', head: 'b' })
+    }, SLOW)
+    // In the owner's browser, that is "you", once.
+    expect(tab1.host.peers(noteId).filter((p) => p.self)).toHaveLength(1)
+    expect(tab2.host.peers(noteId).filter((p) => p.self)).toHaveLength(1)
+
+    // Switching tabs: the guest never sees the owner leave, and ends with one entry.
+    const counts: number[] = []
+    const off = guest.host.subscribe(() => counts.push(owners().length))
+    tab2.s().closeTab(noteId)
+    tab1.s().openNote(noteId)
+    const t1 = tab1.host.sessionFor(noteId)!.awareness
+    await vi.waitFor(() => expect(owners().map((p) => p.clientId)).toEqual([t1.clientID]), SLOW)
+    await new Promise((r) => setTimeout(r, 50))
+    off()
+    expect(counts).not.toContain(0)
+    expect(owners()).toHaveLength(1)
+  })
+
+  it('edits saved to the note but not yet to the pad survive a crash and reach the others', async () => {
+    const net = createMemoryTransport<Wire>()
+    const ownerBrowser = browser(net)
+    const owner = await openTab(ownerBrowser)
+    const noteId = noteWith(owner, 'before')
+    const { link, padId } = await start(owner, noteId)
+    const stale = await getPad(owner.db, padId)
+    await new Promise((r) => setTimeout(r, 5))
+    type(owner, noteId, 6, ' and after')
+    await owner.persistence.flush()
+    expect((await owner.db.notes.get(noteId))?.content).toBe('before and after')
+    // A crash: the pad's saved state is still the one before the edit.
+    await owner.close()
+    const db = openDb(ownerBrowser.dbName)
+    await putPad(db, stale!)
+    db.close()
+
+    const again = await openTab(ownerBrowser)
+    await again.host.resume()
+    await vi.waitFor(() => {
+      expect(padText(again.host.sessionFor(noteId)!.doc).toString()).toBe('before and after')
+    }, SLOW)
+    expect(content(again, noteId)).toBe('before and after')
+    const guest = await openTab(browser(net))
+    const guestNote = await joined(guest, link)
+    await vi.waitFor(() => expect(content(guest, guestNote)).toBe('before and after'), SLOW)
+  })
+
+  it('a pad already joined by another tab, not yet loaded here, is reopened, not dropped', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const guestBrowser = browser(net)
+    const g1 = await openTab(guestBrowser)
+    const g2 = await openTab(guestBrowser)
+    const { link, padId } = await start(owner, noteWith(owner, 'x'))
+    const noteId = await joined(g1, link)
+    await g1.persistence.flush()
+    g2.s().removeRemoteNote(noteId) // as if the other tab's save hadn't reached it yet
+    expect(await g2.host.join(partsOf(link), null, 'G')).toEqual({ ok: true, noteId })
+    expect(await getPad(g2.db, padId)).toBeTruthy()
+    expect(g2.s().notes[noteId]).toBeTruthy()
+  })
+
+  it('dispose stops a join that is still waiting; start cannot run twice at once', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const guest = await openTab(browser(net))
+    const noteId = noteWith(owner, 'x')
+    const a = start(owner, noteId)
+    await expect(start(owner, noteId)).rejects.toThrow(/already/)
+    const { link } = await a
+    await owner.close()
+    const joining = guest.host.join(partsOf(link), null, 'G')
+    await new Promise((r) => setTimeout(r, 20))
+    guest.host.dispose()
+    await expect(joining).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
   it('a guest reloads and rejoins a password pad without the password', async () => {
     const net = createMemoryTransport<Wire>()
     const owner = await openTab(browser(net))
@@ -337,6 +439,10 @@ describe('pad host', () => {
     const guestNote = await joined(guest, created.link, 'correct horse battery')
     const row = await getPad(guest.db, created.padId)
     expect(JSON.stringify(row)).not.toContain('correct horse')
+    // Only derived keys are kept, and they can't be read back out; a guest has no owner key.
+    expect(row?.roomKey.extractable).toBe(false)
+    expect(row?.proofKey.extractable).toBe(false)
+    expect(row?.ownerKey).toBeUndefined()
     // Opening the link again here needs no password either.
     expect(await guest.host.join(partsOf(created.link), null, 'Guest')).toEqual({
       ok: true,

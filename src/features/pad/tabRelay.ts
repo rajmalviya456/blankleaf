@@ -25,6 +25,8 @@ export interface TabRelay {
   anyOpen(): boolean
   /** The awareness clients of this browser's other tabs (not the network peers they relay). */
   tabClients(): ReadonlySet<number>
+  /** The own awareness clients of the tabs (this one too) that show the pad note. */
+  openClients(): number[]
   /** Send an `app` message to the other tabs of this pad. */
   post(data: unknown): void
 }
@@ -34,7 +36,12 @@ export interface TabRelayOptions {
   onMessage?: (data: unknown) => void
   /** Another tab came, went, or showed or hid the pad note. */
   onChange?: () => void
+  /** How often each tab says it's still there; one silent for 3 times this is gone (crashed). */
+  heartbeatMs?: number
 }
+
+/** A tab's "still here", so one that crashed (no `bye`) doesn't count as showing the note for long. */
+export const HEARTBEAT_MS = 5_000
 
 type Msg =
   | { t: 'sync1'; from: string; client: number; sv: Uint8Array; to?: string; reply?: boolean }
@@ -43,9 +50,10 @@ type Msg =
   | { t: 'aware'; from: string; client: number; update: Uint8Array }
   | { t: 'open'; from: string; client: number; open: boolean; to?: string }
   | { t: 'bye'; from: string; client: number }
+  | { t: 'beat'; from: string; client: number }
   | { t: 'app'; from: string; client: number; data: unknown }
 
-const TYPES = new Set(['sync1', 'sync2', 'update', 'aware', 'open', 'bye', 'app'])
+const TYPES = new Set(['sync1', 'sync2', 'update', 'aware', 'open', 'bye', 'beat', 'app'])
 
 /** A Uint8Array, from whichever realm structured clone made it in. */
 const isBytes = (x: unknown): x is Uint8Array =>
@@ -87,8 +95,9 @@ export function createTabRelay(
    */
   const tabs = new Map<
     string,
-    { client: number; open: boolean; clients: Set<number>; origin: object }
+    { client: number; open: boolean; clients: Set<number>; origin: object; seen: number }
   >()
+  const heartbeatMs = o.heartbeatMs ?? HEARTBEAT_MS
   const origins = new Map<object, string>()
   let open = false
   let stopped = false
@@ -99,10 +108,19 @@ export function createTabRelay(
 
   const tabSeen = (m: Msg) => {
     const known = tabs.get(m.from)
-    if (known && known.client === m.client) return known
+    if (known && known.client === m.client) {
+      known.seen = Date.now()
+      return known
+    }
     const origin = known?.origin ?? { relay: padId }
     origins.set(origin, m.from)
-    const t = { client: m.client, open: known?.open ?? false, clients: new Set<number>(), origin }
+    const t = {
+      client: m.client,
+      open: known?.open ?? false,
+      clients: new Set<number>(),
+      origin,
+      seen: Date.now(),
+    }
     tabs.set(m.from, t)
     o.onChange?.()
     return t
@@ -116,27 +134,28 @@ export function createTabRelay(
     }
   }
 
+  /** A tab that said bye, or went silent: what it brought goes with it, unless another brought it too. */
+  const forget = (from: string) => {
+    const gone = tabs.get(from)
+    if (!gone) return
+    tabs.delete(from)
+    const others = [...tabs.values()]
+    const ids = [...gone.clients].filter(
+      (id) =>
+        id !== awareness.clientID &&
+        awareness.getStates().has(id) &&
+        !others.some((t) => t.clients.has(id)),
+    )
+    if (ids.length) removeAwarenessStates(awareness, ids, gone.origin)
+    origins.delete(gone.origin)
+    o.onChange?.()
+  }
+
   channel.onmessage = (e: MessageEvent) => {
     const m: unknown = e.data
     if (stopped || !isMsg(m) || m.from === self) return
     if ('to' in m && m.to !== undefined && m.to !== self) return
-    if (m.t === 'bye') {
-      const gone = tabs.get(m.from)
-      if (!gone) return
-      tabs.delete(m.from)
-      // What it brought goes with it, unless another tab brought it too.
-      const others = [...tabs.values()]
-      const ids = [...gone.clients].filter(
-        (id) =>
-          id !== awareness.clientID &&
-          awareness.getStates().has(id) &&
-          !others.some((t) => t.clients.has(id)),
-      )
-      if (ids.length) removeAwarenessStates(awareness, ids, gone.origin)
-      origins.delete(gone.origin)
-      o.onChange?.()
-      return
-    }
+    if (m.t === 'bye') return forget(m.from)
     const tab = tabSeen(m)
     switch (m.t) {
       case 'sync1':
@@ -167,6 +186,8 @@ export function createTabRelay(
         return
       case 'app':
         return o.onMessage?.(m.data)
+      case 'beat':
+        return
     }
   }
 
@@ -196,11 +217,18 @@ export function createTabRelay(
 
   send({ t: 'sync1', sv: Y.encodeStateVector(doc) })
 
+  const beat = setInterval(() => {
+    send({ t: 'beat' })
+    const cutoff = Date.now() - 3 * heartbeatMs
+    for (const [from, t] of [...tabs]) if (t.seen < cutoff) forget(from)
+  }, heartbeatMs)
+
   return {
     stop() {
       if (stopped) return
       send({ t: 'bye' })
       stopped = true
+      clearInterval(beat)
       doc.off('update', onUpdate)
       awareness.off('update', onAwareness)
       channel.onmessage = null
@@ -213,6 +241,10 @@ export function createTabRelay(
     },
     anyOpen: () => open || [...tabs.values()].some((t) => t.open),
     tabClients: () => new Set([...tabs.values()].map((t) => t.client)),
+    openClients: () => [
+      ...(open ? [awareness.clientID] : []),
+      ...[...tabs.values()].filter((t) => t.open).map((t) => t.client),
+    ],
     post(data) {
       send({ t: 'app', data })
     },

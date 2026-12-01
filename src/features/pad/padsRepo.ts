@@ -14,12 +14,19 @@ export function getPad(db: BlankleafDB, id: string): Promise<PadRow | undefined>
   return db.pads.get(id)
 }
 
+/**
+ * Read, then put back whole: Dexie's `update` deep-copies the row, and its copy turns typed arrays
+ * from another realm (as structured clone can give) into plain objects.
+ */
 export async function updatePad(
   db: BlankleafDB,
   id: string,
   patch: Partial<PadRow>,
 ): Promise<void> {
-  await db.pads.update(id, patch)
+  await db.transaction('rw', db.pads, async () => {
+    const cur = await db.pads.get(id)
+    if (cur) await db.pads.put({ ...cur, ...patch })
+  })
 }
 
 /** Every pad, or only those in the given states. */

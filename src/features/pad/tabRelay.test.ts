@@ -8,17 +8,22 @@ import { createTabRelay, type TabRelay } from './tabRelay'
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((f) => f()))
 
-function tab(hub: ChannelHub, padId = 'p1', onMessage?: (data: unknown) => void) {
+function tab(
+  hub: ChannelHub,
+  padId = 'p1',
+  onMessage?: (data: unknown) => void,
+  heartbeatMs?: number,
+) {
   const doc = new Y.Doc()
   const awareness = new Awareness(doc)
   const channel = hub.open(`blankleaf-pad-${padId}`)
-  const relay = createTabRelay(padId, doc, awareness, channel, { onMessage })
+  const relay = createTabRelay(padId, doc, awareness, channel, { onMessage, heartbeatMs })
   cleanups.push(() => {
     relay.stop()
     awareness.destroy()
     doc.destroy()
   })
-  return { doc, awareness, relay, text: () => padText(doc).toString() }
+  return { doc, awareness, relay, channel, text: () => padText(doc).toString() }
 }
 
 describe('createTabRelay', () => {
@@ -122,6 +127,34 @@ describe('createTabRelay', () => {
     b.relay.setOpen(true)
     const c = tab(hub)
     await vi.waitFor(() => expect(c.relay.anyOpen()).toBe(true))
+  })
+
+  it('a tab that crashed (no bye) is forgotten once it stops saying it is there', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub, 'p1', undefined, 20)
+    const b = tab(hub, 'p1', undefined, 20)
+    b.relay.setOpen(true)
+    await vi.waitFor(() => expect(a.relay.anyOpen()).toBe(true))
+    // Still there while it beats.
+    await new Promise((r) => setTimeout(r, 100))
+    expect(a.relay.anyOpen()).toBe(true)
+    // Gone without a word: its channel just stops.
+    b.channel.close()
+    await vi.waitFor(() => expect(a.relay.anyOpen()).toBe(false))
+    expect(a.relay.tabClients().size).toBe(0)
+  })
+
+  it('openClients lists the tabs showing the note, this one included', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub)
+    const b = tab(hub)
+    a.relay.setOpen(true)
+    b.relay.setOpen(true)
+    await vi.waitFor(() =>
+      expect(a.relay.openClients().sort()).toEqual(
+        [a.awareness.clientID, b.awareness.clientID].sort(),
+      ),
+    )
   })
 
   it('passes app messages to the other tabs', async () => {

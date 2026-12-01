@@ -167,7 +167,16 @@ export function createPadHost(o: PadHostOptions): PadHost {
     return true
   })
 
-  const open = (row: PadRow): PadRunner => {
+  /** In-flight joins, stopped when this host is disposed. */
+  const joins = new Set<AbortController>()
+  /** Notes a pad is being started from right now. */
+  const starting = new Set<string>()
+
+  const gone = () => new DOMException('The pad host was closed', 'AbortError')
+
+  /** The pad's runner here, made if need be; null once this host is disposed. */
+  const open = (row: PadRow): PadRunner | null => {
+    if (disposed) return null
     const existing = runners.get(row.id)
     if (existing) return existing
     const r = createPadRunner(
@@ -233,13 +242,30 @@ export function createPadHost(o: PadHostOptions): PadHost {
 
   const linkFor = (row: PadRow) => buildPadLink(appUrl, partsOf(row))
 
-  const start = async (noteId: string, so: StartOptions): Promise<CreatedPad> => {
+  /** Throws if `noteId` can't become a pad (again, after each wait: it may have changed). */
+  const checkStartable = (noteId: string): Note => {
+    if (disposed) throw gone()
     const note = s().notes[noteId]
     if (!note) throw new Error('That note no longer exists.')
     if (note.locked) throw new Error('A locked note can’t become a live pad.')
     if (note.pad?.role === 'guest')
       throw new Error('This is a copy of someone else’s pad. Duplicate it to share it.')
     if (note.pad?.state === 'live') throw new Error('This note is already a live pad.')
+    return note
+  }
+
+  const start = async (noteId: string, so: StartOptions): Promise<CreatedPad> => {
+    checkStartable(noteId)
+    if (starting.has(noteId)) throw new Error('This note is already becoming a live pad.')
+    starting.add(noteId)
+    try {
+      return await startPad(noteId, so)
+    } finally {
+      starting.delete(noteId)
+    }
+  }
+
+  const startPad = async (noteId: string, so: StartOptions): Promise<CreatedPad> => {
     setName(so.name)
     const key = crypto.getRandomValues(new Uint8Array(32))
     const owner = await generateOwnerKeys()
@@ -251,7 +277,7 @@ export function createPadHost(o: PadHostOptions): PadHost {
       ownerPub: owner.publicRaw,
     }
     const secrets = await derivePadSecrets(parts, so.password)
-    const current = s().notes[noteId] ?? note
+    const current = checkStartable(noteId)
     const doc = createPadDoc({
       content: current.content,
       title: current.title ?? '',
@@ -276,7 +302,14 @@ export function createPadHost(o: PadHostOptions): PadHost {
     }
     doc.destroy()
     await putPad(db, row)
+    try {
+      checkStartable(noteId)
+    } catch (e) {
+      await deletePad(db, row.id)
+      throw e
+    }
     const r = open(row)
+    if (!r) throw gone()
     setPad(noteId, { id: row.id, role: 'owner', state: 'live' })
     // A new pad: nobody else holds it, so this tab will at once; wait for the note to be saved.
     await r.holding(HOLD_WAIT_MS)
@@ -309,10 +342,16 @@ export function createPadHost(o: PadHostOptions): PadHost {
     const padId = await derivePadId(parts)
     const existingRow = await getPad(db, padId)
     if (existingRow) {
-      const note = s().notes[existingRow.noteId]
       if (existingRow.state !== 'live') return { ok: false, reason: 'closed' }
+      // Stored but not in this tab yet (another tab joined it a moment ago): take it in.
+      let note = s().notes[existingRow.noteId]
+      if (!note) {
+        const stored = await db.notes.get(existingRow.noteId)
+        if (stored && !s().notes[stored.id]) s().applyRemoteNote(stored)
+        note = s().notes[existingRow.noteId]
+      }
       if (note) {
-        open(existingRow)
+        if (!open(existingRow)) throw gone()
         reopen(note.id)
         return { ok: true, noteId: note.id }
       }
@@ -329,7 +368,22 @@ export function createPadHost(o: PadHostOptions): PadHost {
       return { ok: false, reason: parts.hasPassword ? 'wrong-password' : 'corrupt' }
     }
 
-    const got = await fetchPad({ secrets, parts, transport, name, now, signal, onStatus })
+    if (disposed) throw gone()
+    // Stopped by the caller's signal, or by this host's dispose.
+    const ac = new AbortController()
+    const onAbort = () => ac.abort(signal?.reason)
+    if (signal?.aborted) onAbort()
+    signal?.addEventListener('abort', onAbort)
+    joins.add(ac)
+    let got
+    try {
+      got = await fetchPad({ secrets, parts, transport, name, now, signal: ac.signal, onStatus })
+    } finally {
+      joins.delete(ac)
+      signal?.removeEventListener('abort', onAbort)
+    }
+    if (disposed) throw gone()
+    if (signal?.aborted) throw signal.reason ?? gone()
     if (!got.ok) {
       if (got.reason === 'wrong-password') {
         const b = nextBackoff(cooldowns.get(cdKey), now())
@@ -365,8 +419,10 @@ export function createPadHost(o: PadHostOptions): PadHost {
       name,
       updatedAt: now(),
     }
+    if (disposed) throw gone()
     await putPad(db, row)
     const r = open(row)
+    if (!r) throw gone()
     const pad: NotePad = { id: row.id, role: 'guest', state: 'live' }
     if (earlier) {
       setPad(noteId, pad)
@@ -409,7 +465,9 @@ export function createPadHost(o: PadHostOptions): PadHost {
     if (r) return r
     const row = await getPad(db, padId)
     if (!row) throw new Error('This pad isn’t in this browser.')
-    return open(row)
+    const opened = open(row)
+    if (!opened) throw gone()
+    return opened
   }
 
   return {
@@ -461,6 +519,8 @@ export function createPadHost(o: PadHostOptions): PadHost {
     dispose() {
       if (disposed) return
       disposed = true
+      for (const ac of joins) ac.abort(gone())
+      joins.clear()
       offStore()
       persistence.setWriteGuard(() => true)
       for (const r of [...runners.values()]) r.dispose()
