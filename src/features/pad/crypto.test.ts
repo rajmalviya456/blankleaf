@@ -3,7 +3,9 @@ import { fromB64url, toB64url } from '../share/b64'
 import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from '../share/crypto'
 import {
   checkProof,
+  derivePadId,
   derivePadSecrets,
+  restorePadSecrets,
   generateOwnerKeys,
   makeProof,
   newNonce,
@@ -56,6 +58,20 @@ describe('derivePadSecrets', () => {
     expect(b.slotIds).toEqual(a.slotIds)
     expect(b.padId).toBe(a.padId)
     await expect(open(b, await seal(a, bytes(4, 1)))).rejects.toThrow()
+  })
+
+  it('restores the secrets of a password pad from its stored keys, without the password', async () => {
+    const a = await derivePadSecrets(PW, 'right-pass')
+    const r = await restorePadSecrets(PW, { roomKey: a.roomKey, proofKey: a.proofKey })
+    expect(r.padId).toBe(a.padId)
+    expect(await derivePadId(PW)).toBe(a.padId)
+    expect(r.slotIds).toEqual(a.slotIds)
+    expect(r.aad).toEqual(a.aad)
+    expect(await open(r, await seal(a, bytes(5, 3)))).toEqual(bytes(5, 3))
+    // Bound to the link like every derivation: an edited link restores nothing useful.
+    const edited = await restorePadSecrets({ ...PW, exp: 99 }, a)
+    expect(edited.padId).not.toBe(a.padId)
+    await expect(open(edited, await seal(a, bytes(2, 2)))).rejects.toThrow()
   })
 
   it('treats spacing, hyphens and Unicode forms in the password alike', async () => {

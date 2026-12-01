@@ -1,0 +1,155 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Awareness } from 'y-protocols/awareness'
+import * as Y from 'yjs'
+import { ChannelHub } from '../../../tests/tabs'
+import { padText } from './doc'
+import { createTabRelay, type TabRelay } from './tabRelay'
+
+const cleanups: (() => void)[] = []
+afterEach(() => cleanups.splice(0).forEach((f) => f()))
+
+function tab(hub: ChannelHub, padId = 'p1', onMessage?: (data: unknown) => void) {
+  const doc = new Y.Doc()
+  const awareness = new Awareness(doc)
+  const channel = hub.open(`blankleaf-pad-${padId}`)
+  const relay = createTabRelay(padId, doc, awareness, channel, { onMessage })
+  cleanups.push(() => {
+    relay.stop()
+    awareness.destroy()
+    doc.destroy()
+  })
+  return { doc, awareness, relay, text: () => padText(doc).toString() }
+}
+
+describe('createTabRelay', () => {
+  it('uses the BroadcastChannel named after the pad by default', () => {
+    const names: string[] = []
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        onmessage = null
+        constructor(name: string) {
+          names.push(name)
+        }
+        postMessage() {}
+        close() {}
+      },
+    )
+    cleanups.push(() => vi.unstubAllGlobals())
+    const doc = new Y.Doc()
+    const relay = createTabRelay('abc', doc, new Awareness(doc))
+    cleanups.push(relay.stop)
+    expect(names).toEqual(['blankleaf-pad-abc'])
+  })
+
+  it('a tab opened later catches up, and edits flow both ways', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub)
+    padText(a.doc).insert(0, 'from a')
+    const b = tab(hub)
+    await vi.waitFor(() => expect(b.text()).toBe('from a'))
+    padText(b.doc).insert(6, ' and b')
+    await vi.waitFor(() => expect(a.text()).toBe('from a and b'))
+  })
+
+  it('edits typed at once in two tabs converge', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub)
+    const b = tab(hub)
+    padText(a.doc).insert(0, 'AAA')
+    padText(b.doc).insert(0, 'BBB')
+    await vi.waitFor(() => {
+      expect(a.text()).toBe(b.text())
+      expect(a.text()).toHaveLength(6)
+    })
+  })
+
+  it("doesn't mix up pads", async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub, 'p1')
+    const b = tab(hub, 'p2')
+    padText(a.doc).insert(0, 'only p1')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(b.text()).toBe('')
+  })
+
+  it('carries awareness, and knows which clients are other tabs of this browser', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub)
+    const b = tab(hub)
+    a.awareness.setLocalStateField('user', { name: 'Ada', color: '#dc2626' })
+    await vi.waitFor(() =>
+      expect(b.awareness.getStates().get(a.awareness.clientID)).toEqual({
+        user: { name: 'Ada', color: '#dc2626' },
+      }),
+    )
+    expect([...b.relay.tabClients()]).toEqual([a.awareness.clientID])
+    // A network peer's state, applied in a with some other origin, is relayed but isn't a tab.
+    const remote = new Awareness(new Y.Doc())
+    remote.setLocalStateField('user', { name: 'Remote', color: '#2563eb' })
+    const { encodeAwarenessUpdate, applyAwarenessUpdate } = await import('y-protocols/awareness')
+    applyAwarenessUpdate(a.awareness, encodeAwarenessUpdate(remote, [remote.clientID]), 'net')
+    await vi.waitFor(() => expect(b.awareness.getStates().has(remote.clientID)).toBe(true))
+    expect(b.relay.tabClients().has(remote.clientID)).toBe(false)
+    remote.destroy()
+  })
+
+  it('a tab that goes away is forgotten: its awareness and its open flag', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub)
+    const b = tab(hub)
+    b.awareness.setLocalStateField('user', { name: 'B', color: '#dc2626' })
+    b.relay.setOpen(true)
+    await vi.waitFor(() => expect(a.relay.anyOpen()).toBe(true))
+    expect(a.awareness.getStates().has(b.awareness.clientID)).toBe(true)
+    b.relay.stop()
+    await vi.waitFor(() => expect(a.relay.anyOpen()).toBe(false))
+    expect(a.awareness.getStates().has(b.awareness.clientID)).toBe(false)
+    expect(a.relay.tabClients().size).toBe(0)
+  })
+
+  it('anyOpen is true while this or any other tab shows the pad note', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub)
+    const b = tab(hub)
+    expect(a.relay.anyOpen()).toBe(false)
+    a.relay.setOpen(true)
+    expect(a.relay.anyOpen()).toBe(true)
+    await vi.waitFor(() => expect(b.relay.anyOpen()).toBe(true))
+    a.relay.setOpen(false)
+    await vi.waitFor(() => expect(b.relay.anyOpen()).toBe(false))
+    // A tab that comes later hears who has it open.
+    b.relay.setOpen(true)
+    const c = tab(hub)
+    await vi.waitFor(() => expect(c.relay.anyOpen()).toBe(true))
+  })
+
+  it('passes app messages to the other tabs', async () => {
+    const hub = new ChannelHub()
+    const got: unknown[] = []
+    const a = tab(hub)
+    tab(hub, 'p1', (d) => got.push(d))
+    a.relay.post({ hello: 1 })
+    await vi.waitFor(() => expect(got).toEqual([{ hello: 1 }]))
+  })
+
+  it('ignores malformed messages', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub)
+    const rogue = hub.open('blankleaf-pad-p1')
+    for (const m of [null, 1, 'x', { t: 'update' }, { t: 'update', from: 'z', update: 'no' }])
+      rogue.postMessage(m)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(a.text()).toBe('')
+  })
+
+  it('stops relaying once stopped', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub)
+    const b: { relay: TabRelay; text: () => string; doc: Y.Doc } = tab(hub)
+    b.relay.stop()
+    padText(a.doc).insert(0, 'late')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(b.text()).toBe('')
+  })
+})

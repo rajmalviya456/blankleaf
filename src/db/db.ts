@@ -24,6 +24,8 @@ export interface KvMap {
   backupKey: unknown
   /** This browser's id in the names of its files in the backup folder. */
   backupInstall: string
+  /** The name this browser shows in live pads (see features/pad). */
+  padName: string
 }
 
 export type KvKey = keyof KvMap

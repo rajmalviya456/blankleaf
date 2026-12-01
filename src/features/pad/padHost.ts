@@ -1,0 +1,471 @@
+/**
+ * Every live pad of this browser, as seen from one tab (spec §6, §7.3, §7.5): starting a pad from
+ * a note, joining one by its link, stopping (owner) and leaving (guest), and serving them all again
+ * after a reload. Each pad runs in a PadRunner (padRunner.ts); this file keeps them, the display
+ * name, and what the rest of the app asks about a pad note.
+ */
+import type { StoreApi } from 'zustand'
+import type { Awareness } from 'y-protocols/awareness'
+import * as Y from 'yjs'
+import type { BlankleafDB, PadRow } from '../../db/db'
+import { putKv } from '../../db/notesRepo'
+import type { Note, NotePad } from '../../domain/types'
+import type { Persistence } from '../../store/persistence'
+import type { AppStore } from '../../store/store'
+import { toB64url } from '../share/b64'
+import type { LockManagerLike } from '../share/host'
+import type { ShareTransport } from '../share/transport'
+import type { SyncChannel } from '../sync/sync'
+import { derivePadId, derivePadSecrets, generateOwnerKeys } from './crypto'
+import { createPadDoc, loadPadDoc, snapshotOf } from './doc'
+import { buildPadLink, type PadLinkParts } from './link'
+import { fetchPad, type JoinFailure } from './padJoin'
+import { formatPadMessage } from './padMessage'
+import { createPadRunner, type PadRunner } from './padRunner'
+import { deletePad, getPad, listPads, putPad, tombstoneExpired } from './padsRepo'
+import type { Wire } from './protocol'
+import type { PadPeer, PadSession, PadStatus } from './session'
+import { nextBackoff, sameJson, type Backoff } from './sessionParts'
+
+export interface StartOptions {
+  password: string | null
+  /** From now; null for no expiry. */
+  expiresInMs: number | null
+  name: string
+}
+
+export interface CreatedPad {
+  padId: string
+  link: string
+  message: string
+}
+
+export type JoinResult =
+  { ok: true; noteId: string } | { ok: false; reason: JoinFailure; retryAt?: number }
+
+export interface PadHostOptions {
+  db: BlankleafDB
+  store: StoreApi<AppStore>
+  persistence: Persistence
+  transport: ShareTransport<Wire>
+  appUrl: string
+  locks?: LockManagerLike
+  now?: () => number
+  /** How a tab opens a BroadcastChannel (tests pass an in-memory one). */
+  channel?: (name: string) => SyncChannel
+  /** Where `pagehide` comes from; the window by default. */
+  target?: EventTarget | null
+}
+
+export interface PadHost {
+  start(noteId: string, o: StartOptions): Promise<CreatedPad>
+  /**
+   * Get the pad and open it as a note. A pad this browser already has is reopened, with no
+   * password needed. While nobody who has the pad is online, or the pad is full, it keeps trying
+   * (reported through `onStatus`) until it gets in or `signal` aborts, which rejects with an
+   * AbortError. 'blocked' and 'unavailable' end it; 'full' is reported only through `onStatus`.
+   */
+  join(
+    parts: PadLinkParts,
+    password: string | null,
+    name: string,
+    signal?: AbortSignal,
+    onStatus?: (s: PadStatus) => void,
+  ): Promise<JoinResult>
+  /** Owner only: close the pad for everyone. The note stays an ordinary editable note. */
+  stop(padId: string): Promise<void>
+  /** Guest only: stop syncing; the note becomes a read-only "left" copy. */
+  leave(padId: string): Promise<void>
+  /** Serve every live pad and every unexpired tombstone; drop expired ones. */
+  resume(): Promise<void>
+  /** A live pad note's doc and awareness; `session` only in the tab on the network. */
+  sessionFor(
+    noteId: string,
+  ): { doc: Y.Doc; awareness: Awareness; session: PadSession | null } | null
+  status(noteId: string): PadStatus | null
+  peers(noteId: string): PadPeer[]
+  /** The live pads of this browser (both roles). */
+  active(): PadRow[]
+  linkFor(row: PadRow): string
+  /** The message as at start, minus the password: it is never stored. */
+  messageFor(row: PadRow): string
+  getName(): string
+  setName(name: string): void
+  subscribe(cb: () => void): () => void
+  dispose(): void
+}
+
+const noLocks: LockManagerLike = { request: (_n, _o, cb) => cb() }
+export const DEFAULT_PAD_NAME = 'Guest'
+const NAME_KEY = 'padName' as const
+const MAX_NAME_CHARS = 64
+/** The longest start and join wait for this tab to take the pad (and save its note). */
+const HOLD_WAIT_MS = 2000
+
+const partsOf = (row: PadRow): PadLinkParts => ({
+  key: row.key,
+  exp: row.exp,
+  hasPassword: row.hasPassword,
+  ownerPub: row.ownerPub,
+})
+
+export function createPadHost(o: PadHostOptions): PadHost {
+  const { db, store, persistence, transport, appUrl } = o
+  const now = o.now ?? Date.now
+  const locks =
+    o.locks ??
+    ((typeof navigator !== 'undefined' && (navigator.locks as unknown as LockManagerLike)) ||
+      noLocks)
+  const channel = o.channel ?? ((name: string) => new BroadcastChannel(name))
+  const target = o.target === undefined ? (typeof window !== 'undefined' ? window : null) : o.target
+
+  const runners = new Map<string, PadRunner>()
+  const subs = new Set<() => void>()
+  const cooldowns = new Map<string, Backoff>()
+  let disposed = false
+  let resumed = false
+  let name = DEFAULT_PAD_NAME
+  let nameSet = false
+
+  const notify = () => subs.forEach((cb) => cb())
+
+  /**
+   * The value last returned for `key` while it's unchanged: status, peers and active() back
+   * `useSyncExternalStore`, which needs the same object until something changes.
+   */
+  const last = new Map<string, unknown>()
+  const stable = <T>(key: string, value: T): T => {
+    const prev = last.get(key)
+    if (prev !== undefined && sameJson(prev, value)) return prev as T
+    last.set(key, value)
+    return value
+  }
+  const s = () => store.getState()
+
+  const nameLoaded = db.kv
+    .get(NAME_KEY)
+    .then((r) => {
+      const v = r?.value
+      if (!nameSet && typeof v === 'string' && v.trim()) name = v
+    })
+    .catch(() => {})
+
+  const runnerFor = (noteId: string): PadRunner | undefined => {
+    let found: PadRunner | undefined
+    for (const r of runners.values()) {
+      if (r.noteId() !== noteId) continue
+      if (r.live()) return r
+      found ??= r
+    }
+    return found
+  }
+
+  // A live pad note is saved only by the tab on the network for it (see padRunner.ts).
+  persistence.setWriteGuard((noteId) => {
+    for (const r of runners.values())
+      if (r.noteId() === noteId && r.live() && !r.holder()) return false
+    return true
+  })
+
+  const open = (row: PadRow): PadRunner => {
+    const existing = runners.get(row.id)
+    if (existing) return existing
+    const r = createPadRunner(
+      {
+        db,
+        store,
+        persistence,
+        transport,
+        locks,
+        now,
+        channel,
+        target,
+        getName: () => name,
+        changed: notify,
+        ended: (id) => {
+          if (runners.get(id) === r) runners.delete(id)
+          notify()
+        },
+      },
+      row,
+    )
+    runners.set(row.id, r)
+    notify()
+    return r
+  }
+
+  const setPad = (noteId: string, pad: NotePad) => {
+    const note = s().notes[noteId]
+    if (!note) return
+    store.setState({ notes: { ...s().notes, [noteId]: { ...note, pad, updatedAt: now() } } })
+  }
+
+  // Another tab started or joined a pad: once its note arrives here, serve it here too.
+  const discovering = new Set<string>()
+  const discover = async (padId: string) => {
+    if (discovering.has(padId) || runners.has(padId)) return
+    discovering.add(padId)
+    try {
+      const row = await getPad(db, padId)
+      if (!disposed && row?.state === 'live' && !runners.has(padId)) open(row)
+    } finally {
+      discovering.delete(padId)
+    }
+  }
+  const offStore = store.subscribe((next, prev) => {
+    if (!resumed || next.notes === prev.notes) return
+    for (const id in next.notes) {
+      const pad = next.notes[id].pad
+      if (pad?.state === 'live' && next.notes[id] !== prev.notes[id] && !runners.has(pad.id))
+        void discover(pad.id)
+    }
+  })
+
+  const setName = (next: string) => {
+    const v = next.trim().slice(0, MAX_NAME_CHARS) || DEFAULT_PAD_NAME
+    nameSet = true
+    if (v === name) return
+    name = v
+    for (const r of runners.values()) r.setName(v)
+    void putKv(db, NAME_KEY, v).catch(() => {})
+    notify()
+  }
+
+  const linkFor = (row: PadRow) => buildPadLink(appUrl, partsOf(row))
+
+  const start = async (noteId: string, so: StartOptions): Promise<CreatedPad> => {
+    const note = s().notes[noteId]
+    if (!note) throw new Error('That note no longer exists.')
+    if (note.locked) throw new Error('A locked note can’t become a live pad.')
+    if (note.pad?.role === 'guest')
+      throw new Error('This is a copy of someone else’s pad. Duplicate it to share it.')
+    if (note.pad?.state === 'live') throw new Error('This note is already a live pad.')
+    setName(so.name)
+    const key = crypto.getRandomValues(new Uint8Array(32))
+    const owner = await generateOwnerKeys()
+    const exp = so.expiresInMs ? Math.floor((now() + so.expiresInMs) / 1000) : 0
+    const parts: PadLinkParts = {
+      key,
+      exp,
+      hasPassword: so.password !== null,
+      ownerPub: owner.publicRaw,
+    }
+    const secrets = await derivePadSecrets(parts, so.password)
+    const current = s().notes[noteId] ?? note
+    const doc = createPadDoc({
+      content: current.content,
+      title: current.title ?? '',
+      language: current.language,
+      mode: current.mode,
+    })
+    const row: PadRow = {
+      id: secrets.padId,
+      noteId,
+      role: 'owner',
+      state: 'live',
+      key,
+      exp,
+      hasPassword: parts.hasPassword,
+      ownerPub: owner.publicRaw,
+      roomKey: secrets.roomKey,
+      proofKey: secrets.proofKey,
+      ownerKey: owner.privateKey,
+      ydoc: Y.encodeStateAsUpdate(doc),
+      name,
+      updatedAt: now(),
+    }
+    doc.destroy()
+    await putPad(db, row)
+    const r = open(row)
+    setPad(noteId, { id: row.id, role: 'owner', state: 'live' })
+    // A new pad: nobody else holds it, so this tab will at once; wait for the note to be saved.
+    await r.holding(HOLD_WAIT_MS)
+    const link = linkFor(row)
+    return {
+      padId: row.id,
+      link,
+      message: formatPadMessage({ link, password: so.password, exp, now: now() }),
+    }
+  }
+
+  /** The note already in this browser for `padId`, if any (a left or trashed copy, say). */
+  const noteForPad = (padId: string): Note | undefined =>
+    Object.values(s().notes).find((n) => n.pad?.id === padId)
+
+  const reopen = (noteId: string) => {
+    const note = s().notes[noteId]
+    if (note?.deletedAt !== null && note?.deletedAt !== undefined) s().restoreNote(noteId)
+    s().openNote(noteId)
+  }
+
+  const join: PadHost['join'] = async (parts, password, joinName, signal, onStatus) => {
+    setName(joinName)
+    if (parts.exp > 0 && now() >= parts.exp * 1000) return { ok: false, reason: 'expired' }
+    const cdKey = toB64url(parts.key)
+    const cd = cooldowns.get(cdKey)
+    if (cd && now() < cd.until) return { ok: false, reason: 'cooldown', retryAt: cd.until }
+
+    // Already in this browser: reopen it (no password needed, the keys are stored).
+    const padId = await derivePadId(parts)
+    const existingRow = await getPad(db, padId)
+    if (existingRow) {
+      const note = s().notes[existingRow.noteId]
+      if (existingRow.state !== 'live') return { ok: false, reason: 'closed' }
+      if (note) {
+        open(existingRow)
+        reopen(note.id)
+        return { ok: true, noteId: note.id }
+      }
+      // Its note was deleted for good: start over.
+      runners.get(existingRow.id)?.dispose()
+      await deletePad(db, existingRow.id)
+    }
+
+    let secrets
+    try {
+      secrets = await derivePadSecrets(parts, parts.hasPassword ? password : null)
+    } catch {
+      // No password for a pad that needs one.
+      return { ok: false, reason: parts.hasPassword ? 'wrong-password' : 'corrupt' }
+    }
+
+    const got = await fetchPad({ secrets, parts, transport, name, now, signal, onStatus })
+    if (!got.ok) {
+      if (got.reason === 'wrong-password') {
+        const b = nextBackoff(cooldowns.get(cdKey), now())
+        cooldowns.set(cdKey, b)
+        return { ok: false, reason: 'wrong-password', retryAt: b.until }
+      }
+      return got
+    }
+
+    let snapshot
+    try {
+      const doc = loadPadDoc(got.state)
+      snapshot = snapshotOf(doc)
+      doc.destroy()
+    } catch {
+      return { ok: false, reason: 'corrupt' }
+    }
+
+    const earlier = noteForPad(secrets.padId)
+    const noteId = earlier?.id ?? crypto.randomUUID()
+    const row: PadRow = {
+      id: secrets.padId,
+      noteId,
+      role: 'guest',
+      state: 'live',
+      key: parts.key,
+      exp: parts.exp,
+      hasPassword: parts.hasPassword,
+      ownerPub: parts.ownerPub,
+      roomKey: secrets.roomKey,
+      proofKey: secrets.proofKey,
+      ydoc: got.state,
+      name,
+      updatedAt: now(),
+    }
+    await putPad(db, row)
+    const r = open(row)
+    const pad: NotePad = { id: row.id, role: 'guest', state: 'live' }
+    if (earlier) {
+      setPad(noteId, pad)
+      reopen(noteId)
+    } else {
+      s().newNote({
+        id: noteId,
+        content: snapshot.content,
+        title: snapshot.title.trim() ? snapshot.title : null,
+        language: snapshot.language,
+        mode: snapshot.mode,
+        pad,
+      })
+    }
+    await r.holding(HOLD_WAIT_MS)
+    return { ok: true, noteId }
+  }
+
+  const resume = async () => {
+    await nameLoaded
+    const rows = await listPads(db)
+    const t = now()
+    for (const row of rows) {
+      if (disposed) return
+      const ended = row.state !== 'live' && (!row.close || tombstoneExpired(row, t))
+      if (ended) {
+        runners.get(row.id)?.dispose()
+        await deletePad(db, row.id)
+        continue
+      }
+      const r = runners.get(row.id)
+      if (r) r.recheck()
+      else open(row)
+    }
+    resumed = true
+  }
+
+  const rowFor = async (padId: string): Promise<PadRunner> => {
+    const r = runners.get(padId)
+    if (r) return r
+    const row = await getPad(db, padId)
+    if (!row) throw new Error('This pad isn’t in this browser.')
+    return open(row)
+  }
+
+  return {
+    start,
+    join,
+    async stop(padId) {
+      const r = await rowFor(padId)
+      await r.stop()
+    },
+    async leave(padId) {
+      const r = await rowFor(padId)
+      await r.leave()
+    },
+    resume,
+    sessionFor(noteId) {
+      const r = runnerFor(noteId)
+      if (!r || !r.live()) return null
+      return { doc: r.doc, awareness: r.awareness, session: r.session() }
+    },
+    status(noteId) {
+      const r = runnerFor(noteId)
+      const pad = s().notes[noteId]?.pad
+      const st: PadStatus | null = r
+        ? r.status()
+        : pad?.state === 'closed'
+          ? { s: 'closed', at: pad.endedAt ?? 0 }
+          : null
+      return stable(`status:${noteId}`, st)
+    },
+    peers: (noteId) => stable(`peers:${noteId}`, runnerFor(noteId)?.peers() ?? []),
+    active() {
+      const rows = [...runners.values()].filter((r) => r.live()).map((r) => r.row())
+      const prev = last.get('active') as PadRow[] | undefined
+      if (prev && prev.length === rows.length && prev.every((p, i) => p === rows[i])) return prev
+      last.set('active', rows)
+      return rows
+    },
+    linkFor,
+    messageFor: (row) =>
+      formatPadMessage({ link: linkFor(row), password: null, exp: row.exp, now: now() }),
+    getName: () => name,
+    setName,
+    subscribe(cb) {
+      subs.add(cb)
+      return () => {
+        subs.delete(cb)
+      }
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      offStore()
+      persistence.setWriteGuard(() => true)
+      for (const r of [...runners.values()]) r.dispose()
+      runners.clear()
+      subs.clear()
+    },
+  }
+}

@@ -61,6 +61,21 @@ const PROOF_BYTES = 32
 const NONCE_TEXT = /^[A-Za-z0-9_-]+$/
 const ID_TEXT = /^bpad-[a-z2-7]+$/
 
+/** What every derivation is bound to: exp, the password flag and the owner's public key. */
+const boundOf = (parts: PadLinkParts) =>
+  `${parts.exp}|${parts.hasPassword ? 'p' : 'n'}|${toB64url(parts.ownerPub)}`
+
+/** The ids and AAD, which need only the link (no password). */
+async function deriveIds(parts: PadLinkParts) {
+  const bound = boundOf(parts)
+  const info = (what: string) => `${VERSION}|${what}|${bound}`
+  const padId = base32(await hkdf(parts.key, info('pad'), 16))
+  const slotIds: string[] = []
+  for (let i = 0; i < SLOT_COUNT; i++)
+    slotIds.push('bpad-' + base32(await hkdf(parts.key, info('slot' + i), 16)))
+  return { padId, slotIds, info, aad: enc.encode(`${VERSION}|${bound}`) }
+}
+
 /**
  * Throws if the password doesn't match the link's flag: a missing password (or one that is only
  * spaces and hyphens) for a protected pad, or any password for an open one, would otherwise derive
@@ -73,14 +88,8 @@ export async function derivePadSecrets(
   if (parts.hasPassword && !normalizePassword(password ?? ''))
     throw new Error('this pad needs a password')
   if (!parts.hasPassword && password !== null) throw new Error('this pad has no password')
-  const { key, exp } = parts
-  const bound = `${exp}|${parts.hasPassword ? 'p' : 'n'}|${toB64url(parts.ownerPub)}`
-  const info = (what: string) => `${VERSION}|${what}|${bound}`
-
-  const padId = base32(await hkdf(key, info('pad'), 16))
-  const slotIds: string[] = []
-  for (let i = 0; i < SLOT_COUNT; i++)
-    slotIds.push('bpad-' + base32(await hkdf(key, info('slot' + i), 16)))
+  const { key } = parts
+  const { padId, slotIds, info, aad } = await deriveIds(parts)
 
   let ikm: Uint8Array = key
   if (password !== null) {
@@ -101,7 +110,24 @@ export async function derivePadSecrets(
     false,
     ['sign', 'verify'],
   )
-  return { padId, slotIds, roomKey, proofKey, aad: enc.encode(`${VERSION}|${bound}`) }
+  return { padId, slotIds, roomKey, proofKey, aad }
+}
+
+/** The pad's local id: needs only the link, never the password. */
+export async function derivePadId(parts: PadLinkParts): Promise<string> {
+  return (await deriveIds(parts)).padId
+}
+
+/**
+ * The secrets again from the link and the stored derived keys, with no password: how a browser
+ * rejoins a password pad after a reload (spec §7.5).
+ */
+export async function restorePadSecrets(
+  parts: PadLinkParts,
+  keys: { roomKey: CryptoKey; proofKey: CryptoKey },
+): Promise<PadSecrets> {
+  const { padId, slotIds, aad } = await deriveIds(parts)
+  return { padId, slotIds, roomKey: keys.roomKey, proofKey: keys.proofKey, aad }
 }
 
 export async function seal(s: PadSecrets, plain: Uint8Array): Promise<Sealed> {

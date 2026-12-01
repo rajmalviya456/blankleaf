@@ -79,6 +79,12 @@ export interface Persistence {
   saveSession(): Promise<void>
   /** Journal what isn't saved yet, now rather than at page hide: a crash then can't lose it. */
   journal(): void
+  /**
+   * Notes the guard returns false for aren't saved from this window: another one saves them
+   * (a live pad's note, saved by the tab that holds the pad). Asked when a change comes and again
+   * when the write is due. Deleting a note for good still goes through.
+   */
+  setWriteGuard(guard: (noteId: string) => boolean): void
 }
 
 const MAX_RETRY_MS = 10_000
@@ -122,6 +128,7 @@ export function startPersistence(
   } = opts
 
   const knownRev = new Map<string, number>()
+  let mayWrite: (noteId: string) => boolean = () => true
   for (const n of Object.values(store.getState().notes)) knownRev.set(n.id, n.rev)
 
   const conflictListeners = new Set<ConflictListener>()
@@ -229,7 +236,7 @@ export function startPersistence(
         emit({ t: 'deleted', id })
       } else {
         const note = s().notes[id]
-        if (!note) return
+        if (!note || !mayWrite(id)) return
         const res = await saveNote(db, note, knownRev.get(id) ?? 0)
         if (res.ok) {
           knownRev.set(id, res.rev)
@@ -326,6 +333,7 @@ export function startPersistence(
         }
         // Same rev, new object → an edit. A brand-new blank note waits until it has content.
         if (!before && note.content === '' && note.title === null && !note.locked) continue
+        if (!mayWrite(id)) continue
         notes.schedule(id, 'save')
         markSaving()
       }
@@ -435,5 +443,8 @@ export function startPersistence(
       savedSettings = { ...savedSettings, ...values }
     },
     journal: journalUnsaved,
+    setWriteGuard(guard) {
+      mayWrite = guard
+    },
   }
 }
