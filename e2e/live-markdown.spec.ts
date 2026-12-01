@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, statusBar } from './helpers'
+import { editor, newNote, openApp, scanner, statusBar } from './helpers'
 
 async function markdownNote(page: Page, text: string) {
   await newNote(page, '')
@@ -54,9 +53,8 @@ for (const scheme of ['light', 'dark'] as const) {
     )
     await statusBar(page).getByRole('button', { name: 'Live Markdown: off' }).click()
     await expect(editor(page).locator('input.cm-md-check')).toHaveCount(2)
-    const results = await new AxeBuilder({ page })
+    const results = await scanner(page, ['scrollable-region-focusable'])
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-      .disableRules(['scrollable-region-focusable'])
       .analyze()
     expect(
       results.violations.map(

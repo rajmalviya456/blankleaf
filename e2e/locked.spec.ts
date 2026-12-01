@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, statusBar, tabs } from './helpers'
+import { editor, newNote, openApp, scanner, statusBar, tabs } from './helpers'
 
 const SECRET = 'launch code 7741'
 const PASSWORD = 'correct horse battery'
@@ -10,7 +9,7 @@ async function lock(page: Page) {
   await page.getByRole('menuitem', { name: 'Lock with password…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Lock with password' })
   await expect(dialog).toBeVisible()
-  const axe = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+  const axe = await scanner(page).include('[role="dialog"]').analyze()
   expect(axe.violations.map((v) => v.id)).toEqual([])
   await dialog.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await dialog.getByLabel('Repeat password').fill(PASSWORD)

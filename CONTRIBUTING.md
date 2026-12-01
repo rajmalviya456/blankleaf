@@ -42,7 +42,7 @@ Requires **Node 24**.
 git clone https://github.com/rajmalviya456/blankleaf.git
 cd blankleaf
 npm install
-npx playwright install chromium webkit   # once, for end-to-end tests (Chrome and Safari engines)
+npx playwright install chromium webkit firefox   # once, for end-to-end tests (Chrome, Safari and Firefox engines)
 npm run dev                        # http://localhost:5173/
 ```
 

@@ -34,8 +34,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # WebKit too: Safari's engine, which every browser on an iPhone uses.
-      - run: npx playwright install --with-deps chromium webkit
+      # WebKit too (Safari's engine, which every browser on an iPhone uses), and Firefox.
+      - run: npx playwright install --with-deps chromium webkit firefox
       - run: npm run e2e
       - uses: actions/upload-artifact@v7
         if: failure()

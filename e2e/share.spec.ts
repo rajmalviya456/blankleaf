@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { newNote, openApp, tabs } from './helpers'
+import { newNote, openApp, scanner, tabs } from './helpers'
 
 // Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
 test.beforeEach(async ({ context }) => {
@@ -104,9 +103,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await newNote(page, 'a11y check')
     await page.getByRole('button', { name: 'Share note' }).click()
     const serious = async (p: Page) =>
-      (
-        await new AxeBuilder({ page: p }).disableRules(['scrollable-region-focusable']).analyze()
-      ).violations
+      (await scanner(p, ['scrollable-region-focusable']).analyze()).violations
         .filter((v) => v.impact === 'serious' || v.impact === 'critical')
         .map(
           (v) =>

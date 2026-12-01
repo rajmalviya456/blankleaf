@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { newNote, openApp, statusBar, tabs } from './helpers'
+import { newNote, openApp, scanner, statusBar, tabs } from './helpers'
 
 // Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
 test.beforeEach(async ({ context }) => {
@@ -65,9 +64,7 @@ test('a Markdown note whose preview fails to download is still shown and saved',
   await other.goto(link)
   await expect(other.getByText(/couldn’t be shown formatted/i)).toBeVisible()
   await expect(other.getByText('ship the sidebar')).toBeVisible()
-  const axe = await new AxeBuilder({ page: other })
-    .disableRules(['scrollable-region-focusable'])
-    .analyze()
+  const axe = await scanner(other, ['scrollable-region-focusable']).analyze()
   expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual(
     [],
   )

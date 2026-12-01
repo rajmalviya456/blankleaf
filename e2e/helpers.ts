@@ -1,4 +1,64 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
+
+const isFirefox = (page: Page) => page.context().browser()?.browserType().name() === 'firefox'
+
+// Reading `ariaLabelledByElements` on an element React gave `aria-labelledby` (every open dialog,
+// the palette's list) crashes the page in Firefox 159; setting the attribute again stops it. axe
+// reads those properties first, so in Firefox it is made to read the attributes instead: the
+// same references, found the old way. Chromium and WebKit read the properties.
+const REFLECTED = [
+  'ariaActiveDescendantElement',
+  'ariaControlsElements',
+  'ariaDescribedByElements',
+  'ariaDetailsElements',
+  'ariaErrorMessageElements',
+  'ariaFlowToElements',
+  'ariaLabelledByElements',
+  'ariaOwnsElements',
+]
+
+class Scan extends AxeBuilder {
+  constructor(private readonly target: Page) {
+    super({ page: target })
+  }
+
+  override async analyze() {
+    if (isFirefox(this.target))
+      await this.target.evaluate((names) => {
+        for (const name of names)
+          Object.defineProperty(Element.prototype, name, { get: () => null, configurable: true })
+      }, REFLECTED)
+    return super.analyze()
+  }
+}
+
+/** An accessibility scan of the page, with these rules turned off. */
+export function scanner(page: Page, disable: string[] = []) {
+  const scan = new Scan(page)
+  return disable.length ? scan.disableRules(disable) : scan
+}
+
+/**
+ * Pastes text into the focused editor, the way the clipboard delivers it. Firefox ignores the
+ * text given to a made-up paste event, so there it goes through the (headless) clipboard.
+ */
+export async function paste(page: Page, text: string) {
+  if (isFirefox(page)) {
+    await page.evaluate((t) => navigator.clipboard.writeText(t), text)
+    await page.keyboard.press('ControlOrMeta+V')
+    return
+  }
+  await page.evaluate((t) => {
+    const dt = new DataTransfer()
+    dt.setData('text/plain', t)
+    document
+      .querySelector('.cm-content')!
+      .dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }),
+      )
+  }, text)
+}
 
 export async function openApp(page: Page) {
   await page.goto('./')

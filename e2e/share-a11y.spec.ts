@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { newNote, openApp } from './helpers'
+import { newNote, openApp, scanner } from './helpers'
 
 // Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
 test.beforeEach(async ({ context }) => {
@@ -8,15 +7,13 @@ test.beforeEach(async ({ context }) => {
 })
 
 const serious = async (p: Page) =>
-  (
-    await new AxeBuilder({ page: p }).disableRules(['scrollable-region-focusable']).analyze()
-  ).violations
+  (await scanner(p, ['scrollable-region-focusable']).analyze()).violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)
 
 /** Every axe problem, whatever its impact, the note's scroller included. */
 const all = async (p: Page) =>
-  (await new AxeBuilder({ page: p }).analyze()).violations.map(
+  (await scanner(p).analyze()).violations.map(
     (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`,
   )
 
