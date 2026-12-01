@@ -1,6 +1,6 @@
 /** Set a word target for one note. A centred dialog on laptops, a bottom sheet on phones. */
 import * as Dialog from '@radix-ui/react-dialog'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type SubmitEvent } from 'react'
 import { useStore } from 'zustand'
 import { cleanWordGoal } from '../../domain/wordGoal'
 import { plural, textStats, WORD_COUNT_LIMIT } from '../../lib/textStats'
@@ -21,7 +21,7 @@ function Form({ noteId }: { noteId: string }) {
   const parsed = cleanWordGoal(Number(value))
   const invalid = value.trim() !== '' && parsed === undefined
 
-  const save = (e: FormEvent) => {
+  const save = (e: SubmitEvent) => {
     e.preventDefault()
     if (invalid) return
     getStore().getState().setWordGoal(noteId, parsed)
