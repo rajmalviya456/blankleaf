@@ -18,12 +18,18 @@ import {
   type CloseMsg,
   type PadSecrets,
 } from './crypto'
-import { createPadDoc, padText } from './doc'
+import { createPadDoc, encodedSize, loadPadDoc, padText } from './doc'
 import { MAX_PAD_BYTES } from './limits'
 import type { PadLinkParts } from './link'
 import type { Priority } from './mesh'
 import type { Inner, Wire } from './protocol'
 import { createPadSession } from './session'
+
+// Pass-through, so tests can count how often the whole doc gets encoded.
+vi.mock('./doc', async (importOriginal) => {
+  const m = await importOriginal<typeof import('./doc')>()
+  return { ...m, encodedSize: vi.fn(m.encodedSize) }
+})
 
 /** One message as a browser's transport saw it go out or come in. */
 interface Entry {
@@ -36,7 +42,8 @@ interface Entry {
 
 /**
  * The in-memory transport, with a log of every message and a switch per browser that cuts its
- * network (as when Wi-Fi drops): its connections close and nothing gets through until restored.
+ * network (as when Wi-Fi drops or a laptop sleeps): its connections close, the signaling server
+ * forgets its id, and nothing gets through until restored.
  */
 function network() {
   const base = createMemoryTransport<Wire>()
@@ -44,6 +51,7 @@ function network() {
   const view = (who: string) => {
     let down = false
     const open = new Set<Conn<Wire>>()
+    const hosted = new Set<string>()
     const wrap = (c: Conn<Wire>): Conn<Wire> => {
       open.add(c)
       c.onClose(() => open.delete(c))
@@ -66,9 +74,14 @@ function network() {
     }
     const t: ShareTransport<Wire> = {
       async host(id, onConn) {
+        if (down) throw new TransportError('offline')
         const h = await base.host(id, (c) => (down ? c.close() : onConn(wrap(c))))
+        hosted.add(id)
         const host: Host<Wire> = {
-          stop: () => h.stop(),
+          stop: () => {
+            hosted.delete(id)
+            h.stop()
+          },
           onLost: (cb) => h.onLost(cb),
           async connect(peerId, ms) {
             if (down) throw new TransportError('offline')
@@ -87,6 +100,7 @@ function network() {
       cut() {
         down = true
         for (const c of open) c.close()
+        for (const id of hosted) base.evict(id)
       },
       restore() {
         down = false
@@ -106,6 +120,7 @@ interface PeerOpts {
   close?: CloseMsg
   color?: string
   transport?: ShareTransport<Wire>
+  start?: boolean
 }
 
 let owner: { publicRaw: Uint8Array; privateKey: CryptoKey }
@@ -160,7 +175,7 @@ async function peer(net: Net, name: string, o: PeerOpts = {}) {
     awareness.destroy()
     doc.destroy()
   })
-  await session.start()
+  if (o.start !== false) await session.start()
   return {
     name,
     doc,
@@ -234,7 +249,7 @@ async function rogue(net: Net, slot: number, target: string) {
   })
   c.onClose(() => (closed = true))
   cleanups.push(() => h.stop())
-  return { c, got, inner, closed: () => closed, types: () => got.map((m) => m.type) }
+  return { h, c, got, inner, closed: () => closed, types: () => got.map((m) => m.type) }
 }
 
 /** Complete the handshake as a rogue that knows the key (a member), up to sending hello. */
@@ -284,7 +299,8 @@ describe('pad session', () => {
     await until(() => live(a, 1) && live(b, 1) && b.text() === 'hello world', 'synced')
 
     b.net.cut()
-    await until(() => b.session.status().s === 'offline' && a.session.status().s === 'offline')
+    await until(() => b.session.status().s === 'offline', 'b offline')
+    await until(() => a.session.status().s === 'waiting', 'a waiting')
     // Both keep typing while apart.
     padText(b.doc).insert(11, '!!')
     padText(a.doc).insert(0, '>> ')
@@ -305,7 +321,7 @@ describe('pad session', () => {
     const g = await peer(net, 'g')
     await until(() => g.text() === 'from the owner', 'guest synced')
     o.session.stop()
-    await until(() => g.session.status().s === 'offline', 'guest offline')
+    await until(() => g.session.status().s === 'waiting', 'guest alone')
     const late = await peer(net, 'late')
     await until(() => late.text() === 'from the owner', 'late joiner synced')
     expect(late.session.status()).toEqual({ s: 'live', peers: 1 })
@@ -453,8 +469,11 @@ describe('pad session', () => {
     padText(a.doc).insert(5, big)
     expect(a.tooLarge()).toBe(1)
     expect(a.session.status()).toEqual({ s: 'too-large' })
+    const encodes = vi.mocked(encodedSize).mock.calls.length
     padText(a.doc).insert(0, '>')
     expect(a.tooLarge()).toBe(1)
+    // Typing while over the cap doesn't measure the 5 MB doc again each time.
+    expect(vi.mocked(encodedSize).mock.calls.length).toBe(encodes)
     await settle()
     expect(a.text()).toBe('>small' + big)
     expect(b.text()).toBe('small')
@@ -513,7 +532,7 @@ describe('pad session', () => {
     await until(() => live(n, 7) && n.text() === 't', 'newcomer live')
     await settle()
     expect(ps.every((p) => live(p, 7))).toBe(true)
-    expect(idle.session.status()).toEqual({ s: 'offline' })
+    expect(idle.session.status()).toEqual({ s: 'waiting' })
   })
 
   it('peers() lists names, colors, owner and self from awareness', async () => {
@@ -540,7 +559,7 @@ describe('pad session', () => {
 
     g.session.stop()
     await until(() => o.session.peers().length === 1, 'guest gone')
-    expect(o.session.status()).toEqual({ s: 'offline' })
+    expect(o.session.status()).toEqual({ s: 'waiting' })
   })
 
   it('a guest claiming to be the owner without a valid ownerSig is not shown as owner', async () => {
@@ -682,6 +701,84 @@ describe('pad session', () => {
     expect(a.session.status()).toEqual({ s: 'live', peers: 1 })
   })
 
+  it('a late joiner receives a pad of almost 5 MB, and a peer an update that size', async () => {
+    const net = network()
+    const near = Math.floor(MAX_PAD_BYTES * 0.94)
+    const o = await peer(net, 'o', { doc: ownerDoc('y'.repeat(near)) })
+    const late = await peer(net, 'late')
+    await until(() => late.text().length === near, 'late joiner has the whole pad')
+    expect(late.text()).toBe(o.text())
+
+    const net2 = network()
+    const p = await peer(net2, 'p', { doc: ownerDoc('small') })
+    const q = await peer(net2, 'q')
+    await until(() => live(q, 1) && q.text() === 'small', 'synced')
+    padText(p.doc).insert(5, 'z'.repeat(near))
+    await until(() => q.text().length === near + 5, 'big update arrived')
+    expect([o, late, p, q].map((x) => x.tooLarge())).toEqual([0, 0, 0, 0])
+    expect(live(p, 1) && live(q, 1)).toBe(true)
+  })
+
+  it('a member that breaks the protocol is backed off', async () => {
+    const net = network()
+    const a = await peer(net, 'a', { doc: ownerDoc('secret') })
+    const r = await rogueJoin(net, 5)
+    await until(() => live(a, 1), 'joined')
+    r.c.send({ type: 'part', id: 'x', i: 0, n: 1_000_000, data: 'x' })
+    await until(() => r.closed(), 'hung up on')
+    // Calling straight back from the same slot gets nothing, not even a hi.
+    const again = await r.h.connect(S.slotIds[0])
+    const got: unknown[] = []
+    let closed = false
+    again.onMessage((m) => got.push(m))
+    again.onClose(() => (closed = true))
+    await until(() => closed, 'hung up on again')
+    expect(got).toEqual([])
+  })
+
+  it('a bulk delete that grows the doc past 5 MB is caught, sending and receiving', async () => {
+    const net = network()
+    const n = MAX_PAD_BYTES - 150_000
+    const a = await peer(net, 'a', { doc: ownerDoc('x'.repeat(n)) })
+    const r = await rogueJoin(net, 5)
+    await until(() => live(a, 1), 'joined')
+    // Every other character of the last 20,000 deleted: a ~40 KB update that grows the
+    // encoded doc by ~230 KB, past the cap.
+    const everyOther = (d: Y.Doc) => {
+      const t = padText(d)
+      d.transact(() => {
+        for (let i = n - 1; i >= n - 20_000; i -= 2) t.delete(i, 1)
+      })
+    }
+    const rd = loadPadDoc(Y.encodeStateAsUpdate(a.doc))
+    const ups: Uint8Array[] = []
+    rd.on('update', (u: Uint8Array) => ups.push(u))
+    everyOther(rd)
+    expect(encodedSize(rd)).toBeGreaterThan(MAX_PAD_BYTES)
+    r.c.send(await sealedWire(S, { type: 'update', update: toB64url(ups[0]) }))
+    await until(() => r.inner.some((m) => m.type === 'too-large'), 'refused')
+    expect(a.text().length).toBe(n)
+    expect(encodedSize(a.doc)).toBeLessThanOrEqual(MAX_PAD_BYTES)
+
+    // The same edit made locally isn't sent.
+    const sent = r.got.length
+    everyOther(a.doc)
+    expect(a.tooLarge()).toBe(1)
+    expect(a.session.status()).toEqual({ s: 'too-large' })
+    await settle()
+    expect(r.got.length).toBe(sent)
+  })
+
+  it('stop() before start() keeps the session from ever starting', async () => {
+    const net = network()
+    const a = await peer(net, 'a', { start: false })
+    a.session.stop()
+    await a.session.start()
+    await settle()
+    expect(net.log).toEqual([])
+    expect(a.session.status()).toEqual({ s: 'offline' })
+  })
+
   it('reports waiting, live, offline and transport errors', async () => {
     const net = network()
     const a = await peer(net, 'a', { doc: ownerDoc('x') })
@@ -690,9 +787,16 @@ describe('pad session', () => {
     a.session.subscribe(() => seen.push(a.session.status().s))
     const b = await peer(net, 'b')
     await until(() => live(a, 1), 'live')
+    // Everyone else leaving isn't this browser being offline.
     b.session.stop()
-    await until(() => a.session.status().s === 'offline', 'offline')
+    await until(() => a.session.status().s === 'waiting', 'waiting again')
     expect(seen).toContain('live')
+    // Losing the network (and with it the slot) is.
+    a.net.cut()
+    await until(() => a.session.status().s === 'offline', 'offline')
+    a.net.restore()
+    await advance(65_000)
+    await until(() => a.session.status().s === 'waiting', 'back')
 
     const blocked: ShareTransport<Wire> = {
       host: () => Promise.reject(new TransportError('blocked')),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_PAD_BYTES } from './limits'
 import { MAX_SEALED_CHARS, PartCollector, isInner, isWire, splitWire } from './protocol'
 
 type PartMsg = { type: 'part'; id: string; i: number; n: number; data: string }
@@ -72,6 +73,19 @@ describe('splitWire and PartCollector', () => {
     const c = new PartCollector(MAX_SEALED_CHARS)
     const got = parts.map((p) => c.add(p as never)).filter(Boolean)
     expect(got).toEqual([big])
+  })
+
+  it('takes a sealed message carrying a full 5 MB Yjs payload', () => {
+    const b64 = (bytes: number) => 4 * Math.ceil(bytes / 3)
+    // A sync2 with a 5 MB update: base64 inside the JSON, then sealed (+16 tag) and base64 again.
+    const inner = JSON.stringify({ type: 'sync2', update: 'A'.repeat(b64(MAX_PAD_BYTES)) })
+    const sealed = { iv: 'i'.repeat(16), data: 'a'.repeat(b64(inner.length + 16)) }
+    const parts = splitWire(sealed)
+    expect(parts.every(isWire)).toBe(true)
+    const c = new PartCollector(MAX_SEALED_CHARS)
+    const got = parts.map((p) => c.add(p as never))
+    expect(got).not.toContain('too-large')
+    expect(got[got.length - 1]).toEqual(sealed)
   })
 
   it('drops a collection that would exceed its limit', () => {

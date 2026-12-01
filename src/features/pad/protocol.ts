@@ -25,8 +25,14 @@ export type PartMsg = Extract<Wire, { type: 'part' }>
 
 /** Characters of `data` in one part, so each message stays well under the 64 KB cap. */
 const PART_CHARS = 16_000
-/** The most a sealed message can be as text: a little over what 5 MB takes in base64. */
-export const MAX_SEALED_CHARS = Math.ceil((MAX_PAD_BYTES * 4) / 3) + 1024
+/** Characters of base64 for `bytes` bytes. */
+const b64Chars = (bytes: number) => 4 * Math.ceil(bytes / 3)
+/**
+ * The most a sealed message can be as text. A Yjs payload of up to 5 MB is base64'd into the
+ * inner JSON, and that JSON (with its other fields and the GCM tag) is sealed and base64'd again:
+ * about 16/9 of the payload, plus a little for the fields, tag and iv.
+ */
+export const MAX_SEALED_CHARS = b64Chars(b64Chars(MAX_PAD_BYTES) + 1024) + 1024
 /** The most parts one message can have; a bit more than MAX_SEALED_CHARS needs. */
 const MAX_PARTS = Math.ceil(MAX_SEALED_CHARS / PART_CHARS) + 8
 /** How many messages a peer may have part-way through at once. */

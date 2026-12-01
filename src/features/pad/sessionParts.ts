@@ -76,10 +76,22 @@ export function newLink(c: Conn<Wire>, dialer: boolean, myId: string): Link {
 
 const BACKOFF_FIRST_MS = 30_000
 const BACKOFF_MAX_MS = 5 * 60_000
+/** A slot that behaves for this long after its last back-off starts again from 30 s. */
+const BACKOFF_FORGET_MS = 60 * 60_000
 
-/** The next wait after a failed handshake: 30 s, doubling up to 5 min. */
-export const nextBackoff = (prevMs: number | undefined) =>
-  prevMs === undefined ? BACKOFF_FIRST_MS : Math.min(prevMs * 2, BACKOFF_MAX_MS)
+export interface Backoff {
+  until: number
+  ms: number
+}
+
+/** The back-off after a failed handshake or a broken protocol: 30 s, doubling up to 5 min. */
+export function nextBackoff(prev: Backoff | undefined, now: number): Backoff {
+  const ms =
+    !prev || now - prev.until > BACKOFF_FORGET_MS
+      ? BACKOFF_FIRST_MS
+      : Math.min(prev.ms * 2, BACKOFF_MAX_MS)
+  return { until: now + ms, ms }
+}
 
 /** setTimeout can't wait longer than this. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
@@ -155,39 +167,56 @@ export function peersFrom(awareness: Awareness, iAmOwner: boolean, owners: Set<n
 }
 
 /**
- * An upper bound on how much an update can grow the encoded doc: its own bytes, twice over for
- * items it splits, plus headers.
+ * Most an existing item's split, or a new delete range, can add to the encoded doc: an item
+ * header (info byte, origin and right origin ids of up to 10 bytes each, a length) plus a delete
+ * set range (two varints), with room to spare.
  */
-const growthBound = (bytes: number) => 2 * bytes + 64
+const SPLIT_BYTES = 48
+
+/**
+ * An upper bound on how much `update` can grow the encoded doc, and whether it deletes anything.
+ * Its new items cost at most their own bytes; each can split one existing item, and each delete
+ * range can split two (a range in the middle of an item) and add a range. Throws on malformed bytes.
+ */
+function growth(update: Uint8Array): { bytes: number; deletes: boolean } {
+  const { structs, ds } = Y.decodeUpdate(update)
+  let ranges = 0
+  ds.clients.forEach((r) => (ranges += r.length))
+  return {
+    bytes: update.byteLength + SPLIT_BYTES * (structs.length + 2 * ranges) + 64,
+    deletes: ranges > 0,
+  }
+}
 
 /**
  * Keeps the doc's encoded size against the 5 MB cap without encoding the whole doc for every
- * keystroke: it measures exactly only when the last measurement plus a bound on the growth since
- * could be over the cap.
+ * keystroke: it measures exactly only when the last measurement plus the bound on growth since
+ * could be over the cap. Once over, only an update that deletes something can bring it back
+ * under, so only those measure again.
  */
 export function createSizeGuard(doc: Y.Doc) {
   let sizeAt = 0
   let grown = 0
+  let over = false
   const measure = () => {
     sizeAt = encodedSize(doc)
     grown = 0
+    over = sizeAt > MAX_PAD_BYTES
     return sizeAt
   }
   return {
     /** Measure the doc now (call before use); returns its encoded size. */
     reset: measure,
-    /** Every update to the doc, local or remote. */
-    grew(update: Uint8Array) {
-      grown += growthBound(update.byteLength)
+    /** Every update to the doc, local or remote. Returns true if the doc is over the cap now. */
+    grew(update: Uint8Array): boolean {
+      const g = growth(update)
+      grown += g.bytes
+      if (over) return g.deletes ? measure() > MAX_PAD_BYTES : true
+      return sizeAt + grown > MAX_PAD_BYTES && measure() > MAX_PAD_BYTES
     },
-    /** True if the doc is over the cap now. */
-    over: () => sizeAt + grown > MAX_PAD_BYTES && measure() > MAX_PAD_BYTES,
     /** True if applying `update` keeps the doc under the cap. Throws on malformed bytes. */
     fits(update: Uint8Array): boolean {
-      if (sizeAt + grown + growthBound(update.byteLength) <= MAX_PAD_BYTES) {
-        Y.decodeUpdate(update)
-        return true
-      }
+      if (!over && sizeAt + grown + growth(update).bytes <= MAX_PAD_BYTES) return true
       return !wouldExceed(doc, update)
     },
   }

@@ -154,8 +154,9 @@ export function createPadSession(o: SessionOptions): PadSession {
       if (startResult === 'full') return { s: 'full' }
       return wasLive ? { s: 'offline' } : { s: 'connecting' }
     }
-    if (toldFull) return { s: 'full' }
-    return wasLive ? { s: 'offline' } : { s: 'waiting' }
+    // Holding a slot with nobody else here (they left, or haven't come yet) is waiting; offline
+    // is only for losing the slot or signaling, above.
+    return toldFull ? { s: 'full' } : { s: 'waiting' }
   }
 
   const computePeers = (): PadPeer[] => {
@@ -228,11 +229,13 @@ export function createPadSession(o: SessionOptions): PadSession {
     refresh()
   }
 
-  /** Hang up on `l` now; `bad` backs its slot off (a failed or abused handshake). */
+  /**
+   * Hang up on `l` now; `bad` (a failed handshake or a broken protocol) backs its slot off, so a
+   * misbehaving browser can't reconnect and repeat at once.
+   */
   const drop = (l: Link, bad = false) => {
     if (bad) {
-      const ms = nextBackoff(backoff.get(l.c.remoteId)?.ms)
-      backoff.set(l.c.remoteId, { until: now() + ms, ms })
+      backoff.set(l.c.remoteId, nextBackoff(backoff.get(l.c.remoteId), now()))
     }
     l.dropped = true
     l.c.close()
@@ -262,7 +265,7 @@ export function createPadSession(o: SessionOptions): PadSession {
     }, HANDSHAKE_MS)
     c.onClose(() => gone(l))
     c.onMessage((m) => {
-      l.inbox = l.inbox.then(() => receive(l, m)).catch(() => drop(l))
+      l.inbox = l.inbox.then(() => receive(l, m)).catch(() => drop(l, true))
     })
     sendWire(l, () => [{ type: 'hi', v: 1, nonce: l.nonce }])
   }
@@ -277,7 +280,7 @@ export function createPadSession(o: SessionOptions): PadSession {
 
   const receive = async (l: Link, m: unknown) => {
     if (l.dropped || !running) return
-    if (!isWire(m)) return drop(l, !l.proven)
+    if (!isWire(m)) return drop(l, true)
     switch (m.type) {
       case 'hi':
         return onHi(l, m.nonce)
@@ -310,12 +313,11 @@ export function createPadSession(o: SessionOptions): PadSession {
   }
 
   const onProof = async (l: Link, proof: string) => {
-    if (l.theirNonce === null || l.proven) return drop(l, !l.proven)
+    if (l.theirNonce === null || l.proven) return drop(l, true)
     const ok = await checkProof(secrets, proof, proofParams(l))
     if (l.dropped || !running) return
     if (!ok) return drop(l, true)
     l.proven = true
-    backoff.delete(l.c.remoteId)
     let ownerSig: string | undefined
     if (!held && o.ownerKey && iAmOwner) {
       ownerSig = await signOwner(o.ownerKey, {
@@ -337,10 +339,10 @@ export function createPadSession(o: SessionOptions): PadSession {
     try {
       inner = JSON.parse(dec.decode(await open(secrets, s)))
     } catch {
-      return drop(l)
+      return drop(l, true)
     }
     if (l.dropped || !running) return
-    if (!isInner(inner)) return drop(l)
+    if (!isInner(inner)) return drop(l, true)
     return onInner(l, inner)
   }
 
@@ -434,7 +436,7 @@ export function createPadSession(o: SessionOptions): PadSession {
       sv = fromB64url(svText)
       theirs = Y.decodeStateVector(sv)
     } catch {
-      return drop(l)
+      return drop(l, true)
     }
     // Over the cap nothing is shared; answered once back under.
     if (tooLarge) {
@@ -459,26 +461,26 @@ export function createPadSession(o: SessionOptions): PadSession {
       update = fromB64url(text)
       ok = size.fits(update)
     } catch {
-      return drop(l)
+      return drop(l, true)
     }
     if (!ok) return refuse(l)
     try {
       Y.applyUpdate(doc, update, l)
     } catch {
-      return drop(l)
+      return drop(l, true)
     }
     // Missing pieces this update builds on: don't trust what we have, ask again.
     if (doc.store.pendingStructs !== null || doc.store.pendingDs !== null) askSync(l)
   }
 
   const onDocUpdate = (update: Uint8Array, origin: unknown) => {
-    size.grew(update)
+    const over = size.grew(update)
     if (!running || held || expired) return
     if (isLink.has(origin as object)) {
       // A peer's update: pass it on to everyone else.
       return broadcast({ type: 'update', update: toB64url(update) }, origin as Link)
     }
-    if (size.over()) {
+    if (over) {
       if (!tooLarge) {
         tooLarge = true
         o.onTooLarge()
@@ -534,13 +536,13 @@ export function createPadSession(o: SessionOptions): PadSession {
     try {
       update = fromB64url(text)
     } catch {
-      return drop(l)
+      return drop(l, true)
     }
     if (update.byteLength > MAX_AWARE_BYTES) return
     try {
       applyAwarenessUpdate(awareness, update, l)
     } catch {
-      drop(l)
+      drop(l, true)
     }
   }
 
@@ -597,8 +599,9 @@ export function createPadSession(o: SessionOptions): PadSession {
       refresh()
     },
     stop() {
-      if (!running) return
-      shutdown()
+      // Also before start(): a later start() then does nothing.
+      started = true
+      if (running) shutdown()
       refresh()
     },
     status: () => status,
