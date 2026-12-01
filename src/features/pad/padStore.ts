@@ -144,19 +144,15 @@ export function loadPadHost(): Promise<PadHost> {
 }
 
 /**
- * Stop, leave and forget for start-up code (closing the pads of trashed notes): stop and leave
- * load the pad host; forget only touches storage, so dropping an ended pad loads nothing.
+ * Stop, leave and dropDoc for start-up code (closing the pads of trashed notes): stop and leave
+ * load the pad host; dropDoc only touches storage, so it loads padsRepo alone.
  */
-export const lazyPadHost: Pick<PadHost, 'stop' | 'leave' | 'forget'> = {
+export const lazyPadHost: Pick<PadHost, 'stop' | 'leave' | 'dropDoc'> = {
   stop: (padId) => loadPadHost().then((h) => h.stop(padId)),
   leave: (padId) => loadPadHost().then((h) => h.leave(padId)),
-  forget: async (padId) => {
-    if (host) return host.forget(padId)
+  dropDoc: async (padId) => {
+    if (host) return host.dropDoc(padId)
     const db = deps?.db
-    // As padsRepo's deleteEndedPad, kept here so start-up code doesn't take in padsRepo.
-    if (db)
-      await db.transaction('rw', db.pads, async () => {
-        if ((await db.pads.get(padId))?.state !== 'live') await db.pads.delete(padId)
-      })
+    if (db) await import('./padsRepo').then((m) => m.dropEndedPadDoc(db, padId))
   },
 }

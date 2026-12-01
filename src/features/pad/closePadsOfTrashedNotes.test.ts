@@ -1,9 +1,14 @@
+import { act, render } from '@testing-library/react'
+import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakeLocks } from '../../../tests/tabs'
 import type { NotePad } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
 import { TRASH_UNDO_MS, toastStore } from '../../ui/toast'
+import { Toaster } from '../../ui/Toaster'
+import type { LockManagerLike } from '../share/host'
 import { trashUndoKey, trashWithUndo } from '../sidebar/trashWithUndo'
-import { closePadsOfTrashedNotes } from './closePadsOfTrashedNotes'
+import { closePadsOfTrashedNotes, UNDO_SYNC_GRACE_MS } from './closePadsOfTrashedNotes'
 
 const OWNER: NotePad = { id: 'pad-1', role: 'owner', state: 'live' }
 const GUEST: NotePad = { id: 'pad-2', role: 'guest', state: 'live' }
@@ -12,18 +17,18 @@ function fakeHost() {
   return {
     stop: vi.fn(async (_id: string) => {}),
     leave: vi.fn(async (_id: string) => {}),
-    forget: vi.fn(async (_id: string) => {}),
+    dropDoc: vi.fn(async (_id: string) => {}),
   }
 }
 
 const offs: (() => void)[] = []
 
-function setup(pad?: NotePad) {
+function setup(pad?: NotePad, locks: LockManagerLike | null = null) {
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote({ content: 'pad text', pad })
   const host = fakeHost()
-  offs.push(closePadsOfTrashedNotes(store, host))
+  offs.push(closePadsOfTrashedNotes(store, host, Date.now, locks))
   return { store, s, id, host }
 }
 
@@ -97,15 +102,15 @@ describe('closePadsOfTrashedNotes', () => {
     expect(host.stop).not.toHaveBeenCalled()
   })
 
-  it('deleting for good closes at once, and drops what is stored of the pad', async () => {
+  it('deleting for good closes at once, then drops the pad’s stored text', async () => {
     const { s, id, host } = setup(OWNER)
     s().trashNote(id)
     s().purgeNote(id)
     await vi.advanceTimersByTimeAsync(0)
     expect(host.stop).toHaveBeenCalledWith('pad-1')
-    expect(host.forget).toHaveBeenCalledWith('pad-1')
+    expect(host.dropDoc).toHaveBeenCalledWith('pad-1')
     expect(host.stop.mock.invocationCallOrder[0]).toBeLessThan(
-      host.forget.mock.invocationCallOrder[0],
+      host.dropDoc.mock.invocationCallOrder[0],
     )
     // Not again when the Undo window would have ended.
     await vi.advanceTimersByTimeAsync(TRASH_UNDO_MS)
@@ -142,7 +147,7 @@ describe('closePadsOfTrashedNotes', () => {
     expect(host.leave).toHaveBeenCalledWith('pad-2')
   })
 
-  it('an ended pad has nothing to close; deleted for good, its stored close goes', async () => {
+  it('an ended pad has nothing to close; deleted for good, its close stays but its text goes', async () => {
     const closed: NotePad = { ...OWNER, state: 'closed', endedAt: 1 }
     const { s, id, host } = setup(closed)
     const left = s().newNote({ content: 'left', pad: { ...GUEST, state: 'left', endedAt: 1 } })
@@ -153,8 +158,8 @@ describe('closePadsOfTrashedNotes', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(host.stop).not.toHaveBeenCalled()
     expect(host.leave).not.toHaveBeenCalled()
-    expect(host.forget).toHaveBeenCalledTimes(1)
-    expect(host.forget).toHaveBeenCalledWith('pad-1')
+    expect(host.dropDoc).toHaveBeenCalledTimes(1)
+    expect(host.dropDoc).toHaveBeenCalledWith('pad-1')
   })
 
   it('asks nothing of the pad host for notes that were never pads', async () => {
@@ -166,7 +171,7 @@ describe('closePadsOfTrashedNotes', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(host.stop).not.toHaveBeenCalled()
     expect(host.leave).not.toHaveBeenCalled()
-    expect(host.forget).not.toHaveBeenCalled()
+    expect(host.dropDoc).not.toHaveBeenCalled()
   })
 
   it('at start, a pad note left in Trash closes once its window has ended', async () => {
@@ -180,12 +185,38 @@ describe('closePadsOfTrashedNotes', () => {
       }),
     )
     const host = fakeHost()
-    offs.push(closePadsOfTrashedNotes(store, host))
+    offs.push(closePadsOfTrashedNotes(store, host, Date.now, null))
     await vi.advanceTimersByTimeAsync(0)
     expect(host.stop).toHaveBeenCalledWith('pad-1')
     expect(host.leave).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(TRASH_UNDO_MS - 3000)
     expect(host.leave).toHaveBeenCalledWith('pad-2')
+  })
+
+  it('a delete during a leave under way doesn’t leave again', async () => {
+    const { s, id, host } = setup(GUEST)
+    let done = () => {}
+    host.leave.mockImplementationOnce(() => new Promise<void>((r) => (done = r)))
+    s().trashNote(id)
+    await vi.advanceTimersByTimeAsync(TRASH_UNDO_MS)
+    expect(host.leave).toHaveBeenCalledTimes(1)
+    s().purgeNote(id)
+    await vi.advanceTimersByTimeAsync(0)
+    done()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(host.leave).toHaveBeenCalledTimes(1)
+  })
+
+  it('the toast going away on its own, as the Toaster does it, ends the window', async () => {
+    const { id, host } = setup(OWNER)
+    const view = render(createElement(Toaster))
+    act(() => trashWithUndo(id))
+    await act(() => vi.advanceTimersByTimeAsync(TRASH_UNDO_MS - 1))
+    expect(host.stop).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    expect(toastStore.getState().toasts).toEqual([])
+    expect(host.stop).toHaveBeenCalledWith('pad-1')
+    view.unmount()
   })
 
   it('a failure to close is logged, not thrown', async () => {
@@ -207,6 +238,71 @@ describe('closePadsOfTrashedNotes', () => {
     s().purgeNote(id)
     await vi.advanceTimersByTimeAsync(0)
     expect(host.stop).not.toHaveBeenCalled()
+  })
+})
+
+describe('with several windows (Web Locks)', () => {
+  /** Another window's Undo toast showing: it holds the lock until `release`. */
+  function otherWindowHolds(locks: LockManagerLike, id: string) {
+    let release = () => {}
+    void locks.request(
+      trashUndoKey(id),
+      { mode: 'exclusive' },
+      () => new Promise<void>((r) => (release = r)),
+    )
+    return () => release()
+  }
+
+  it('the window that trashed the note holds its lock while the Undo toast shows', async () => {
+    const locks = fakeLocks()
+    const { id } = setup(OWNER, locks)
+    trashWithUndo(id)
+    await vi.advanceTimersByTimeAsync(0)
+    let free = false
+    void locks.request(trashUndoKey(id), { mode: 'exclusive' }, async () => {
+      free = true
+    })
+    await vi.advanceTimersByTimeAsync(TRASH_UNDO_MS * 2)
+    expect(free).toBe(false)
+    undoGone(id)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(free).toBe(true)
+  })
+
+  it('an Undo in the trashing window after this one’s 8 s keeps the pad live', async () => {
+    const locks = fakeLocks()
+    const { s, id, host } = setup(OWNER, locks)
+    const release = otherWindowHolds(locks, id)
+    await vi.advanceTimersByTimeAsync(0)
+    s().trashNote(id) // As sync brings it: no toast in this window.
+    await vi.advanceTimersByTimeAsync(TRASH_UNDO_MS + 5000)
+    expect(host.stop).not.toHaveBeenCalled()
+    release()
+    await vi.advanceTimersByTimeAsync(UNDO_SYNC_GRACE_MS / 2)
+    s().restoreNote(id) // The Undo arrives by sync.
+    await vi.advanceTimersByTimeAsync(UNDO_SYNC_GRACE_MS * 2)
+    expect(host.stop).not.toHaveBeenCalled()
+  })
+
+  it('no Undo there: closed once the trashing window lets go, after a moment for sync', async () => {
+    const locks = fakeLocks()
+    const { s, id, host } = setup(GUEST, locks)
+    const release = otherWindowHolds(locks, id)
+    await vi.advanceTimersByTimeAsync(0)
+    s().trashNote(id)
+    await vi.advanceTimersByTimeAsync(TRASH_UNDO_MS + 5000)
+    release()
+    await vi.advanceTimersByTimeAsync(UNDO_SYNC_GRACE_MS - 1)
+    expect(host.leave).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(host.leave).toHaveBeenCalledWith('pad-2')
+  })
+
+  it('nobody holding the lock (the trashing window closed): closed at 8 s and the moment for sync', async () => {
+    const { s, id, host } = setup(OWNER, fakeLocks())
+    s().trashNote(id)
+    await vi.advanceTimersByTimeAsync(TRASH_UNDO_MS + UNDO_SYNC_GRACE_MS + 10)
+    expect(host.stop).toHaveBeenCalledWith('pad-1')
   })
 })
 

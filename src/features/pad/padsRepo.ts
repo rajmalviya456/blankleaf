@@ -43,11 +43,18 @@ export async function deletePad(db: BlankleafDB, id: string): Promise<void> {
   await db.pads.delete(id)
 }
 
-/** Delete a pad's row unless it's live: what an ended pad of a note deleted for good left. */
-export async function deleteEndedPad(db: BlankleafDB, id: string): Promise<void> {
+/** A Yjs update with nothing in it: what `Y.encodeStateAsUpdate(new Y.Doc())` gives. */
+export const EMPTY_PAD_DOC: Uint8Array = new Uint8Array([0, 0])
+
+/**
+ * An ended pad whose note was deleted for good: its stored doc (the note's text) goes. The rest
+ * stays, so its close is still answered with until the tombstone expires. A live pad is left as
+ * it is.
+ */
+export async function dropEndedPadDoc(db: BlankleafDB, id: string): Promise<void> {
   await db.transaction('rw', db.pads, async () => {
     const row = await db.pads.get(id)
-    if (row && row.state !== 'live') await db.pads.delete(id)
+    if (row && row.state !== 'live') await db.pads.put({ ...row, ydoc: EMPTY_PAD_DOC })
   })
 }
 

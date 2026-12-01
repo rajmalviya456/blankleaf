@@ -3,6 +3,7 @@
  * (fake-indexeddb), and tabs of one browser sharing its database, channels and locks.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import * as Y from 'yjs'
 import { ChannelHub, fakeLocks } from '../../../tests/tabs'
 import { openDb, type BlankleafDB } from '../../db/db'
 import { loadAll } from '../../db/notesRepo'
@@ -16,7 +17,7 @@ import type { ShareTransport, TestTransport } from '../share/transport'
 import { startSync } from '../sync/sync'
 import { padMeta, padText } from './doc'
 import { parsePadHash, type PadLinkParts } from './link'
-import { getPad, listPads, putPad, TOMBSTONE_MS } from './padsRepo'
+import { EMPTY_PAD_DOC, getPad, listPads, putPad, TOMBSTONE_MS } from './padsRepo'
 import { closePadsOfTrashedNotes } from './closePadsOfTrashedNotes'
 import { createPadHost, type PadHost } from './padHost'
 import type { Wire } from './protocol'
@@ -593,37 +594,108 @@ describe('pad host', () => {
     expect(await listPads(owner.db)).toEqual([])
   })
 
-  it('forget drops what is stored of an ended pad, never of a live one', async () => {
+  it('dropDoc empties an ended pad’s stored doc and keeps its close; a live pad is untouched', async () => {
     const net = createMemoryTransport<Wire>()
     const owner = await openTab(browser(net))
-    const liveNote = noteWith(owner, 'live')
-    const endedNote = noteWith(owner, 'ended')
+    const liveNote = noteWith(owner, 'live text')
+    const endedNote = noteWith(owner, 'ended text')
     const live = await start(owner, liveNote)
     const ended = await start(owner, endedNote)
     await owner.host.stop(ended.padId)
-    await owner.host.forget(live.padId)
-    await owner.host.forget(ended.padId)
-    await owner.host.forget('no-such-pad')
-    expect((await getPad(owner.db, live.padId))?.state).toBe('live')
-    expect(await getPad(owner.db, ended.padId)).toBeUndefined()
-    expect(owner.host.active().map((r) => r.id)).toEqual([live.padId])
+    const before = await getPad(owner.db, live.padId)
+    await owner.host.dropDoc(live.padId)
+    await owner.host.dropDoc(ended.padId)
+    await owner.host.dropDoc('no-such-pad')
+    expect(await getPad(owner.db, live.padId)).toEqual(before)
+    const row = await getPad(owner.db, ended.padId)
+    expect(row?.close).toBeTruthy()
+    expect([...(row?.ydoc ?? [])]).toEqual([0, 0])
+    expect([...EMPTY_PAD_DOC]).toEqual([...Y.encodeStateAsUpdate(new Y.Doc())])
   })
 
-  it('an owner deleting a pad note for good closes it for the guests; nothing of it stays stored', async () => {
+  it('an owner deleting a pad note for good closes it; guests offline then learn of it after a restart', async () => {
     const net = createMemoryTransport<Wire>()
-    const owner = await openTab(browser(net))
+    const ownerBrowser = browser(net)
+    const guestBrowser = browser(net)
+    const owner = await openTab(ownerBrowser)
+    const online = await openTab(browser(net))
+    let away = await openTab(guestBrowser)
+    const noteId = noteWith(owner, 'secret pad text')
+    const { link, padId } = await start(owner, noteId)
+    const onlineNote = await joined(online, link)
+    const awayNote = await joined(away, link)
+    await vi.waitFor(() => expect(owner.host.peers(noteId)).toHaveLength(3), SLOW)
+    await away.close()
+
+    cleanups.push(closePadsOfTrashedNotes(owner.store, owner.host, Date.now, null))
+    owner.s().trashNote(noteId)
+    owner.s().purgeNote(noteId)
+    await vi.waitFor(() => expect(online.s().notes[onlineNote].pad?.state).toBe('closed'), SLOW)
+    await vi.waitFor(async () => {
+      const row = await getPad(owner.db, padId)
+      expect(row?.close).toBeTruthy()
+      expect([...(row?.ydoc ?? [])]).toEqual([0, 0])
+    }, SLOW)
+    expect(owner.host.active()).toEqual([])
+    await owner.close()
+    await online.close()
+
+    // The owner's browser starts again: no note, and the close is still answered with.
+    const later = await openTab(ownerBrowser)
+    await later.host.resume()
+    expect(later.s().notes[noteId]).toBeUndefined()
+    away = await openTab(guestBrowser)
+    await away.host.resume()
+    await vi.waitFor(() => expect(away.s().notes[awayNote].pad?.state).toBe('closed'), SLOW)
+    const stored = await getPad(later.db, padId)
+    expect([...(stored?.ydoc ?? [])]).toEqual([0, 0])
+    expect(new TextDecoder().decode(stored?.ydoc)).not.toContain('secret')
+  })
+
+  it('a pad whose note was deleted for good while its stop didn’t get through closes on restart', async () => {
+    const net = createMemoryTransport<Wire>()
+    const ownerBrowser = browser(net)
+    const owner = await openTab(ownerBrowser)
     const guest = await openTab(browser(net))
     const noteId = noteWith(owner, 'pad')
     const { link, padId } = await start(owner, noteId)
     const guestNote = await joined(guest, link)
     await vi.waitFor(() => expect(owner.host.status(noteId)?.s).toBe('live'), SLOW)
-    const off = closePadsOfTrashedNotes(owner.store, owner.host)
-    cleanups.push(off)
+    // Deleted with no stop at all (the tab closed before it could run, say).
     owner.s().trashNote(noteId)
     owner.s().purgeNote(noteId)
+    expect((await getPad(owner.db, padId))?.state).toBe('live')
+    await owner.close()
+
+    const later = await openTab(ownerBrowser)
+    await later.host.resume()
+    await vi.waitFor(
+      async () => expect((await getPad(later.db, padId))?.state).toBe('closed'),
+      SLOW,
+    )
+    expect(later.host.active()).toEqual([])
+    expect([...((await getPad(later.db, padId))?.ydoc ?? [])]).toEqual([0, 0])
     await vi.waitFor(() => expect(guest.s().notes[guestNote].pad?.state).toBe('closed'), SLOW)
-    await vi.waitFor(async () => expect(await getPad(owner.db, padId)).toBeUndefined(), SLOW)
-    expect(owner.host.active()).toEqual([])
+  })
+
+  it('a guest whose copy was deleted for good while its leave didn’t get through leaves on restart', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const guestBrowser = browser(net)
+    const guest = await openTab(guestBrowser)
+    const noteId = noteWith(owner, 'pad')
+    const { link, padId } = await start(owner, noteId)
+    const guestNote = await joined(guest, link)
+    await vi.waitFor(() => expect(owner.host.status(noteId)?.s).toBe('live'), SLOW)
+    guest.s().trashNote(guestNote)
+    guest.s().purgeNote(guestNote)
+    await guest.close()
+
+    const later = await openTab(guestBrowser)
+    await later.host.resume()
+    await vi.waitFor(async () => expect(await getPad(later.db, padId)).toBeUndefined(), SLOW)
+    expect(later.host.active()).toEqual([])
+    expect(owner.s().notes[noteId].pad?.state).toBe('live')
   })
 
   it('resume drops tombstones past 30 days and serves the rest', async () => {

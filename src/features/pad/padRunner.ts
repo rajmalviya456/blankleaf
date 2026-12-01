@@ -24,7 +24,14 @@ import { restorePadSecrets, signClose, type CloseMsg } from './crypto'
 import { loadPadDoc, padText } from './doc'
 import type { PadLinkParts } from './link'
 import { mirrorPad } from './noteMirror'
-import { deletePad, getPad, TOMBSTONE_MS, tombstoneExpired, updatePad } from './padsRepo'
+import {
+  deletePad,
+  dropEndedPadDoc,
+  getPad,
+  TOMBSTONE_MS,
+  tombstoneExpired,
+  updatePad,
+} from './padsRepo'
 import type { Wire } from './protocol'
 import { createPadSession, type PadPeer, type PadSession, type PadStatus } from './session'
 import { timerAt } from './sessionParts'
@@ -450,6 +457,11 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     if (live) await recover()
     if (disposed) return
     if (live) await adoptNote()
+    // Its note was deleted for good, but the stop or leave for it never got through (the tab
+    // closed first, say): done now, rather than serving the pad live again.
+    const orphan =
+      live && !s().notes[row.noteId] && !(await d.db.notes.get(row.noteId).catch(() => 'unknown'))
+    if (disposed) return
     nowHolding()
     if (disposed) return
     session = createPadSession({
@@ -488,6 +500,10 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
       pending.delete(id)
       perform(p.op).then(p.resolve, p.reject)
     }
+    if (orphan)
+      perform(row.role === 'owner' ? 'stop' : 'leave')
+        .then(() => dropEndedPadDoc(d.db, padId))
+        .catch((e: unknown) => console.error('Blankleaf: couldn’t close a deleted note’s pad', e))
     await session.start()
     if (disposed) return
     publish()

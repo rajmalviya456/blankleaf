@@ -21,7 +21,7 @@ vi.mock('./padHost', () => ({
       getName: () => 'Ada',
       stop: async (id: string) => void fakes.calls.push(`stop ${id}`),
       leave: async (id: string) => void fakes.calls.push(`leave ${id}`),
-      forget: async (id: string) => void fakes.calls.push(`forget ${id}`),
+      dropDoc: async (id: string) => void fakes.calls.push(`dropDoc ${id}`),
     }
   },
 }))
@@ -90,29 +90,32 @@ describe('padStore', () => {
     expect(fakes.loader).toBeNull()
   })
 
-  it('the lazy host loads the pad code to stop or leave, never just to forget', async () => {
-    const rows = new Map([
-      ['p0', { state: 'closed' }],
-      ['live', { state: 'live' }],
+  it('the lazy host loads the pad code to stop or leave, never just to drop a doc', async () => {
+    const rows = new Map<string, { id: string; state: string; ydoc: Uint8Array }>([
+      ['p0', { id: 'p0', state: 'closed', ydoc: new Uint8Array([1, 2, 3]) }],
+      ['live', { id: 'live', state: 'live', ydoc: new Uint8Array([4]) }],
     ])
     const db = {
       pads: {
         get: async (id: string) => rows.get(id),
-        delete: async (id: string) => void rows.delete(id),
+        put: async (row: { id: string; state: string; ydoc: Uint8Array }) =>
+          void rows.set(row.id, row),
       },
       transaction: async (_mode: string, _table: unknown, f: () => Promise<void>) => f(),
     } as unknown as BlankleafDB
     configurePads({ ...deps(), db })
-    await lazyPadHost.forget('p0')
-    await lazyPadHost.forget('live')
-    await lazyPadHost.forget('none')
-    expect([...rows.keys()]).toEqual(['live'])
+    await lazyPadHost.dropDoc('p0')
+    await lazyPadHost.dropDoc('live')
+    await lazyPadHost.dropDoc('none')
+    expect([...rows.get('p0')!.ydoc]).toEqual([0, 0])
+    expect([...rows.get('live')!.ydoc]).toEqual([4])
+    expect(rows.has('none')).toBe(false)
     expect(fakes.created).toHaveLength(0)
     await lazyPadHost.stop('p1')
     expect(fakes.created).toHaveLength(1)
     await lazyPadHost.leave('p2')
-    await lazyPadHost.forget('p3')
-    expect(fakes.calls).toEqual(['stop p1', 'leave p2', 'forget p3'])
+    await lazyPadHost.dropDoc('p3')
+    expect(fakes.calls).toEqual(['stop p1', 'leave p2', 'dropDoc p3'])
     expect(fakes.created).toHaveLength(1)
   })
 
