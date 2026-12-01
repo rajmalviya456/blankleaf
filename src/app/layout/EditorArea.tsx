@@ -73,9 +73,10 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
     [noteId],
   )
   // A guest's copy of an ended pad is read-only; a live pad's boxes wait until it runs here.
-  const editable = usePadAllowsEdits(noteId)
+  const pad = useAppStore((s) => s.notes[noteId]?.pad)
+  const editable = usePadAllowsEdits(noteId, pad)
   const toggle = editable ? onToggleTask : undefined
-  const padLive = useAppStore((s) => s.notes[noteId]?.pad?.state === 'live')
+  const padLive = pad?.state === 'live'
   const hintId = useId()
   const fontSize = useNoteFontSize(noteId)
   const chunked = source.length > CHUNKED_CHARS && canChunk(source)

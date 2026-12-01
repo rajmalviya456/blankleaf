@@ -5,11 +5,13 @@
  *
  * Wiring (padStore.ts): `setPadCollabLoader(async () => padCollabSource(await loadPadHost()))`,
  * with `padCollabSource` from padEditor.ts, imported dynamically.
+ *
+ * It doesn't read the app store either (callers pass the note's pad): kept free of it, the
+ * start-up code splits into fewer files (spec §7.6).
  */
 import type { Extension } from '@codemirror/state'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { NotePad } from '../../domain/types'
-import { getStore, useAppStore } from '../../store/store'
 
 /** Why a guest's copy of an ended pad can't be changed, wherever that is said. */
 export const PAD_COPY_READ_ONLY = 'This pad copy is read-only.'
@@ -127,18 +129,18 @@ function allowsEdits(
   return pad.role === 'owner'
 }
 
-/** `usePadAllowsEdits` at this moment, outside React. */
-export function padAllowsEditsNow(noteId: string): boolean {
-  return allowsEdits(getStore().getState().notes[noteId]?.pad, loaded, noteId)
+/** `usePadAllowsEdits` at this moment, outside React. `pad` is the note's pad now. */
+export function padAllowsEditsNow(noteId: string, pad: NotePad | undefined): boolean {
+  return allowsEdits(pad, loaded, noteId)
 }
 
 /**
  * Whether the note's text may be changed outside its editor (a box ticked in the preview, a
  * version restored). Not a guest's copy of a closed or left pad, which is read-only; and a live
  * pad only while it runs in this tab, so the change reaches the pad rather than only this note.
+ * `pad` is the note's pad, as the store has it.
  */
-export function usePadAllowsEdits(noteId: string | null): boolean {
-  const pad = useAppStore((s) => (noteId ? s.notes[noteId]?.pad : undefined))
+export function usePadAllowsEdits(noteId: string | null, pad: NotePad | undefined): boolean {
   const live = pad?.state === 'live'
   const source = usePadSource(live)
   const running = useSyncExternalStore(

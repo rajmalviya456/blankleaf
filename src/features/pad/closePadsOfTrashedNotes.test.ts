@@ -162,6 +162,18 @@ describe('closePadsOfTrashedNotes', () => {
     expect(host.dropDoc).toHaveBeenCalledWith('pad-1')
   })
 
+  it('started late, a pad note seen before and gone since was deleted meanwhile', async () => {
+    const store = initStore(createAppStore())
+    const host = fakeHost()
+    const seen = { gone: noteStub('gone', OWNER), left: noteStub('left', GUEST) }
+    store.getState().newNote({ content: 'still here' })
+    offs.push(closePadsOfTrashedNotes(store, host, Date.now, null, seen))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(host.stop).toHaveBeenCalledWith('pad-1')
+    expect(host.dropDoc).toHaveBeenCalledWith('pad-1')
+    expect(host.leave).toHaveBeenCalledWith('pad-2')
+  })
+
   it('asks nothing of the pad host for notes that were never pads', async () => {
     const { s, id, host } = setup()
     s().updateContent(id, 'edited')
@@ -303,6 +315,24 @@ describe('with several windows (Web Locks)', () => {
     s().trashNote(id)
     await vi.advanceTimersByTimeAsync(TRASH_UNDO_MS + UNDO_SYNC_GRACE_MS + 10)
     expect(host.stop).toHaveBeenCalledWith('pad-1')
+  })
+
+  it('started late (its code loads once a note has a pad): an Undo toast already up holds the window', async () => {
+    const locks = fakeLocks()
+    const store = initStore(createAppStore())
+    const id = store.getState().newNote({ content: 'pad text', pad: OWNER })
+    trashWithUndo(id)
+    offs.push(closePadsOfTrashedNotes(store, fakeHost(), Date.now, locks))
+    await vi.advanceTimersByTimeAsync(0)
+    let free = false
+    void locks.request(trashUndoKey(id), { mode: 'exclusive' }, async () => {
+      free = true
+    })
+    await vi.advanceTimersByTimeAsync(TRASH_UNDO_MS * 2)
+    expect(free).toBe(false)
+    undoGone(id)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(free).toBe(true)
   })
 })
 

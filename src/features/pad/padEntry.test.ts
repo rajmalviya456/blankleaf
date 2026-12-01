@@ -2,6 +2,7 @@ import { buildShareLink } from '../share/link'
 import { takeShareEntry } from '../share/shareEntry'
 import { buildPadLink, parsePadHash } from './link'
 import { forgetPadEntry, takePadEntry } from './padEntry'
+import { mayJoinPad } from './padEntryGate'
 
 const goTo = (url: string) => history.replaceState(null, '', url)
 const here = () => location.pathname + location.search + location.hash
@@ -97,5 +98,21 @@ describe('takePadEntry', () => {
     expect(takePadEntry()).toEqual(parsePadHash(hash))
     expect(takePadEntry()).toBeNull()
     expect(() => forgetPadEntry()).not.toThrow()
+  })
+})
+
+describe('mayJoinPad', () => {
+  it('only a pad link, or one this tab was joining, loads the link reader', () => {
+    expect(mayJoinPad()).toBe(false)
+    goTo(`/blankleaf/${shareHash()}`)
+    expect(mayJoinPad()).toBe(false)
+    const hash = padHash()
+    goTo(`/blankleaf/${hash}`)
+    expect(mayJoinPad()).toBe(true)
+    takePadEntry()
+    // Out of the address bar, it waits in this tab.
+    expect(mayJoinPad()).toBe(true)
+    forgetPadEntry()
+    expect(mayJoinPad()).toBe(false)
   })
 })

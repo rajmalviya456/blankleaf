@@ -1,6 +1,7 @@
 /**
- * Which pad link, if any, this page load joins (spec §6.2). Small and loaded with the app: the
- * join view itself (JoinPadView.tsx), Yjs and PeerJS load only when there is one to join.
+ * Which pad link, if any, this page load joins (spec §6.2). Loaded before the app only when
+ * padEntryGate.ts says there may be one; the join view itself (JoinPadView.tsx), Yjs and PeerJS
+ * load only when there is one to join.
  *
  * The link's key leaves the address bar as soon as it's read. Until the guest joins or cancels it
  * waits in this tab's session storage instead, so a reload comes back to the join view, as a
@@ -8,9 +9,9 @@
  */
 import { SHARE_HASH_PREFIX } from '../share/link'
 import { forgetShare } from '../share/shareEntry'
-import { parsePadHash, PAD_HASH_PREFIX, type PadLinkParts } from './link'
+import { parsePadHash, type PadLinkParts } from './link'
+import { PAD_ENTRY, PAD_HASH_PREFIX } from './padEntryGate'
 
-const PAD_ENTRY = 'blankleaf:pad-entry'
 /** Opening the app for something else (text shared into it, a home-screen shortcut). */
 const LAUNCH_PARAMS = ['title', 'text', 'url', 'shortcut']
 

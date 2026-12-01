@@ -9,8 +9,9 @@
  * learn of the trash through sync, and have no toast) wait for that lock, then a moment for the
  * Undo to reach them, before closing. Without Web Locks they close when the 8 s are up.
  *
- * Part of the start-up code: given `lazyPadHost` (padStore.ts), the pad code loads only once a
- * trashed or deleted note has a live pad to close.
+ * Not part of the start-up code: closePadsLazily.ts starts it once a note has a pad. Given
+ * `lazyPadHost` (padStore.ts), the pad host loads only once a trashed or deleted note has a live
+ * pad to close.
  */
 import type { StoreApi } from 'zustand'
 import type { Note, NotePad } from '../../domain/types'
@@ -41,6 +42,8 @@ export function closePadsOfTrashedNotes(
   host: Host,
   now: () => number = Date.now,
   locks: LockManagerLike | null = browserLocks(),
+  /** The notes as they were before this started: those gone since count as deleted. */
+  seen: Record<string, Note> = {},
 ): () => void {
   const phases = new Map<string, Phase>()
   /** This window's Undo toasts: let go of to end the lock. */
@@ -138,7 +141,9 @@ export function closePadsOfTrashedNotes(
     })
   }
 
-  for (const note of Object.values(store.getState().notes)) look(note)
+  const notes = store.getState().notes
+  for (const id in seen) if (!notes[id]) deleted(seen[id])
+  for (const note of Object.values(notes)) look(note)
   const offStore = store.subscribe((s, prev) => {
     if (s.notes === prev.notes) return
     for (const id in s.notes) {
@@ -149,11 +154,14 @@ export function closePadsOfTrashedNotes(
     }
     for (const id in prev.notes) if (!s.notes[id]) deleted(prev.notes[id])
   })
-  const offToasts = toastStore.subscribe(() => {
+  const onToasts = () => {
     for (const id of phases.keys()) if (undoShowing(id)) hold(id)
     for (const id of [...holding.keys()]) if (!undoShowing(id)) unhold(id)
     for (const [id, p] of [...phases]) if (p.t === 'held' && !undoShowing(id)) due(id, false)
-  })
+  }
+  const offToasts = toastStore.subscribe(onToasts)
+  // An Undo toast that showed before this started.
+  onToasts()
   return () => {
     stopped = true
     offStore()

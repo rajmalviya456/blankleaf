@@ -49,7 +49,7 @@ export function HistoryDialog() {
   const db = getActiveDb()
   // A guest's copy of an ended pad is read-only; a live pad takes a restore once it runs here, so
   // the restored text reaches everyone in it rather than only this note.
-  const editable = usePadAllowsEdits(noteId)
+  const editable = usePadAllowsEdits(noteId, note?.pad)
 
   useEffect(() => {
     if (!noteId || !db) return
@@ -95,7 +95,8 @@ export function HistoryDialog() {
       action: {
         label: 'Undo',
         run: () => {
-          if (padAllowsEditsNow(noteId)) getStore().getState().updateContent(noteId, before)
+          if (padAllowsEditsNow(noteId, getStore().getState().notes[noteId]?.pad))
+            getStore().getState().updateContent(noteId, before)
           else
             toast(
               getStore().getState().notes[noteId]?.pad?.state === 'live'

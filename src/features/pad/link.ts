@@ -1,6 +1,7 @@
 import { fromB64url, toB64url } from '../share/b64'
+import { PAD_HASH_PREFIX } from './padEntryGate'
 
-export const PAD_HASH_PREFIX = '#/p/'
+export { PAD_HASH_PREFIX }
 const KEY_BYTES = 32
 const PUB_BYTES = 32
 

@@ -12,16 +12,15 @@ import {
 } from './features/launch/launch'
 import { setupPwa } from './pwa'
 import { startSync, type Sync } from './features/sync/sync'
-import { createShareHost } from './features/share/host'
+import { lazyShareHost } from './features/share/lazyShareHost'
 import { SHARE_HASH_PREFIX } from './features/share/link'
-import { pickTransport } from './features/share/pickTransport'
 import { takeShareEntry } from './features/share/shareEntry'
 import { showShareLoadFailed } from './features/share/shareLoadFailed'
 import { setShareHost } from './features/share/shareStore'
-import { closePadsOfTrashedNotes } from './features/pad/closePadsOfTrashedNotes'
+import { closePadsLazily } from './features/pad/closePadsLazily'
 import { configurePads, lazyPadHost } from './features/pad/padStore'
-import { PAD_HASH_PREFIX, type PadLinkParts } from './features/pad/link'
-import { takePadEntry } from './features/pad/padEntry'
+import type { PadLinkParts } from './features/pad/link'
+import { mayJoinPad, PAD_HASH_PREFIX } from './features/pad/padEntryGate'
 import { stopSharesOfDeletedNotes } from './features/share/stopSharesOfDeletedNotes'
 import { setPersistentStorageStatus } from './lib/storageStatus'
 import { applySettingsToDocument, savedTheme, systemPrefersDark } from './lib/theme'
@@ -65,22 +64,21 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
     // Unsaved words of a window that closed too soon, just replayed: the windows open take them in.
     sync?.announceWrites(boot.replayed)
     registerStorage(boot.db, persistence, sync ? () => sync?.announceCleared() : null)
-    // Link sharing: resume serving any shares that are still running (PeerJS loads only then).
-    const shareHost = createShareHost({
-      db: boot.db,
-      transport: pickTransport(),
-      appUrl: new URL(import.meta.env.BASE_URL, location.origin).href,
-    })
+    const db = boot.db
+    const appUrl = new URL(import.meta.env.BASE_URL, location.origin).href
+    // Link sharing: resume serving any shares that are still running. Its code loads just after
+    // the app (PeerJS only once a share is served).
+    const shareHost = lazyShareHost(() =>
+      Promise.all([import('./features/share/host'), import('./features/share/pickTransport')]).then(
+        ([{ createShareHost }, { pickTransport }]) =>
+          createShareHost({ db, transport: pickTransport(), appUrl }),
+      ),
+    )
     setShareHost(shareHost)
     // Live pads: their code (Yjs, PeerJS) loads only when a pad is started, joined or opened.
-    configurePads({
-      db: boot.db,
-      store,
-      persistence,
-      appUrl: new URL(import.meta.env.BASE_URL, location.origin).href,
-    })
-    // Trashed or deleted pad notes close their pads (the pad code loads only for one that has).
-    closePadsOfTrashedNotes(store, lazyPadHost)
+    configurePads({ db, store, persistence, appUrl })
+    // Trashed or deleted pad notes close their pads (its code loads once a note has a pad).
+    closePadsLazily(store, lazyPadHost)
     stopSharesOfDeletedNotes(store, shareHost)
     // A locked note's earlier versions or links that couldn't go before (storage full, a
     // crash mid-lock): try again at every start, before anything serves them.
@@ -92,7 +90,6 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
       )
     void shareHost.resume()
     // Its code loads after the app: the first save comes later anyway.
-    const db = boot.db
     void import('./features/backup/folderBackup').then((m) => m.startFolderBackup(store, db))
     // Backup and import load after the app is up, so a click on them doesn't wait.
     preloadBackupActions()
@@ -130,8 +127,19 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
  */
 async function main() {
   // A pad link (#/p/…) boots the app, then asks to join: the pad becomes one of the guest's notes.
-  const pad = takePadEntry()
-  const share = pad ? null : takeShareEntry()
+  // Reading it loads only when there may be one.
+  let padUnloaded = false
+  const pad = mayJoinPad()
+    ? await import('./features/pad/padEntry').then(
+        (m) => m.takePadEntry(),
+        (e: unknown) => {
+          console.error('Blankleaf: the pad link reader failed to load', e)
+          padUnloaded = true
+          return null
+        },
+      )
+    : null
+  const share = pad || padUnloaded ? null : takeShareEntry()
   if (!share) {
     const shared = takeSharedNote()
     const shortcut = takeLaunchShortcut()
@@ -139,6 +147,7 @@ async function main() {
     if (shortcut) runLaunchShortcut(shortcut, getStore())
     openLaunchedFiles()
     if (pad) openJoinPad(pad)
+    else if (padUnloaded) padLinkFailed()
     return
   }
   // The person's own theme, without saving anything: their settings load only if they open the app.
@@ -163,9 +172,13 @@ function openJoinPad(entry: PadLinkParts | 'invalid') {
     (m) => m.showJoinPad(entry),
     (e: unknown) => {
       console.error('Blankleaf: the join view failed to load', e)
-      toast('Couldn’t open the live pad link. Reload the page to try again.', { tone: 'error' })
+      padLinkFailed()
     },
   )
+}
+
+function padLinkFailed() {
+  toast('Couldn’t open the live pad link. Reload the page to try again.', { tone: 'error' })
 }
 
 // A share or pad link pasted into an already-open Blankleaf tab only changes the hash; reload so
