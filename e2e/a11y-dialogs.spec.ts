@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { editor, openApp, settle, startingWith } from './helpers'
+import { editor, openApp, scanner, settle, startingWith } from './helpers'
 
 // Every dialog and panel, opened the way a person would, scanned for any WCAG 2.2 AA or
 // best-practice problem (not only serious ones), in both themes. Each with what it opens: the
@@ -28,9 +27,8 @@ const OPENS = new Map(COMMANDS)
 
 async function violations(page: Page) {
   // CodeMirror's scroller holds the focusable contenteditable, which axe doesn't count.
-  const results = await new AxeBuilder({ page })
+  const results = await scanner(page, ['scrollable-region-focusable'])
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-    .disableRules(['scrollable-region-focusable'])
     .analyze()
   return results.violations.map(
     (v) =>

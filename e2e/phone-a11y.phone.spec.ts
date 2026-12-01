@@ -1,11 +1,8 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { noteBar, openPhoneApp } from './helpers'
+import { noteBar, openPhoneApp, scanner } from './helpers'
 
 const serious = async (page: Page) =>
-  (
-    await new AxeBuilder({ page }).disableRules(['scrollable-region-focusable']).analyze()
-  ).violations
+  (await scanner(page, ['scrollable-region-focusable']).analyze()).violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map(
       (v) =>

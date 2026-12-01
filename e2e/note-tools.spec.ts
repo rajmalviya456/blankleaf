@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { editor, newNote, openApp, statusBar } from './helpers'
+import { editor, newNote, openApp, scanner, statusBar } from './helpers'
 
 test('version history: bring back earlier text, then undo the restore', async ({ page }) => {
   await page.clock.install()
@@ -17,7 +16,7 @@ test('version history: bring back earlier text, then undo the restore', async ({
   await older.click()
   await expect(dialog.getByLabel('Version text')).toHaveText('first draft')
 
-  const axe = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+  const axe = await scanner(page).include('[role="dialog"]').analyze()
   expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual(
     [],
   )

@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { newNote, openApp } from './helpers'
 
-// Safari has no folder access (showDirectoryPicker), so it never offers a folder: nothing to test.
-test.skip(({ browserName }) => browserName === 'webkit', 'Safari has no showDirectoryPicker')
+// Only Chromium browsers have folder access (showDirectoryPicker). Safari and Firefox never offer
+// a folder, so there is nothing to test there.
+test.skip(({ browserName }) => browserName !== 'chromium', 'Only Chromium has showDirectoryPicker')
 
 test.beforeEach(async ({ context }) => {
   // A real folder handle, from the browser's private file system.

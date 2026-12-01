@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { openApp } from './helpers'
+import { openApp, scanner } from './helpers'
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`no serious axe violations on main screen (${scheme})`, async ({ page }) => {
@@ -11,9 +10,7 @@ for (const scheme of ['light', 'dark'] as const) {
       .getByRole('button', { name: 'Notes' })
       .click()
     // CodeMirror's scroller holds the focusable contenteditable, which axe doesn't count.
-    const results = await new AxeBuilder({ page })
-      .disableRules(['scrollable-region-focusable'])
-      .analyze()
+    const results = await scanner(page, ['scrollable-region-focusable']).analyze()
     const serious = results.violations.filter(
       (v) => v.impact === 'serious' || v.impact === 'critical',
     )

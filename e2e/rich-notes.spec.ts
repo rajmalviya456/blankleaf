@@ -46,10 +46,17 @@ test('draws math, and leaves prices alone', async ({ page }) => {
 })
 
 test('the diagram library isn’t downloaded until a note needs it', async ({ page }) => {
+  // The Welcome note has a diagram, and draws it once the page settles: start from a later visit,
+  // without it.
+  await openApp(page)
+  await page.locator('[aria-label="Close Welcome"]').click()
+  await expect(tabs(page)).not.toHaveText(['Welcome'])
   const loaded: string[] = []
   page.on('request', (r) => loaded.push(r.url()))
-  await openApp(page)
+  await page.reload()
+  await expect(page.locator('.cm-editor')).toBeVisible()
   await newNote(page, 'plain note')
+  await page.waitForTimeout(500)
   expect(loaded.filter((u) => u.includes('/assets/diagrams/'))).toEqual([])
   const sw = await (await page.request.get('sw.js')).text()
   expect(sw).not.toContain('assets/diagrams/')

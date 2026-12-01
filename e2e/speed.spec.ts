@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { newNote, openApp } from './helpers'
+import { newNote, openApp, paste } from './helpers'
 
 // Typing must never wait for the extras: the preview, spell check, links and the word count all
 // catch up when typing pauses. A long task while typing means one of them ran on a keystroke.
@@ -17,15 +17,7 @@ test('typing in a big note with every extra on never blocks the page', async ({ 
   await page.locator('.cm-content').click()
   // A real paste, the way the clipboard delivers it.
   const pasteStarted = Date.now()
-  await page.evaluate((text) => {
-    const dt = new DataTransfer()
-    dt.setData('text/plain', text)
-    document
-      .querySelector('.cm-content')!
-      .dispatchEvent(
-        new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }),
-      )
-  }, big)
+  await paste(page, big)
   await expect(page.locator('.cm-content')).toContainText('## Part')
   expect(Date.now() - pasteStarted).toBeLessThan(3000)
   await page.keyboard.press('ControlOrMeta+K')

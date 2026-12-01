@@ -1,7 +1,6 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { PAGES } from '../site/pages'
-import { openApp } from './helpers'
+import { openApp, scanner } from './helpers'
 
 test.use({ serviceWorkers: 'allow' })
 
@@ -13,7 +12,7 @@ for (const page_ of PAGES)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(page_.h1)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
-      const axe = await new AxeBuilder({ page }).analyze()
+      const axe = await scanner(page).analyze()
       expect(axe.violations.map((v) => v.id)).toEqual([])
     }
     await page.getByRole('link', { name: 'Open Blankleaf' }).first().click()
