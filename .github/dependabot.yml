@@ -16,6 +16,10 @@ updates:
       # Matches the Node version CI and the deploy use (24); move it with Node, not on its own.
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
+      # Code blocks and the code view share one copy with lowlight, which takes ~11.11 only; move
+      # it when lowlight does, or the app ships two.
+      - dependency-name: highlight.js
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
   - package-ecosystem: github-actions
     directory: /
