@@ -146,8 +146,10 @@ const signGutter = (combined: boolean) =>
  */
 const unchangedBars = ViewPlugin.define((view) => {
   const asButtons = () => {
+    // The library gives the bars a button role itself (since @codemirror/merge 6.13), so a bar
+    // without a tab stop is the one still to do.
     for (const bar of view.contentDOM.querySelectorAll<HTMLElement>(
-      '.cm-collapsedLines:not([role])',
+      '.cm-collapsedLines:not([tabindex])',
     )) {
       bar.setAttribute('role', 'button')
       bar.tabIndex = 0

@@ -1,0 +1,27 @@
+# Keeps dependencies current: one weekly pull request for all minor and patch updates, and one
+# pull request per major update (those can need code changes). Security fixes still come as soon
+# as they're published, separately from this schedule.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Matches the Node version CI and the deploy use (24); move it with Node, not on its own.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
