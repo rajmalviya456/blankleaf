@@ -57,18 +57,21 @@ const ED25519_SIG_BYTES = 64
 const IV_BYTES = 12
 const NONCE_BYTES = 16
 const PROOF_BYTES = 32
-/** Nonces are base64url, so they can't contain the `|` that separates signed fields. */
+/** Nonces are base64url and ids are slot ids, so neither can contain the `|` between fields. */
 const NONCE_TEXT = /^[A-Za-z0-9_-]+$/
+const ID_TEXT = /^bpad-[a-z2-7]+$/
 
 /**
- * Throws if the password doesn't match the link's flag: a missing or empty password for a
- * protected pad, or any password for an open one, would otherwise derive keys that don't work.
+ * Throws if the password doesn't match the link's flag: a missing password (or one that is only
+ * spaces and hyphens) for a protected pad, or any password for an open one, would otherwise derive
+ * keys that don't work.
  */
 export async function derivePadSecrets(
   parts: PadLinkParts,
   password: string | null,
 ): Promise<PadSecrets> {
-  if (parts.hasPassword && !password) throw new Error('this pad needs a password')
+  if (parts.hasPassword && !normalizePassword(password ?? ''))
+    throw new Error('this pad needs a password')
   if (!parts.hasPassword && password !== null) throw new Error('this pad has no password')
   const { key, exp } = parts
   const bound = `${exp}|${parts.hasPassword ? 'p' : 'n'}|${toB64url(parts.ownerPub)}`
@@ -80,7 +83,7 @@ export async function derivePadSecrets(
     slotIds.push('bpad-' + base32(await hkdf(key, info('slot' + i), 16)))
 
   let ikm: Uint8Array = key
-  if (password) {
+  if (password !== null) {
     const salt = await hkdf(key, info('salt'), 16)
     ikm = concat(key, await pbkdf2(normalizePassword(password), salt))
   }
@@ -127,33 +130,50 @@ export function newNonce(): string {
   return toB64url(crypto.getRandomValues(new Uint8Array(NONCE_BYTES)))
 }
 
-const proofText = (mine: string, theirs: string, dialer: boolean) =>
-  `pad-proof|${dialer ? 'd' : 'a'}|${mine}|${theirs}`
-
-/** Proof that this side knows K (+ password), bound to both nonces and its role. */
-export async function makeProof(
-  s: PadSecrets,
-  mine: string,
-  theirs: string,
-  dialer: boolean,
-): Promise<string> {
-  if (!NONCE_TEXT.test(mine) || !NONCE_TEXT.test(theirs)) throw new Error('invalid nonce')
-  const mac = await subtle().sign('HMAC', s.proofKey, enc.encode(proofText(mine, theirs, dialer)))
-  return toB64url(new Uint8Array(mac))
+/** Both peers' slot ids and nonces for one handshake, from this side's point of view. */
+export interface ProofParams {
+  dialer: boolean
+  myId: string
+  theirId: string
+  mine: string
+  theirs: string
 }
 
-/** Checks the peer's proof: made with the roles and nonces swapped. Never throws. */
-export async function checkProof(
+/** Throws unless the ids are slot ids and the nonces base64url, so the signed text is unambiguous. */
+function checkFields(ids: string[], nonces: string[]): void {
+  if (!ids.every((id) => ID_TEXT.test(id))) throw new Error('invalid peer id')
+  if (!nonces.every((n) => NONCE_TEXT.test(n))) throw new Error('invalid nonce')
+}
+
+/** `pad-proof|<prover's role>|<proverId>|<verifierId>|<proverNonce>|<verifierNonce>` */
+async function proofMac(
   s: PadSecrets,
-  proof: string,
-  mine: string,
-  theirs: string,
   dialer: boolean,
-): Promise<boolean> {
+  proverId: string,
+  verifierId: string,
+  proverNonce: string,
+  verifierNonce: string,
+): Promise<Uint8Array> {
+  checkFields([proverId, verifierId], [proverNonce, verifierNonce])
+  const text = `pad-proof|${dialer ? 'd' : 'a'}|${proverId}|${verifierId}|${proverNonce}|${verifierNonce}`
+  return new Uint8Array(await subtle().sign('HMAC', s.proofKey, enc.encode(text)))
+}
+
+/**
+ * Proof that this side knows K (+ password), bound to its role, both slot ids and both nonces,
+ * so it can't be replayed on another connection or reflected back to the peer that made it.
+ */
+export async function makeProof(s: PadSecrets, o: ProofParams): Promise<string> {
+  return toB64url(await proofMac(s, o.dialer, o.myId, o.theirId, o.mine, o.theirs))
+}
+
+/** Checks the peer's proof: made by `theirId` in the other role, for `myId`. Never throws. */
+export async function checkProof(s: PadSecrets, proof: string, o: ProofParams): Promise<boolean> {
   try {
+    if (o.theirId === o.myId) return false
     const got = fromB64url(proof)
     if (got.length !== PROOF_BYTES) return false
-    const want = fromB64url(await makeProof(s, theirs, mine, !dialer))
+    const want = await proofMac(s, !o.dialer, o.theirId, o.myId, o.theirs, o.mine)
     return timingSafeEqual(got, want)
   } catch {
     return false
@@ -194,6 +214,7 @@ export async function signClose(
   padId: string,
   at: number,
 ): Promise<CloseMsg> {
+  if (!Number.isSafeInteger(at) || at < 0) throw new Error('invalid close time')
   return { type: 'closed', padId, at, sig: await sign(privateKey, closeText(padId, at)) }
 }
 
@@ -206,17 +227,43 @@ export async function verifyClose(ownerPub: Uint8Array, msg: CloseMsg): Promise<
     msg.type !== 'closed' ||
     typeof msg.padId !== 'string' ||
     typeof msg.sig !== 'string' ||
-    !Number.isSafeInteger(msg.at)
+    !Number.isSafeInteger(msg.at) ||
+    msg.at < 0
   )
     return false
   return verify(ownerPub, msg.sig, closeText(msg.padId, msg.at))
 }
 
-/** Answers a peer's challenge, proving this browser holds the owner's private key. */
-export function signOwner(privateKey: CryptoKey, theirNonce: string): Promise<string> {
-  return sign(privateKey, `pad-owner|${theirNonce}`)
+/** Who answers an owner challenge (the owner's slot id), for whom, and that peer's nonce. */
+export interface OwnerParams {
+  signerId: string
+  verifierId: string
+  nonce: string
 }
 
-export function verifyOwner(ownerPub: Uint8Array, sig: string, myNonce: string): Promise<boolean> {
-  return verify(ownerPub, sig, `pad-owner|${myNonce}`)
+const ownerText = (o: OwnerParams) => {
+  checkFields([o.signerId, o.verifierId], [o.nonce])
+  return `pad-owner|${o.signerId}|${o.verifierId}|${o.nonce}`
+}
+
+/**
+ * Answers a peer's challenge, proving this browser holds the owner's private key. Bound to both
+ * slot ids, so a signature relayed to a different peer doesn't verify. Throws on invalid fields.
+ */
+export async function signOwner(privateKey: CryptoKey, o: OwnerParams): Promise<string> {
+  return sign(privateKey, ownerText(o))
+}
+
+/** Never throws: invalid fields or a bad signature are simply not valid. */
+export async function verifyOwner(
+  ownerPub: Uint8Array,
+  sig: string,
+  o: OwnerParams,
+): Promise<boolean> {
+  try {
+    if (o.signerId === o.verifierId) return false
+    return await verify(ownerPub, sig, ownerText(o))
+  } catch {
+    return false
+  }
 }

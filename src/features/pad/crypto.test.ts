@@ -21,6 +21,11 @@ import type { PadLinkParts } from './link'
 const bytes = (n: number, fill: number) => new Uint8Array(n).fill(fill)
 const P: PadLinkParts = { key: bytes(32, 1), exp: 0, hasPassword: false, ownerPub: bytes(32, 2) }
 const PW: PadLinkParts = { ...P, exp: 1_900_000_000, hasPassword: true }
+const ID_D = 'bpad-dddddddd'
+const ID_A = 'bpad-aaaaaaaa'
+/** The dialer's view of a handshake, and the acceptor's view of the same one. */
+const D_TO_A = { dialer: true, myId: ID_D, theirId: ID_A, mine: 'n1', theirs: 'n2' }
+const A_FROM_D = { dialer: false, myId: ID_A, theirId: ID_D, mine: 'n2', theirs: 'n1' }
 
 beforeAll(() => __setPbkdf2Iterations(1000))
 afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
@@ -80,14 +85,15 @@ describe('derivePadSecrets', () => {
       expect(other.padId).not.toBe(base.padId)
       expect(other.slotIds.some((id) => base.slotIds.includes(id))).toBe(false)
       await expect(open(other, await seal(base, bytes(4, 1)))).rejects.toThrow()
-      const p = await makeProof(base, 'n1', 'n2', true)
-      expect(await checkProof(other, p, 'n2', 'n1', false)).toBe(false)
+      const p = await makeProof(base, D_TO_A)
+      expect(await checkProof(other, p, A_FROM_D)).toBe(false)
     },
   )
 
   it('refuses a password the link does not expect, and a missing one it does', async () => {
     await expect(derivePadSecrets(PW, null)).rejects.toThrow()
     await expect(derivePadSecrets(PW, '')).rejects.toThrow()
+    await expect(derivePadSecrets(PW, ' - \t- ')).rejects.toThrow() // normalizes to ''
     await expect(derivePadSecrets(P, 'pw-12345678')).rejects.toThrow()
   })
 
@@ -142,31 +148,67 @@ describe('join proofs', () => {
     wrongPw = await derivePadSecrets(PW, 'wrong-pass')
   })
 
-  it('proofs verify only with matching keys, nonces and roles', async () => {
-    const p = await makeProof(a, 'n1', 'n2', true)
-    expect(await checkProof(a, p, 'n2', 'n1', false)).toBe(true)
-    expect(await checkProof(a, p, 'n2', 'n1', true)).toBe(false) // role swapped
-    expect(await checkProof(a, p, 'n3', 'n1', false)).toBe(false) // replayed against fresh nonce
-    expect(await checkProof(wrongPw, p, 'n2', 'n1', false)).toBe(false)
+  it('proofs verify only with matching keys, nonces, roles and ids', async () => {
+    const p = await makeProof(a, D_TO_A)
+    expect(await checkProof(a, p, A_FROM_D)).toBe(true)
+    expect(await checkProof(a, p, { ...A_FROM_D, dialer: true })).toBe(false) // role swapped
+    expect(await checkProof(a, p, { ...A_FROM_D, mine: 'n3' })).toBe(false) // replayed on a fresh nonce
+    expect(await checkProof(a, p, { ...A_FROM_D, myId: 'bpad-cccccccc' })).toBe(false) // relayed
+    expect(await checkProof(a, p, { ...A_FROM_D, theirId: 'bpad-cccccccc' })).toBe(false)
+    expect(await checkProof(wrongPw, p, A_FROM_D)).toBe(false)
   })
 
   it('both sides of a handshake accept each other', async () => {
-    const dialer = newNonce()
-    const acceptor = newNonce()
-    const fromDialer = await makeProof(a, dialer, acceptor, true)
-    const fromAcceptor = await makeProof(a, acceptor, dialer, false)
-    expect(await checkProof(a, fromDialer, acceptor, dialer, false)).toBe(true)
-    expect(await checkProof(a, fromAcceptor, dialer, acceptor, true)).toBe(true)
+    const d = { dialer: true, myId: ID_D, theirId: ID_A, mine: newNonce(), theirs: newNonce() }
+    const acc = { dialer: false, myId: ID_A, theirId: ID_D, mine: d.theirs, theirs: d.mine }
+    expect(await checkProof(a, await makeProof(a, d), acc)).toBe(true)
+    expect(await checkProof(a, await makeProof(a, acc), d)).toBe(true)
     // A proof reflected back at its maker does not pass.
-    expect(await checkProof(a, fromDialer, dialer, acceptor, true)).toBe(false)
+    expect(await checkProof(a, await makeProof(a, d), d)).toBe(false)
   })
 
-  it('rejects malformed proofs and nonces without throwing', async () => {
-    const p = await makeProof(a, 'n1', 'n2', true)
-    expect(await checkProof(a, 'not base64!', 'n2', 'n1', false)).toBe(false)
-    expect(await checkProof(a, p.slice(0, 10), 'n2', 'n1', false)).toBe(false)
-    expect(await checkProof(a, p, 'n2', 'n1|x', false)).toBe(false)
-    await expect(makeProof(a, 'n1', 'n2|d', true)).rejects.toThrow()
+  it('a member reflecting its own proof over a second connection does not get in', async () => {
+    // Member M (slot ID_A) dials outsider X (slot ID_D) on conn1 and, in parallel, X dials M on
+    // conn2. X has the link but not the password, so it can't make proofs itself.
+    const m = ID_A
+    const x = ID_D
+    const nA1 = newNonce() // M's nonce on conn1, where M dials
+    // conn2: X dials M and sends nA1 as its own nonce; M answers with nA2 and its proof.
+    const nA2 = newNonce()
+    const conn2 = { dialer: false, myId: m, theirId: x, mine: nA2, theirs: nA1 }
+    const mProof = await makeProof(a, conn2)
+    // conn1: X sends nA2 as its nonce and replays M's proof from conn2.
+    const conn1 = { dialer: true, myId: m, theirId: x, mine: nA1, theirs: nA2 }
+    expect(await checkProof(a, mProof, conn1)).toBe(false)
+    // Even if X claims M's own slot id, M refuses a peer with its own id.
+    expect(await checkProof(a, mProof, { ...conn1, theirId: m })).toBe(false)
+    // An outsider's own attempt (wrong password) fails too.
+    const xProof = await makeProof(wrongPw, {
+      dialer: false,
+      myId: x,
+      theirId: m,
+      mine: nA2,
+      theirs: nA1,
+    })
+    expect(await checkProof(a, xProof, conn1)).toBe(false)
+  })
+
+  it("refuses a peer that claims the verifier's own id, even with a valid proof", async () => {
+    const same = { dialer: true, myId: ID_A, theirId: ID_A, mine: 'n1', theirs: 'n2' }
+    const p = await makeProof(a, { ...same, dialer: false, mine: 'n2', theirs: 'n1' })
+    expect(await checkProof(a, p, same)).toBe(false)
+  })
+
+  it('rejects malformed proofs, nonces and ids without throwing', async () => {
+    const p = await makeProof(a, D_TO_A)
+    expect(await checkProof(a, 'not base64!', A_FROM_D)).toBe(false)
+    expect(await checkProof(a, p.slice(0, 10), A_FROM_D)).toBe(false)
+    expect(await checkProof(a, p, { ...A_FROM_D, theirs: 'n1|x' })).toBe(false)
+    expect(await checkProof(a, p, { ...A_FROM_D, theirId: 'bpad-ABC' })).toBe(false)
+    expect(await checkProof(a, p, { ...A_FROM_D, theirId: 'npz-aaaa' })).toBe(false)
+    await expect(makeProof(a, { ...D_TO_A, theirs: 'n2|d' })).rejects.toThrow()
+    await expect(makeProof(a, { ...D_TO_A, myId: 'bpad-a|b' })).rejects.toThrow()
+    await expect(makeProof(a, { ...D_TO_A, myId: '' })).rejects.toThrow()
   })
 })
 
@@ -199,29 +241,58 @@ describe('owner signatures', () => {
     ).toBe(false)
   })
 
+  it('refuses to sign a close with an invalid time', async () => {
+    const owner = await generateOwnerKeys()
+    for (const at of [-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])
+      await expect(signClose(owner.privateKey, 'pad1', at)).rejects.toThrow()
+    expect((await signClose(owner.privateKey, 'pad1', 0)).at).toBe(0)
+  })
+
   it('keeps the private key non-extractable', async () => {
     const owner = await generateOwnerKeys()
     expect(owner.privateKey.extractable).toBe(false)
     expect(owner.privateKey.algorithm.name).toBe('Ed25519')
   })
 
-  it('an owner signature over a nonce verifies only for that nonce and key', async () => {
+  it('an owner signature over a nonce verifies only for that nonce, key and pair of ids', async () => {
     const owner = await generateOwnerKeys()
     const other = await generateOwnerKeys()
+    const o = { signerId: ID_A, verifierId: ID_D, nonce: newNonce() }
+    const sig = await signOwner(owner.privateKey, o)
+    expect(await verifyOwner(owner.publicRaw, sig, o)).toBe(true)
+    expect(await verifyOwner(owner.publicRaw, sig, { ...o, nonce: newNonce() })).toBe(false)
+    expect(await verifyOwner(other.publicRaw, sig, o)).toBe(false)
+    expect(await verifyOwner(owner.publicRaw, await signOwner(other.privateKey, o), o)).toBe(false)
+    expect(await verifyOwner(owner.publicRaw, 'bad!', o)).toBe(false)
+  })
+
+  it('an owner signature made for one verifier does not verify for another (relay)', async () => {
+    const owner = await generateOwnerKeys()
     const nonce = newNonce()
-    const sig = await signOwner(owner.privateKey, nonce)
-    expect(await verifyOwner(owner.publicRaw, sig, nonce)).toBe(true)
-    expect(await verifyOwner(owner.publicRaw, sig, newNonce())).toBe(false)
-    expect(await verifyOwner(other.publicRaw, sig, nonce)).toBe(false)
-    expect(
-      await verifyOwner(owner.publicRaw, await signOwner(other.privateKey, nonce), nonce),
-    ).toBe(false)
-    expect(await verifyOwner(owner.publicRaw, 'bad!', nonce)).toBe(false)
+    // A relay in the middle forwards Y's nonce to the owner as if it came from X.
+    const sig = await signOwner(owner.privateKey, { signerId: ID_A, verifierId: ID_D, nonce })
+    const forY = { signerId: ID_A, verifierId: 'bpad-yyyyyyyy', nonce }
+    expect(await verifyOwner(owner.publicRaw, sig, forY)).toBe(false)
+    expect(await verifyOwner(owner.publicRaw, sig, { ...forY, signerId: 'bpad-zzzzzzzz' })).toBe(
+      false,
+    )
+  })
+
+  it('rejects invalid owner-signature fields', async () => {
+    const owner = await generateOwnerKeys()
+    const o = { signerId: ID_A, verifierId: ID_D, nonce: newNonce() }
+    await expect(signOwner(owner.privateKey, { ...o, nonce: 'a|b' })).rejects.toThrow()
+    await expect(signOwner(owner.privateKey, { ...o, verifierId: 'X' })).rejects.toThrow()
+    const sig = await signOwner(owner.privateKey, o)
+    expect(await verifyOwner(owner.publicRaw, sig, { ...o, nonce: 'a|b' })).toBe(false)
+    expect(await verifyOwner(owner.publicRaw, sig, { ...o, verifierId: ID_A })).toBe(false)
   })
 
   it('a close signature cannot pass as an owner signature', async () => {
     const owner = await generateOwnerKeys()
     const msg = await signClose(owner.privateKey, 'x', 1)
-    expect(await verifyOwner(owner.publicRaw, msg.sig, 'x|1')).toBe(false)
+    expect(
+      await verifyOwner(owner.publicRaw, msg.sig, { signerId: ID_A, verifierId: ID_D, nonce: 'x' }),
+    ).toBe(false)
   })
 })
