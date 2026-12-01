@@ -18,6 +18,7 @@ import type { AppStore } from '../../store/store'
 import type { LockManagerLike } from '../share/host'
 import type { ShareTransport } from '../share/transport'
 import type { SyncChannel } from '../sync/sync'
+import { fromB64url, toB64url } from '../share/b64'
 import { colorFor } from './colors'
 import { restorePadSecrets, signClose, type CloseMsg } from './crypto'
 import { loadPadDoc, padText } from './doc'
@@ -118,6 +119,33 @@ const ownFields = (n: Note) =>
       .map((k) => [k, (n as unknown as Record<string, unknown>)[k] ?? null]),
   )
 
+const JOURNAL_KEY = 'blankleaf:pad-unsaved:'
+
+function writePadJournal(padId: string, update: Uint8Array) {
+  try {
+    localStorage.setItem(JOURNAL_KEY + padId, toB64url(update))
+  } catch {
+    // Storage full or blocked: the pad's own save is still on its way.
+  }
+}
+
+function readPadJournal(padId: string): Uint8Array | null {
+  try {
+    const text = localStorage.getItem(JOURNAL_KEY + padId)
+    return text ? fromB64url(text) : null
+  } catch {
+    return null
+  }
+}
+
+function clearPadJournal(padId: string) {
+  try {
+    localStorage.removeItem(JOURNAL_KEY + padId)
+  } catch {
+    // As above.
+  }
+}
+
 /** Make `text` read `next` with the fewest changes: keep the common start and end. */
 function editInto(text: Y.Text, next: string) {
   const cur = text.toString()
@@ -161,6 +189,8 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   const doc = loadPadDoc(row.ydoc)
   /** The doc as loaded: until anything changes it, it may be older than the note (a crash). */
   let untouched = true
+  /** What the stored `ydoc` holds, so a journal needs only what came since. */
+  let savedSv = Y.encodeStateVector(doc)
   const awareness = new Awareness(doc)
   awareness.setLocalState(null)
 
@@ -175,7 +205,12 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
    * lowest awareness client if several do; the holder only while no tab shows it.
    */
   const setUser = () => {
-    const showing = live && relay ? relay.openClients() : []
+    // Ended (closed, left, expired): no presence; a tombstone doesn't sync awareness.
+    if (!live) {
+      if (awareness.getLocalState() !== null) awareness.setLocalState(null)
+      return
+    }
+    const showing = relay ? relay.openClients() : []
     const want = showing.length ? Math.min(...showing) === awareness.clientID : holder
     const mine = awareness.getLocalState()?.user
     if (want && !mine) {
@@ -188,7 +223,7 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
       // Hand over without a gap: keep standing for this browser until the tab taking over does.
       const states = awareness.getStates()
       const another = relay !== null && [...relay.tabClients()].some((id) => states.get(id)?.user)
-      if (!live || !mine || another) awareness.setLocalState(null)
+      if (!mine || another) awareness.setLocalState(null)
     }
   }
   const onPresence = () => setUser()
@@ -302,11 +337,31 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     saveTimer = undefined
     if (!holder || !live || !dirty) return
     dirty = false
-    await updatePad(d.db, padId, { ydoc: Y.encodeStateAsUpdate(doc), updatedAt: d.now() }).catch(
-      () => {
-        dirty = true
-      },
-    )
+    const sv = Y.encodeStateVector(doc)
+    try {
+      await updatePad(d.db, padId, { ydoc: Y.encodeStateAsUpdate(doc), updatedAt: d.now() })
+      savedSv = sv
+      // Stored now: a journal written at page hide is out of date.
+      if (!dirty) clearPadJournal(padId)
+    } catch {
+      dirty = true
+    }
+  }
+
+  /** At page hide: what isn't stored yet, written synchronously, as the note journal is. */
+  const journalDoc = () => {
+    if (holder && live && dirty) writePadJournal(padId, Y.encodeStateAsUpdate(doc, savedSv))
+  }
+
+  /** Edits journaled at the last page hide that never reached storage: applying them is harmless. */
+  const replayJournal = () => {
+    const update = readPadJournal(padId)
+    if (!update) return
+    try {
+      Y.applyUpdate(doc, update)
+    } catch {
+      clearPadJournal(padId)
+    }
   }
 
   const setPad = (pad: NotePad) => {
@@ -348,6 +403,8 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
    * since it was loaded: one that another tab kept up to date is newer than any stored note.
    */
   const recover = async () => {
+    replayJournal()
+    // The journal is exact: the text below is only for a crash with no page hide.
     if (!untouched) return
     const stored = await d.db.notes.get(row.noteId)
     if (disposed || !untouched || !stored || stored.locked) return
@@ -384,6 +441,7 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
       ended(row.state === 'left' ? 'left' : 'closed', row.close?.at ?? row.closedAt ?? d.now())
     if (!live && (!row.close || tombstoneExpired(row, d.now()))) {
       await deletePad(d.db, padId)
+      clearPadJournal(padId)
       return finish()
     }
     const secrets = await restorePadSecrets(parts, row)
@@ -415,7 +473,10 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     )
     if (live) {
       const t = setInterval(() => void saveDoc(), COMPACT_MS)
-      const onHide = () => void saveDoc()
+      const onHide = () => {
+        journalDoc()
+        void saveDoc()
+      }
       d.target?.addEventListener('pagehide', onHide)
       cancels.push(() => {
         clearInterval(t)
@@ -460,6 +521,7 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   const dropTombstone = async () => {
     if (disposed || !holder) return
     await deletePad(d.db, padId)
+    clearPadJournal(padId)
     finish()
   }
 
@@ -485,6 +547,7 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   const end = async (state: 'closed' | 'left' | 'expired', close?: CloseMsg) => {
     const at = close?.at ?? (state === 'expired' ? row.exp * 1000 : d.now())
     await saveDoc()
+    clearPadJournal(padId)
     // Stored before anyone is told: a crash now still leaves the close to answer with.
     if (state === 'closed' && close) {
       row = { ...row, state: 'closed', close, closedAt: d.now() }
@@ -499,6 +562,7 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     } else {
       session?.stop()
       await deletePad(d.db, padId)
+      clearPadJournal(padId)
       finish()
     }
     d.changed()

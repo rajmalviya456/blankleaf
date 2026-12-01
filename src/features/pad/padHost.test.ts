@@ -90,6 +90,8 @@ function fakeWindow(): Window {
 
 interface Tab {
   db: BlankleafDB
+  /** The tab's window, for page events. */
+  target: Window
   host: PadHost
   persistence: Persistence
   store: ReturnType<typeof createAppStore>
@@ -131,7 +133,7 @@ async function openTab(b: Browser, o: { now?: () => number } = {}): Promise<Tab>
     db.close()
   }
   cleanups.push(close)
-  return { db, host, persistence, store, s: () => store.getState(), close }
+  return { db, target: own, host, persistence, store, s: () => store.getState(), close }
 }
 
 const partsOf = (link: string): PadLinkParts => {
@@ -396,6 +398,42 @@ describe('pad host', () => {
     const guest = await openTab(browser(net))
     const guestNote = await joined(guest, link)
     await vi.waitFor(() => expect(content(guest, guestNote)).toBe('before and after'), SLOW)
+  })
+
+  it('edits journaled at page hide but never stored come back once, not twice', async () => {
+    const net = createMemoryTransport<Wire>()
+    const ownerBrowser = browser(net)
+    const owner = await openTab(ownerBrowser)
+    const guest = await openTab(browser(net))
+    const noteId = noteWith(owner, 'before')
+    const { link, padId } = await start(owner, noteId)
+    const guestNote = await joined(guest, link)
+    const stale = await getPad(owner.db, padId)
+    await new Promise((r) => setTimeout(r, 5))
+    type(owner, noteId, 6, ' and after')
+    await vi.waitFor(() => expect(content(guest, guestNote)).toBe('before and after'), SLOW)
+    await owner.persistence.flush()
+
+    // Page hide journals what the pad hasn't stored; then the tab dies before its save lands.
+    owner.target.dispatchEvent(new Event('pagehide'))
+    const key = `blankleaf:pad-unsaved:${padId}`
+    const journal = localStorage.getItem(key)
+    expect(journal).toBeTruthy()
+    await owner.close()
+    const db = openDb(ownerBrowser.dbName)
+    await putPad(db, stale!)
+    db.close()
+    localStorage.setItem(key, journal!)
+
+    const again = await openTab(ownerBrowser)
+    await again.host.resume()
+    await vi.waitFor(() => expect(again.host.status(noteId)).toEqual({ s: 'live', peers: 1 }), SLOW)
+    await new Promise((r) => setTimeout(r, 100))
+    // The guest already had the edit: it sees it once, and so does the owner.
+    expect(content(guest, guestNote)).toBe('before and after')
+    expect(content(again, noteId)).toBe('before and after')
+    // Stored again, the journal goes.
+    await vi.waitFor(() => expect(localStorage.getItem(key)).toBeNull(), SLOW)
   })
 
   it('a pad already joined by another tab, not yet loaded here, is reopened, not dropped', async () => {

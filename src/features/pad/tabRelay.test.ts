@@ -13,17 +13,43 @@ function tab(
   padId = 'p1',
   onMessage?: (data: unknown) => void,
   heartbeatMs?: number,
+  expireMs?: number,
 ) {
   const doc = new Y.Doc()
   const awareness = new Awareness(doc)
-  const channel = hub.open(`blankleaf-pad-${padId}`)
-  const relay = createTabRelay(padId, doc, awareness, channel, { onMessage, heartbeatMs })
+  const inner = hub.open(`blankleaf-pad-${padId}`)
+  let paused = false
+  // A channel whose tab can go quiet for a while (hidden, timers throttled) and come back.
+  const channel = {
+    get onmessage() {
+      return inner.onmessage
+    },
+    set onmessage(f) {
+      inner.onmessage = f
+    },
+    postMessage: (d: unknown) => {
+      if (!paused) inner.postMessage(d)
+    },
+    close: () => inner.close(),
+  }
+  const relay = createTabRelay(padId, doc, awareness, channel, {
+    onMessage,
+    heartbeatMs,
+    expireMs,
+  })
   cleanups.push(() => {
     relay.stop()
     awareness.destroy()
     doc.destroy()
   })
-  return { doc, awareness, relay, channel, text: () => padText(doc).toString() }
+  return {
+    doc,
+    awareness,
+    relay,
+    channel,
+    quiet: (q: boolean) => (paused = q),
+    text: () => padText(doc).toString(),
+  }
 }
 
 describe('createTabRelay', () => {
@@ -131,8 +157,8 @@ describe('createTabRelay', () => {
 
   it('a tab that crashed (no bye) is forgotten once it stops saying it is there', async () => {
     const hub = new ChannelHub()
-    const a = tab(hub, 'p1', undefined, 20)
-    const b = tab(hub, 'p1', undefined, 20)
+    const a = tab(hub, 'p1', undefined, 20, 60)
+    const b = tab(hub, 'p1', undefined, 20, 60)
     b.relay.setOpen(true)
     await vi.waitFor(() => expect(a.relay.anyOpen()).toBe(true))
     // Still there while it beats.
@@ -142,6 +168,42 @@ describe('createTabRelay', () => {
     b.channel.close()
     await vi.waitFor(() => expect(a.relay.anyOpen()).toBe(false))
     expect(a.relay.tabClients().size).toBe(0)
+  })
+
+  it('a tab forgotten while quiet tells again what it shows and who it is when it speaks', async () => {
+    const hub = new ChannelHub()
+    const a = tab(hub, 'p1', undefined, 20, 60)
+    const b = tab(hub, 'p1', undefined, 20, 60)
+    b.awareness.setLocalStateField('user', { name: 'B', color: '#dc2626' })
+    b.relay.setOpen(true)
+    await vi.waitFor(() => expect(a.relay.anyOpen()).toBe(true))
+    b.quiet(true)
+    await vi.waitFor(() => expect(a.relay.anyOpen()).toBe(false))
+    expect(a.awareness.getStates().has(b.awareness.clientID)).toBe(false)
+    b.quiet(false)
+    // Its next beat is enough: it is greeted as a newcomer and says it all again.
+    await vi.waitFor(() => {
+      expect(a.relay.anyOpen()).toBe(true)
+      expect(a.relay.openClients()).toEqual([b.awareness.clientID])
+      expect(a.awareness.getStates().get(b.awareness.clientID)).toMatchObject({
+        user: { name: 'B' },
+      })
+    })
+  })
+
+  it('a hidden tab beating only once a minute is not forgotten', async () => {
+    vi.useFakeTimers()
+    cleanups.push(() => vi.useRealTimers())
+    const hub = new ChannelHub()
+    const a = tab(hub)
+    const b = tab(hub, 'p1', undefined, 60_000) // throttled timers
+    b.relay.setOpen(true)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(a.relay.anyOpen()).toBe(true)
+    for (let i = 0; i < 10; i++) {
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(a.relay.anyOpen()).toBe(true)
+    }
   })
 
   it('openClients lists the tabs showing the note, this one included', async () => {

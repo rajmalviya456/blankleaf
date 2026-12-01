@@ -36,12 +36,20 @@ export interface TabRelayOptions {
   onMessage?: (data: unknown) => void
   /** Another tab came, went, or showed or hid the pad note. */
   onChange?: () => void
-  /** How often each tab says it's still there; one silent for 3 times this is gone (crashed). */
+  /** How often each tab says it's still there. */
   heartbeatMs?: number
+  /** A tab not heard from for this long is taken as gone (it crashed without a `bye`). */
+  expireMs?: number
 }
 
-/** A tab's "still here", so one that crashed (no `bye`) doesn't count as showing the note for long. */
+/** A tab's "still here", so one that crashed (no `bye`) doesn't count as showing the note for ever. */
 export const HEARTBEAT_MS = 5_000
+/**
+ * Well above how seldom a hidden tab's timers may run (Chrome: about once a minute after five
+ * minutes hidden), so a tab that is only hidden isn't forgotten. One that was forgotten and speaks
+ * again is greeted like a newcomer anyway, so it tells again what it shows and who it stands for.
+ */
+export const EXPIRE_MS = 3 * 60_000
 
 type Msg =
   | { t: 'sync1'; from: string; client: number; sv: Uint8Array; to?: string; reply?: boolean }
@@ -98,6 +106,7 @@ export function createTabRelay(
     { client: number; open: boolean; clients: Set<number>; origin: object; seen: number }
   >()
   const heartbeatMs = o.heartbeatMs ?? HEARTBEAT_MS
+  const expireMs = o.expireMs ?? EXPIRE_MS
   const origins = new Map<object, string>()
   let open = false
   let stopped = false
@@ -156,7 +165,12 @@ export function createTabRelay(
     if (stopped || !isMsg(m) || m.from === self) return
     if ('to' in m && m.to !== undefined && m.to !== self) return
     if (m.t === 'bye') return forget(m.from)
+    const known = tabs.get(m.from)?.client === m.client
     const tab = tabSeen(m)
+    // A tab not known (forgotten while it was quiet, say) that isn't introducing itself: greet it
+    // as a newcomer, so it sends again whether it shows the note, and its awareness.
+    if (!known && !(m.t === 'sync1' && !m.reply))
+      send({ t: 'sync1', to: m.from, sv: Y.encodeStateVector(doc) })
     switch (m.t) {
       case 'sync1':
         send({ t: 'sync2', to: m.from, update: Y.encodeStateAsUpdate(doc, m.sv) })
@@ -164,6 +178,10 @@ export function createTabRelay(
           // A tab just came: catch up both ways, and tell it what it can't know yet.
           send({ t: 'sync1', to: m.from, reply: true, sv: Y.encodeStateVector(doc) })
           send({ t: 'open', to: m.from, open })
+          // A tab that forgot us keeps our last clock and would refuse the same state again:
+          // renew ours (as awareness does every 15 s anyway), which also sends it.
+          const mine = awareness.getLocalState()
+          if (mine !== null) awareness.setLocalState(mine)
           const ids = [...awareness.getStates().keys()]
           if (ids.length) send({ t: 'aware', update: encodeAwarenessUpdate(awareness, ids) })
         }
@@ -219,7 +237,7 @@ export function createTabRelay(
 
   const beat = setInterval(() => {
     send({ t: 'beat' })
-    const cutoff = Date.now() - 3 * heartbeatMs
+    const cutoff = Date.now() - expireMs
     for (const [from, t] of [...tabs]) if (t.seen < cutoff) forget(from)
   }, heartbeatMs)
 
