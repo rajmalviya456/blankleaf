@@ -300,6 +300,17 @@ describe('a pad note in the editor', () => {
     expect(mount(owner.id).view.state.readOnly).toBe(false)
   })
 
+  it('a read-only pad copy takes no edits from commands, but still shows changes from elsewhere', () => {
+    const { id, s } = padNote({ id: 'p1', role: 'guest', state: 'closed', endedAt: 1 })
+    const { view } = mount(id)
+    act(() => view.dispatch({ changes: { from: 0, insert: 'x' }, userEvent: 'input.toggle' }))
+    act(() => view.dispatch({ changes: { from: 0, insert: 'y' }, userEvent: 'undo' }))
+    expect(view.state.doc.toString()).toBe('shared text')
+    expect(s().notes[id].content).toBe('shared text')
+    act(() => s().updateContent(id, 'shared text, synced'))
+    expect(view.state.doc.toString()).toBe('shared text, synced')
+  })
+
   it('a live pad note edits the pad, with the pad’s undo instead of the note’s history', async () => {
     const { store, id, s } = padNote({ id: 'p1', role: 'guest', state: 'live' })
     const doc = newDoc('shared text')

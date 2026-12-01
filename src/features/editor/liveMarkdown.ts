@@ -429,6 +429,8 @@ function build(view: EditorView, formulas: Formulas): Built {
 
 /** Toggle the `[ ]` / `[x]` that starts at `pos`. */
 function toggleTask(view: EditorView, pos: number): boolean {
+  // A read-only note (a guest's copy of an ended pad) keeps its boxes as they are.
+  if (view.state.readOnly) return false
   const marker = view.state.sliceDoc(pos, pos + 3)
   if (!/^\[[ xX]\]$/.test(marker)) return false
   view.dispatch({

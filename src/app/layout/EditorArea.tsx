@@ -7,6 +7,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -29,6 +30,7 @@ import { useNoteFontSize } from '../../features/editor/useNoteFontSize'
 import { countMatches, findMatches, fold } from '../../features/sidebar/search'
 import { getStore, useAppStore } from '../../store/store'
 import { usePadAllowsEdits } from '../../features/pad/padCollab'
+import { TaskHint } from '../../features/editor/taskHint'
 
 // The lock screen loads when a locked note is first shown.
 const LockScreen = lazyCode(() =>
@@ -68,6 +70,8 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
   // A guest's copy of an ended pad is read-only; a live pad's boxes wait until it runs here.
   const editable = usePadAllowsEdits(noteId)
   const toggle = editable ? onToggleTask : undefined
+  const padLive = useAppStore((s) => s.notes[noteId]?.pad?.state === 'live')
+  const hintId = useId()
   const fontSize = useNoteFontSize(noteId)
   const chunked = source.length > CHUNKED_CHARS && canChunk(source)
   // Once drawn whole, a note that grows past the limit is drawn in chunks in the same place.
@@ -76,18 +80,27 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
   return (
     <Suspense fallback={<div className="p-6 text-ui-12 text-fg-faint">Rendering…</div>}>
       <div style={{ '--editor-font-size': `${fontSize}px` } as React.CSSProperties}>
-        <PreviewBoundary source={source}>
-          {chunked ? (
-            <ChunkedPreview
-              source={source}
-              onToggleTask={toggle}
-              onOpenNote={openLink}
-              inPlace={drawnWhole}
-            />
-          ) : (
-            <MarkdownPreview source={source} onToggleTask={toggle} onOpenNote={openLink} />
-          )}
-        </PreviewBoundary>
+        {!editable && (
+          <span id={hintId} className="sr-only">
+            {padLive
+              ? 'Waiting for the live pad to connect in this tab.'
+              : 'This pad copy is read-only.'}
+          </span>
+        )}
+        <TaskHint.Provider value={editable ? null : hintId}>
+          <PreviewBoundary source={source}>
+            {chunked ? (
+              <ChunkedPreview
+                source={source}
+                onToggleTask={toggle}
+                onOpenNote={openLink}
+                inPlace={drawnWhole}
+              />
+            ) : (
+              <MarkdownPreview source={source} onToggleTask={toggle} onOpenNote={openLink} />
+            )}
+          </PreviewBoundary>
+        </TaskHint.Provider>
       </div>
     </Suspense>
   )

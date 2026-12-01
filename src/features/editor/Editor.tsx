@@ -1,6 +1,6 @@
 import CodeMirror, { ExternalChange, type ViewUpdate } from '@uiw/react-codemirror'
 import type { EditorView } from '@codemirror/view'
-import type { Extension } from '@codemirror/state'
+import { EditorState, type Extension, Transaction } from '@codemirror/state'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { isLargeDoc, languageMeta } from '../../domain/languages'
 import { detectStore } from './detectStore'
@@ -33,6 +33,15 @@ import { rememberState, restoreHistory } from './historyCache'
 import { rememberRanges } from './selectedRanges'
 import { smallestEdit } from './smallestEdit'
 import { usePadCollab } from '../pad/padCollab'
+
+/**
+ * A read-only note takes no edits from the person: CodeMirror's read-only setting stops typing,
+ * but not commands that change the text themselves (ticking a box, a shortcut). Changes from
+ * outside (the note changed elsewhere, the pad's text arriving) carry no user event and go in.
+ */
+const refuseUserEdits = EditorState.transactionFilter.of((tr) =>
+  tr.docChanged && tr.annotation(Transaction.userEvent) !== undefined ? [] : tr,
+)
 
 /** Loads the CodeMirror language for a format (lazy). Null while loading or when large. */
 function useLanguageExtension(lang: LanguageId, large: boolean): Extension | null {
@@ -158,8 +167,20 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
     if (live) ext.push(live)
     if (settings.typewriter) ext.push(typewriter)
     if (settings.focusMode) ext.push(focusMode)
+    if (readOnly) ext.push(refuseUserEdits)
     return langExt ? [...ext, langExt, calmSyntax] : ext
-  }, [base, links, spell, ruler, longOn, langExt, live, settings.typewriter, settings.focusMode])
+  }, [
+    base,
+    links,
+    spell,
+    ruler,
+    longOn,
+    langExt,
+    live,
+    settings.typewriter,
+    settings.focusMode,
+    readOnly,
+  ])
   useAutoDetect(noteId, lang, content)
   const scrollCleanup = useRef<() => void>(() => {})
   const viewRef = useRef<EditorView | null>(null)

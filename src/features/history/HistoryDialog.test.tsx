@@ -276,4 +276,27 @@ describe('restoring a version of a pad note', () => {
     act(() => toastStore.getState().toasts.at(-1)!.action!.run())
     expect(padText(doc).toString()).toBe('current text')
   })
+
+  it('Undo says it waits when the pad stopped running in this tab meanwhile', async () => {
+    const { s, id, user } = await setup()
+    setNotePad(getStore(), id, { id: 'p1', role: 'owner', state: 'live' })
+    const doc = createPadDoc({
+      content: 'current text',
+      title: '',
+      language: 'auto',
+      mode: 'plain',
+    })
+    const pad = servePad(getStore(), id, doc)
+    disposals.push(pad.dispose)
+    const restore = await openFirstDraft(id, user)
+    await waitFor(() => expect(restore).toBeEnabled())
+    await user.click(restore)
+    const undo = toastStore.getState().toasts.at(-1)!.action!
+    pad.swap(null)
+    act(() => undo.run())
+    expect(s().notes[id].content).toBe('first draft')
+    expect(toastStore.getState().toasts.at(-1)!.msg).toBe(
+      'Undo waits until the live pad is connected in this tab.',
+    )
+  })
 })

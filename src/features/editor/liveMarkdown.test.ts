@@ -1,6 +1,6 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { forceParsing } from '@codemirror/language'
-import { ChangeSet, EditorState, Text, type TextIterator } from '@codemirror/state'
+import { ChangeSet, EditorState, StateEffect, Text, type TextIterator } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { cursorCharLeft, cursorCharRight, undo, history } from '@codemirror/commands'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -89,6 +89,14 @@ describe('formatted while you type', () => {
     boxes[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
     expect(v.state.doc.line(1).text).toBe('- [x] milk')
     undo(v)
+    expect(v.state.doc.line(1).text).toBe('- [ ] milk')
+  })
+
+  it('a checkbox in a read-only note leaves the task as it is', () => {
+    const v = editor('- [ ] milk\n\nend')
+    v.dispatch({ effects: StateEffect.appendConfig.of(EditorState.readOnly.of(true)) })
+    const box = v.contentDOM.querySelector('input.cm-md-check') as HTMLInputElement
+    box.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
     expect(v.state.doc.line(1).text).toBe('- [ ] milk')
   })
 

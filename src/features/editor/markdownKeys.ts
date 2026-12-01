@@ -59,6 +59,7 @@ export function shortcutFor(label: string, mac: boolean): string | undefined {
  * false.
  */
 function toggleTasks({ state, dispatch }: EditorView): boolean {
+  if (state.readOnly) return false
   const { doc } = state
   const boxes = new Set<number>()
   for (const r of state.selection.ranges) {

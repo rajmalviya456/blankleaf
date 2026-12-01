@@ -96,6 +96,12 @@ export function HistoryDialog() {
         label: 'Undo',
         run: () => {
           if (padAllowsEditsNow(noteId)) getStore().getState().updateContent(noteId, before)
+          else
+            toast(
+              getStore().getState().notes[noteId]?.pad?.state === 'live'
+                ? 'Undo waits until the live pad is connected in this tab.'
+                : 'This copy of a live pad is read-only.',
+            )
         },
       },
     })
