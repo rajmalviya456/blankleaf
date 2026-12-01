@@ -4,6 +4,7 @@
  * travels directly between them over an encrypted data channel.
  */
 import type { DataConnection, Peer as PeerType } from 'peerjs'
+import type { Message } from './protocol'
 import { ConnHandlers, TransportError, type Conn, type ShareTransport } from './transport'
 
 type PeerCtor = typeof PeerType
@@ -52,7 +53,8 @@ function read(d: unknown): unknown {
   }
 }
 
-function wrap(dc: DataConnection): Conn {
+/** `dc` as a Conn to `remoteId`: the id dialed, or the caller's id as the server reports it. */
+function wrap<Out>(dc: DataConnection, remoteId: string): Conn<Out> {
   const h = new ConnHandlers()
   dc.on('data', (d) => {
     const m = read(d)
@@ -64,6 +66,7 @@ function wrap(dc: DataConnection): Conn {
     if (s === 'failed' || s === 'disconnected' || s === 'closed') h.fireClose()
   })
   return {
+    remoteId,
     send: (m) => {
       if (dc.open) void dc.send(JSON.stringify(m))
     },
@@ -107,12 +110,54 @@ async function registered(id: string | null, ms: number): Promise<PeerType> {
   return peer
 }
 
-export function createPeerTransport(
+/**
+ * Connect to `peerId` from `peer`, a Peer registered as a host, so the other end sees the host's
+ * id. The Peer stays registered whatever happens: only this connection is given up on failure.
+ */
+function dialFrom<Out>(peer: PeerType, peerId: string, timeoutMs: number): Promise<Conn<Out>> {
+  return new Promise<Conn<Out>>((resolve, reject) => {
+    if (peer.destroyed || peer.disconnected) return reject(new TransportError('unavailable'))
+    let done = false
+    let iceStarted = false
+    const settle = () => {
+      done = true
+      clearTimeout(timer)
+      peer.off('error', onPeerError)
+    }
+    const fail = (kind: TransportError['kind']) => {
+      if (done) return
+      settle()
+      dc.close()
+      reject(new TransportError(kind))
+    }
+    // A missing id is reported on the Peer, not the connection: only ours counts here.
+    const missing = `Could not connect to peer ${peerId}`
+    const onPeerError = (e: { type?: string; message?: string }) => {
+      if (e.type === 'peer-unavailable' && e.message === missing) fail('offline')
+    }
+    const timer = setTimeout(() => fail(iceStarted ? 'blocked' : 'offline'), timeoutMs)
+    peer.on('error', onPeerError)
+    const dc = peer.connect(peerId, { reliable: true, serialization: SERIALIZATION })
+    dc.on('iceStateChanged', (s) => {
+      iceStarted = true
+      if (s === 'failed') fail('blocked')
+    })
+    dc.on('error', (e) => fail(errorKind(e.type)))
+    dc.on('close', () => fail('offline'))
+    dc.on('open', () => {
+      if (done) return
+      settle()
+      resolve(wrap<Out>(dc, peerId))
+    })
+  })
+}
+
+export function createPeerTransport<Out = Message>(
   o: {
     /** How long sharing waits for the signaling server to take its peer id. */
     hostTimeoutMs?: number
   } = {},
-): ShareTransport {
+): ShareTransport<Out> {
   return {
     async host(peerId, onConn) {
       // Given up in time if the signaling server never answers: the share host tries again.
@@ -120,7 +165,7 @@ export function createPeerTransport(
       peer.on('connection', (dc) => {
         // Hung up on before its first message: PeerJS would unpack those itself (see SERIALIZATION).
         if (dc.serialization !== SERIALIZATION) return dc.close()
-        dc.on('open', () => onConn(wrap(dc)))
+        dc.on('open', () => onConn(wrap<Out>(dc, dc.peer)))
       })
       // Keep the registration alive if the signaling socket drops, backing off (1s → 60s)
       // so an offline laptop doesn't hammer the signaling server.
@@ -139,6 +184,9 @@ export function createPeerTransport(
           clearTimeout(retry)
           peer.destroy()
         },
+        // From the hosted Peer, so the other end sees this host's id; destroying the Peer
+        // on stop closes these connections too.
+        connect: (target, timeoutMs = 15_000) => dialFrom<Out>(peer, target, timeoutMs),
       }
     },
 
@@ -147,7 +195,7 @@ export function createPeerTransport(
       // mustn't leave the page opening for good, with no Try again.
       const deadline = Date.now() + timeoutMs
       const peer = await registered(null, timeoutMs)
-      return new Promise<Conn>((resolve, reject) => {
+      return new Promise<Conn<Out>>((resolve, reject) => {
         let done = false
         const fail = (kind: TransportError['kind']) => {
           if (done) return
@@ -172,7 +220,7 @@ export function createPeerTransport(
           if (done) return
           done = true
           clearTimeout(timer)
-          const conn = wrap(dc)
+          const conn = wrap<Out>(dc, peerId)
           conn.onClose(() => peer.destroy())
           resolve(conn)
         })
