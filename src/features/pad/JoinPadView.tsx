@@ -12,10 +12,10 @@ import { DialogSurface } from '../../ui/DialogSurface'
 import { field } from '../share/copyParts'
 import { useCountdown } from '../share/countdown'
 import type { PadLinkParts } from './link'
-import type { PadHost } from './padHost'
+import type { JoinResult, PadPresence } from './padHost'
 import type { JoinFailure } from './padJoin'
-import { getPadHost, loadPadHost } from './padStore'
 import type { PadStatus } from './session'
+import { usePadHost } from './usePadHost'
 
 /** As the pad host keeps it. */
 const MAX_NAME_CHARS = 64
@@ -25,7 +25,8 @@ const primary =
 const secondary = 'h-8 rounded-md border border-border px-3 text-ui-12 text-fg hover:bg-bg-hover'
 const label = 'block text-ui-11 font-semibold uppercase tracking-wider text-fg-faint'
 
-const messageOf = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
+/** Anything else that stopped a join; the detail goes to the console. */
+const COULD_NOT_JOIN = 'Couldn’t join. Try again.'
 
 const FULL = 'This pad is full right now (8 people). Blankleaf will keep trying.'
 
@@ -64,27 +65,19 @@ type Phase =
   | { p: 'joining'; status: PadStatus['s'] }
   | { p: 'password'; reason: PasswordFailure; retryAt?: number }
   | { p: 'failed'; reason: OtherFailure }
-  | { p: 'error'; message: string }
+  | { p: 'error' }
 
-/** The pad host, loading it if need be; an error message if it can't load. */
-function useHost(): { host: PadHost | null; error: string | null } {
-  const [host, setHost] = useState(getPadHost)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (host) return
-    let alive = true
-    loadPadHost().then(
-      (h) => alive && setHost(h),
-      (e: unknown) =>
-        alive &&
-        setError(messageOf(e, 'Couldn’t load live pads. Check your connection and try again.')),
-    )
-    return () => {
-      alive = false
-    }
-  }, [host])
-  return { host, error }
-}
+/** Where a join that didn't get in leaves the view. */
+const phaseAfter = (r: Extract<JoinResult, { ok: false }>): Phase =>
+  r.reason === 'wrong-password' || r.reason === 'cooldown'
+    ? { p: 'password', reason: r.reason, retryAt: r.retryAt }
+    : { p: 'failed', reason: r.reason }
+
+/** A link already past its expiry ends there, before anything is asked. */
+const startPhase = (parts: PadLinkParts): Phase =>
+  parts.exp > 0 && Date.now() >= parts.exp * 1000
+    ? { p: 'failed', reason: 'expired' }
+    : { p: 'form' }
 
 /** The dialog both views use: focus starts on the first `data-autofocus` element. */
 function JoinDialog({
@@ -139,12 +132,15 @@ export interface JoinPadViewProps {
 }
 
 export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
-  const { host, error: loadError } = useHost()
+  const { host, error: loadError } = usePadHost()
   // null until something's typed: the remembered name shows once the host has loaded it.
   const [typed, setName] = useState<string | null>(null)
   const name = typed ?? host?.getName() ?? ''
   const [password, setPassword] = useState('')
-  const [phase, setPhase] = useState<Phase>({ p: 'form' })
+  const [phase, setPhase] = useState<Phase>(() => startPhase(parts))
+  // What this browser already has of the pad (undefined while it looks): one it's in reopens
+  // with no password, as the note would.
+  const [known, setKnown] = useState<PadPresence | undefined>(undefined)
   const ids = useId()
   const passwordField = useRef<HTMLInputElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -163,13 +159,15 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
   const wrong = phase.p === 'password' && phase.reason === 'wrong-password'
   const final = phase.p === 'failed' && FAILED[phase.reason].final === true
   const joining = phase.p === 'joining'
-  const needsPassword = parts.hasPassword && !password
+  const askPassword = parts.hasPassword && known !== 'live'
+  const needsPassword = askPassword && !password
+  const checking = host !== null && known === undefined && !final
 
   // What the status line says (read out politely as it changes). The cool-down's countdown is
   // beside it, not in it: it changes every second.
   let said = ''
   if (phase.p === 'joining') said = TRYING[phase.status] ?? TRYING.connecting!
-  else if (phase.p === 'error') said = phase.message
+  else if (phase.p === 'error') said = COULD_NOT_JOIN
   else if (phase.p === 'failed') said = FAILED[phase.reason].text
   else if (wrong)
     said = cooling ? 'That password isn’t right.' : 'That password isn’t right. Try again.'
@@ -185,9 +183,45 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
     } else if (phase.p === 'failed' && FAILED[phase.reason].final) closeButton.current?.focus()
   }, [phase])
 
+  // Once the host is here: a pad this browser is in opens straight away; a closed one says so.
+  useEffect(() => {
+    if (!host || startPhase(parts).p === 'failed') return
+    let alive = true
+    void (async () => {
+      let k: PadPresence = null
+      try {
+        k = await host.has(parts)
+      } catch (e) {
+        console.error('Blankleaf: couldn’t look up this pad', e)
+      }
+      if (!alive) return
+      setKnown(k)
+      if (k === 'closed') return setPhase({ p: 'failed', reason: 'closed' })
+      if (k !== 'live') return
+      setPhase({ p: 'joining', status: 'live' })
+      try {
+        const r = await host.join(parts, null, host.getName())
+        if (!alive) return
+        if (r.ok) {
+          getStore().getState().openNote(r.noteId)
+          return onJoined(r.noteId)
+        }
+        // Gone meanwhile (left or deleted in another tab): ask as for any join.
+        setKnown(null)
+        setPhase(r.reason === 'wrong-password' ? { p: 'form' } : phaseAfter(r))
+      } catch (e) {
+        console.error('Blankleaf: couldn’t reopen the pad', e)
+        if (alive) setPhase({ p: 'error' })
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [host, parts, onJoined])
+
   const join = async () => {
     const open = whileOpen.current
-    if (!host || !open || joining || final || cooling || needsPassword) return
+    if (!host || !open || checking || joining || final || cooling || needsPassword) return
     const ac = new AbortController()
     const stop = () => ac.abort(open.signal.reason)
     open.signal.addEventListener('abort', stop)
@@ -195,7 +229,7 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
     try {
       const r = await host.join(
         parts,
-        parts.hasPassword ? password : null,
+        askPassword ? password : null,
         name,
         ac.signal,
         (s) => !ac.signal.aborted && setPhase({ p: 'joining', status: s.s }),
@@ -204,11 +238,11 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
       if (r.ok) {
         getStore().getState().openNote(r.noteId)
         onJoined(r.noteId)
-      } else if (r.reason === 'wrong-password' || r.reason === 'cooldown')
-        setPhase({ p: 'password', reason: r.reason, retryAt: r.retryAt })
-      else setPhase({ p: 'failed', reason: r.reason })
+      } else setPhase(phaseAfter(r))
     } catch (e) {
-      if (!ac.signal.aborted) setPhase({ p: 'error', message: messageOf(e, 'Couldn’t join.') })
+      if (ac.signal.aborted) return
+      console.error('Blankleaf: couldn’t join the pad', e)
+      setPhase({ p: 'error' })
     } finally {
       open.signal.removeEventListener('abort', stop)
     }
@@ -263,7 +297,7 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
           </p>
         </div>
 
-        {parts.hasPassword && (
+        {askPassword && (
           <div className="space-y-1.5">
             <label htmlFor={`${ids}-password`} className={label}>
               Password
@@ -294,7 +328,7 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
           role="status"
           className={`flex items-center gap-1.5 text-ui-12 leading-snug ${
             phase.p === 'joining' ? 'text-fg-muted' : 'text-danger'
-          } empty:hidden`}
+          } ${said ? '' : 'sr-only'}`}
         >
           {joining && <Loader size={12} aria-hidden="true" className="shrink-0 animate-spin" />}
           {said}
@@ -322,7 +356,7 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
               disabled={needsPassword || cooling}
               // While it tries (or loads) it's only marked unavailable: `disabled` would throw
               // focus off it.
-              aria-disabled={joining || !host || undefined}
+              aria-disabled={joining || checking || !host || undefined}
               className={primary}
             >
               Join

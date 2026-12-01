@@ -43,6 +43,8 @@ export interface CreatedPad {
 export type JoinResult =
   { ok: true; noteId: string } | { ok: false; reason: JoinFailure; retryAt?: number }
 
+export type PadPresence = 'live' | 'closed' | 'left' | null
+
 export interface PadHostOptions {
   db: BlankleafDB
   store: StoreApi<AppStore>
@@ -72,6 +74,12 @@ export interface PadHost {
     signal?: AbortSignal,
     onStatus?: (s: PadStatus) => void,
   ): Promise<JoinResult>
+  /**
+   * What this browser already has of the pad a link is for, with no password and no network:
+   * 'live' (joining reopens its note, no password needed), 'closed' (by its owner, or expired),
+   * 'left' (joining again is an ordinary join, reusing the note), or null.
+   */
+  has(parts: PadLinkParts): Promise<PadPresence>
   /** Owner only: close the pad for everyone. The note stays an ordinary editable note. */
   stop(padId: string): Promise<void>
   /** Guest only: stop syncing; the note becomes a read-only "left" copy. */
@@ -341,7 +349,11 @@ export function createPadHost(o: PadHostOptions): PadHost {
     // Already in this browser: reopen it (no password needed, the keys are stored).
     const padId = await derivePadId(parts)
     const existingRow = await getPad(db, padId)
-    if (existingRow) {
+    // Left from here earlier: its keys went with it, so this is an ordinary join (reusing the note).
+    if (existingRow?.state === 'left') {
+      runners.get(existingRow.id)?.dispose()
+      await deletePad(db, existingRow.id)
+    } else if (existingRow) {
       if (existingRow.state !== 'live') return { ok: false, reason: 'closed' }
       // Stored but not in this tab yet (another tab joined it a moment ago): take it in.
       let note = s().notes[existingRow.noteId]
@@ -441,6 +453,20 @@ export function createPadHost(o: PadHostOptions): PadHost {
     return { ok: true, noteId }
   }
 
+  const has: PadHost['has'] = async (parts) => {
+    const padId = await derivePadId(parts)
+    const row = await getPad(db, padId)
+    if (row?.state === 'live') {
+      // Only if its note is still here: one deleted for good makes joining start over.
+      const noteHere = s().notes[row.noteId] ?? (await db.notes.get(row.noteId))
+      if (noteHere) return 'live'
+    } else if (row) return row.state
+    const pad = noteForPad(padId)?.pad
+    if (pad?.state === 'left') return 'left'
+    if (pad?.state === 'closed') return 'closed'
+    return null
+  }
+
   const resume = async () => {
     await nameLoaded
     const rows = await listPads(db)
@@ -473,6 +499,7 @@ export function createPadHost(o: PadHostOptions): PadHost {
   return {
     start,
     join,
+    has,
     async stop(padId) {
       const r = await rowFor(padId)
       await r.stop()

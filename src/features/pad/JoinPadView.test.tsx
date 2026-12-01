@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAppStore, initStore } from '../../store/store'
 import { BrokenPadLink, JoinPadView } from './JoinPadView'
 import type { PadLinkParts } from './link'
-import type { JoinResult, PadHost } from './padHost'
+import type { JoinResult, PadHost, PadPresence } from './padHost'
 import { showJoinPad } from './joinPadPage'
 import { setPadHost } from './padStore'
 import type { PadStatus } from './session'
@@ -20,8 +20,12 @@ const parts = (hasPassword = false): PadLinkParts => ({
 
 type Join = PadHost['join']
 
-function fakeHost(join: Join, name = 'Guest') {
-  const host = { join: vi.fn(join), getName: () => name } as unknown as PadHost & {
+function fakeHost(join: Join, name = 'Guest', has: PadPresence = null) {
+  const host = {
+    join: vi.fn(join),
+    getName: () => name,
+    has: vi.fn(async () => has),
+  } as unknown as PadHost & {
     join: ReturnType<typeof vi.fn<Join>>
   }
   setPadHost(host)
@@ -247,6 +251,88 @@ describe('JoinPadView', () => {
     expect(within(d).getByRole('button', { name: 'Join' })).toHaveAttribute('aria-disabled', 'true')
     await t.user.click(within(d).getByRole('button', { name: 'Cancel' }))
     expect(t.onCancel).toHaveBeenCalled()
+  })
+})
+
+describe('JoinPadView: a pad this browser already knows', () => {
+  it('a pad it is in reopens straight away, with no password asked', async () => {
+    const store = initStore(createAppStore())
+    const padNote = store.getState().newNote({ content: 'pad text' })
+    store.getState().newNote({ content: 'mine' })
+    const host = fakeHost(async () => ({ ok: true, noteId: padNote }), 'Ada', 'live')
+    const t = setup(parts(true))
+    await waitFor(() => expect(t.onJoined).toHaveBeenCalledWith(padNote))
+    expect(host.join).toHaveBeenCalledWith(
+      expect.objectContaining({ hasPassword: true }),
+      null,
+      'Ada',
+    )
+    expect(store.getState().session.activeTabId).toBe(padNote)
+    expect(screen.queryByLabelText(/^password$/i)).toBeNull()
+  })
+
+  it('a pad it left asks again, the password too, as an ordinary join', async () => {
+    const host = fakeHost(keepsTrying(), 'Guest', 'left')
+    const t = setup(parts(true))
+    const d = await dialog()
+    await waitFor(() => expect(host.has).toHaveBeenCalled())
+    const pw = within(d).getByLabelText(/^password$/i)
+    await t.user.type(pw, 'again please')
+    await t.user.click(within(d).getByRole('button', { name: 'Join' }))
+    expect(host.join).toHaveBeenCalledWith(
+      expect.anything(),
+      'again please',
+      'Guest',
+      expect.any(AbortSignal),
+      expect.any(Function),
+    )
+  })
+
+  it('a pad it knows was closed says so on open', async () => {
+    const host = fakeHost(keepsTrying(), 'Guest', 'closed')
+    setup()
+    const d = await dialog()
+    expect(await within(d).findByText('This pad was closed by its owner.')).toBeInTheDocument()
+    expect(within(d).queryByRole('button', { name: 'Join' })).toBeNull()
+    expect(host.join).not.toHaveBeenCalled()
+  })
+
+  it('a link already past its expiry says so on open, without trying', async () => {
+    const host = fakeHost(keepsTrying())
+    setup({ ...parts(true), exp: Math.floor(Date.now() / 1000) - 60 })
+    const d = await dialog()
+    expect(within(d).getByRole('status')).toHaveTextContent(/expired/i)
+    expect(within(d).queryByRole('button', { name: 'Join' })).toBeNull()
+    expect(within(d).getByRole('button', { name: 'Go to my notes' })).toBeInTheDocument()
+    expect(host.join).not.toHaveBeenCalled()
+  })
+})
+
+describe('JoinPadView: status line', () => {
+  it('is there from the start, so the first change is read out', async () => {
+    fakeHost(keepsTrying())
+    setup()
+    const d = await dialog()
+    expect(within(d).getByRole('status')).toHaveTextContent('')
+  })
+
+  it('an unexpected failure says to try again; the detail goes to the console', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fakeHost(async () => {
+      throw new Error('IDBDatabase: internal detail')
+    })
+    const t = setup()
+    const d = await dialog()
+    await waitFor(() =>
+      expect(within(d).getByRole('textbox', { name: /your name/i })).toHaveValue('Guest'),
+    )
+    await t.user.click(within(d).getByRole('button', { name: 'Join' }))
+    await waitFor(() =>
+      expect(within(d).getByRole('status')).toHaveTextContent('Couldn’t join. Try again.'),
+    )
+    expect(d).not.toHaveTextContent(/internal detail/)
+    expect(logged).toHaveBeenCalled()
+    logged.mockRestore()
   })
 })
 

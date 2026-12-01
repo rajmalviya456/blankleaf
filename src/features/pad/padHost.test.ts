@@ -715,4 +715,43 @@ describe('pad host', () => {
     expect(owner.host.messageFor(row)).not.toContain('correct horse')
     expect(owner.host.messageFor(row)).toMatch(/needs a password.*separately/)
   })
+  it('tells what it already has of a link, with no password: live, left, closed or nothing', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const guest = await openTab(browser(net))
+    const noteId = noteWith(owner, 'pad')
+    const { link, padId } = await start(owner, noteId, 'correct horse battery')
+    expect(await guest.host.has(partsOf(link))).toBeNull()
+    expect(await owner.host.has(partsOf(link))).toBe('live')
+    const guestNote = await joined(guest, link, 'correct horse battery')
+    expect(await guest.host.has(partsOf(link))).toBe('live')
+    await guest.host.leave(padId)
+    expect(await guest.host.has(partsOf(link))).toBe('left')
+    // Left: joining again needs the password (the keys went), and brings the same note back.
+    expect(await guest.host.join(partsOf(link), null, 'G')).toMatchObject({
+      ok: false,
+      reason: 'wrong-password',
+    })
+    await owner.host.stop(padId)
+    expect(await owner.host.has(partsOf(link))).toBe('closed')
+    expect(guest.s().notes[guestNote].pad?.state).toBe('left')
+  })
+
+  it('a stored "left" row rejoins as an ordinary join into the same note, not "closed"', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const guest = await openTab(browser(net))
+    const noteId = noteWith(owner, 'pad')
+    const { link, padId } = await start(owner, noteId, 'correct horse battery')
+    const guestNote = await joined(guest, link, 'correct horse battery')
+    const row = (await getPad(guest.db, padId))!
+    await guest.host.leave(padId)
+    // As a browser that stored the leave rather than dropping the row.
+    await putPad(guest.db, { ...row, state: 'left' })
+    expect(await guest.host.has(partsOf(link))).toBe('left')
+    expect(await joined(guest, link, 'correct horse battery')).toBe(guestNote)
+    expect(guest.s().notes[guestNote].pad).toMatchObject({ role: 'guest', state: 'live' })
+    expect(Object.keys(guest.s().notes)).toHaveLength(1)
+    expect(await guest.host.has(partsOf(link))).toBe('live')
+  })
 })

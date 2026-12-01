@@ -14,8 +14,9 @@ import { onRadioKey } from '../settings/radioKeys'
 import { copiedSaid, copy, copyLater, field, ghost, type Said } from '../share/copyParts'
 import { CopyButton } from '../share/CopyButton'
 import { generatePassword, isPasswordValid } from '../share/password'
-import type { CreatedPad, PadHost } from './padHost'
-import { getPadHost, loadPadHost, padActionFor, padStore, type PadDialogMode } from './padStore'
+import type { CreatedPad } from './padHost'
+import { loadPadHost, padActionFor, padStore, type PadDialogMode } from './padStore'
+import { usePadHost } from './usePadHost'
 
 const HOUR = 60 * 60_000
 const EXPIRIES: { label: string; ms: number | null }[] = [
@@ -44,26 +45,6 @@ function useBusy(): boolean {
   return useStore(padStore, (s) => s.busy)
 }
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
-
-/** The pad host, loading it if need be; an error message if it can't load. */
-function useHost(): { host: PadHost | null; error: string | null } {
-  const [host, setHost] = useState(getPadHost)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (host) return
-    let alive = true
-    loadPadHost().then(
-      (h) => alive && setHost(h),
-      (e: unknown) =>
-        alive &&
-        setError(messageOf(e, 'Couldn’t load live pads. Check your connection and try again.')),
-    )
-    return () => {
-      alive = false
-    }
-  }, [host])
-  return { host, error }
-}
 
 function Started({
   pad,
@@ -153,7 +134,7 @@ function Started({
 }
 
 function StartForm({ noteId }: { noteId: string }) {
-  const { host, error: loadError } = useHost()
+  const { host, error: loadError } = usePadHost()
   // null until something's typed: the remembered name shows once the host has loaded it.
   const [typed, setName] = useState<string | null>(null)
   const name = typed ?? host?.getName() ?? ''
