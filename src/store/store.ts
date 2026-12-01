@@ -594,8 +594,12 @@ export function createAppStore(
           const current = notes[n.id]
           // A note already here keeps its pin; imported ones arrive unpinned, and a note in
           // Trash is never pinned (as when it is trashed here).
+          // A live pad's link belongs to this browser's pad row, so an imported note is plain
+          // (one already here keeps its own link).
+          const { pad: _pad, ...plain } = n
           notes[n.id] = {
-            ...n,
+            ...plain,
+            ...(current?.pad ? { pad: current.pad } : {}),
             content: plainLineBreaks(n.content),
             pinned: n.deletedAt === null && (current?.pinned ?? false),
             rev: current ? current.rev : 0,

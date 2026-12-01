@@ -19,6 +19,14 @@ describe('backup round-trip', () => {
     expect(parseBackup(JSON.stringify(b))).toEqual(b)
   })
 
+  it('drops the live-pad link on import, so an imported copy is a plain note', () => {
+    const pad = { id: 'bpad-abc', role: 'owner' as const, state: 'live' as const }
+    const b = buildBackup([note({ pad })], DEFAULT_SETTINGS, MADE)
+    const back = parseBackup(JSON.stringify(b)).notes
+    expect(back).toHaveLength(1)
+    expect(back[0]).not.toHaveProperty('pad')
+  })
+
   it('keeps when each note was last edited, and drops a damaged time', () => {
     const notes = [note({ editedAt: MADE - 1500, updatedAt: MADE - 1000 }), note()]
     const back = parseBackup(JSON.stringify(buildBackup(notes, DEFAULT_SETTINGS, MADE))).notes
