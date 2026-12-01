@@ -769,6 +769,23 @@ describe('pad session', () => {
     expect(r.got.length).toBe(sent)
   })
 
+  it('a nested type from a member is refused, so it cannot later be deleted to grow the doc', async () => {
+    const net = network()
+    const a = await peer(net, 'a', { doc: ownerDoc('pad') })
+    const r = await rogueJoin(net, 5)
+    await until(() => live(a, 1), 'joined')
+    const rd = loadPadDoc(Y.encodeStateAsUpdate(a.doc))
+    const ups: Uint8Array[] = []
+    rd.on('update', (u: Uint8Array) => ups.push(u))
+    const nested = new Y.Text()
+    rd.getMap('meta').set('n', nested)
+    nested.insert(0, 'children')
+    r.c.send(await sealedWire(S, { type: 'update', update: toB64url(Y.mergeUpdates(ups)) }))
+    await until(() => r.closed(), 'hung up on')
+    expect(a.doc.getMap('meta').has('n')).toBe(false)
+    expect(a.session.status()).toEqual({ s: 'waiting' })
+  })
+
   it('stop() before start() keeps the session from ever starting', async () => {
     const net = network()
     const a = await peer(net, 'a', { start: false })

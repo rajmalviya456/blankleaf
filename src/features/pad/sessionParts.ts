@@ -50,6 +50,12 @@ export interface Link {
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
+/**
+ * Messages a connection may have part-way through at once: a sync and an update can overlap, and
+ * buffered parts per connection stay near 2 × MAX_SEALED_CHARS.
+ */
+const MAX_PARTS_IN_FLIGHT = 2
+
 export function newLink(c: Conn<Wire>, dialer: boolean, myId: string): Link {
   return {
     c,
@@ -62,7 +68,7 @@ export function newLink(c: Conn<Wire>, dialer: boolean, myId: string): Link {
     role: null,
     owner: false,
     clients: new Set(),
-    collector: new PartCollector(MAX_SEALED_CHARS),
+    collector: new PartCollector(MAX_SEALED_CHARS, MAX_PARTS_IN_FLIGHT),
     awaiting: false,
     refused: false,
     owedSv: null,
@@ -167,40 +173,80 @@ export function peersFrom(awareness: Awareness, iAmOwner: boolean, owners: Set<n
 }
 
 /**
- * Most an existing item's split, or a new delete range, can add to the encoded doc: an item
- * header (info byte, origin and right origin ids of up to 10 bytes each, a length) plus a delete
- * set range (two varints), with room to spare.
+ * Throws unless every item in a decoded update fits the pad's schema: root `content` is a Y.Text
+ * of plain strings and root `meta` a Y.Map of string values. So no nested types (whose deletion
+ * would delete children the update doesn't list), formatting, embeds, binary, JSON, subdocs or
+ * other roots. An item with origins takes its parent from them, and those already fit.
  */
-const SPLIT_BYTES = 48
-
-/**
- * An upper bound on how much `update` can grow the encoded doc, and whether it deletes anything.
- * Its new items cost at most their own bytes; each can split one existing item, and each delete
- * range can split two (a range in the middle of an item) and add a range. Throws on malformed bytes.
- */
-function growth(update: Uint8Array): { bytes: number; deletes: boolean } {
-  const { structs, ds } = Y.decodeUpdate(update)
-  let ranges = 0
-  ds.clients.forEach((r) => (ranges += r.length))
-  return {
-    bytes: update.byteLength + SPLIT_BYTES * (structs.length + 2 * ranges) + 64,
-    deletes: ranges > 0,
+export function checkPadSchema(structs: (Y.Item | Y.GC | Y.Skip)[]): void {
+  for (const s of structs) {
+    if (!(s instanceof Y.Item)) continue
+    const c = s.content
+    const text = c instanceof Y.ContentString
+    const value = c instanceof Y.ContentAny && c.arr.every((v) => typeof v === 'string')
+    if (!text && !value && !(c instanceof Y.ContentDeleted)) throw new Error('not pad content')
+    // Decoded, a parent is a root type's name, a nested type's id, or null (from origins).
+    const parent: unknown = s.parent
+    if (parent === null) continue
+    if (parent === 'content' && s.parentSub === null && !value) continue
+    if (parent === 'meta' && s.parentSub !== null && !text) continue
+    throw new Error('not a pad type')
   }
 }
 
 /**
+ * Most one item can add to the encoded doc when it splits an existing one: info byte, origin and
+ * right origin ids (two varints of up to 8 bytes each), a length, with room to spare.
+ */
+const ITEM_BYTES = 48
+/** Most one new delete-set range can add: client, clock and length varints and a count. */
+const RANGE_BYTES = 40
+
+type Decoded = ReturnType<typeof Y.decodeUpdate>
+
+/**
+ * An upper bound on how much an update can grow the encoded doc, and whether it may free space.
+ * New items cost at most their own bytes, and each may split one existing item and (a map value)
+ * delete the one it replaces. Each delete range may split two items and add a range. Deleted
+ * content only shrinks, and as the schema allows no nested types, deleting never cascades.
+ */
+function growth(update: Uint8Array, d: Decoded): { bytes: number; frees: boolean } {
+  let ranges = 0
+  d.ds.clients.forEach((r) => (ranges += r.length))
+  const items = d.structs.length
+  return {
+    bytes:
+      update.byteLength +
+      items * (ITEM_BYTES + RANGE_BYTES) +
+      ranges * (2 * ITEM_BYTES + RANGE_BYTES) +
+      64,
+    // Deletes, or a meta value that replaces (and so deletes) the old one.
+    frees:
+      ranges > 0 || d.structs.some((s) => s instanceof Y.Item && s.content instanceof Y.ContentAny),
+  }
+}
+
+const hasPending = (doc: Y.Doc) => doc.store.pendingStructs !== null || doc.store.pendingDs !== null
+
+/**
  * Keeps the doc's encoded size against the 5 MB cap without encoding the whole doc for every
  * keystroke: it measures exactly only when the last measurement plus the bound on growth since
- * could be over the cap. Once over, only an update that deletes something can bring it back
- * under, so only those measure again.
+ * could be over the cap. Once over, only an update that may free space measures again.
+ *
+ * Pending structs (waiting for something they build on) can split items when they're finally
+ * integrated, which no bound on the completing update covers: while any wait, incoming updates
+ * are checked exactly with wouldExceed.
  */
 export function createSizeGuard(doc: Y.Doc) {
   let sizeAt = 0
   let grown = 0
   let over = false
+  /** An update was let in by an exact check: measure once it has been applied. */
+  let stale = false
   const measure = () => {
     sizeAt = encodedSize(doc)
     grown = 0
+    stale = false
     over = sizeAt > MAX_PAD_BYTES
     return sizeAt
   }
@@ -209,15 +255,28 @@ export function createSizeGuard(doc: Y.Doc) {
     reset: measure,
     /** Every update to the doc, local or remote. Returns true if the doc is over the cap now. */
     grew(update: Uint8Array): boolean {
-      const g = growth(update)
+      const g = growth(update, Y.decodeUpdate(update))
+      if (stale) return measure() > MAX_PAD_BYTES
       grown += g.bytes
-      if (over) return g.deletes ? measure() > MAX_PAD_BYTES : true
+      if (over) return g.frees ? measure() > MAX_PAD_BYTES : true
       return sizeAt + grown > MAX_PAD_BYTES && measure() > MAX_PAD_BYTES
     },
-    /** True if applying `update` keeps the doc under the cap. Throws on malformed bytes. */
+    /**
+     * True if applying an incoming `update` keeps the doc under the cap. Throws on malformed
+     * bytes or content outside the pad's schema.
+     */
     fits(update: Uint8Array): boolean {
-      if (!over && sizeAt + grown + growth(update).bytes <= MAX_PAD_BYTES) return true
-      return !wouldExceed(doc, update)
+      const d = Y.decodeUpdate(update)
+      checkPadSchema(d.structs)
+      const bytes = growth(update, d).bytes
+      if (!over && !hasPending(doc) && sizeAt + grown + bytes <= MAX_PAD_BYTES) {
+        // Charged here too, for any part of it that ends up pending rather than applied.
+        grown += bytes
+        return true
+      }
+      if (wouldExceed(doc, update)) return false
+      stale = true
+      return true
     },
   }
 }

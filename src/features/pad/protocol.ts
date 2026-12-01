@@ -35,7 +35,7 @@ const b64Chars = (bytes: number) => 4 * Math.ceil(bytes / 3)
 export const MAX_SEALED_CHARS = b64Chars(b64Chars(MAX_PAD_BYTES) + 1024) + 1024
 /** The most parts one message can have; a bit more than MAX_SEALED_CHARS needs. */
 const MAX_PARTS = Math.ceil(MAX_SEALED_CHARS / PART_CHARS) + 8
-/** How many messages a peer may have part-way through at once. */
+/** How many messages a peer may have part-way through at once, unless the collector says less. */
 const MAX_IN_FLIGHT = 8
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
@@ -120,8 +120,12 @@ export class PartCollector {
 
   private readonly maxChars: number
 
-  constructor(maxChars: number) {
+  private readonly maxInFlight: number
+
+  /** At most `maxInFlight` messages part-way through at once, each up to `maxChars`. */
+  constructor(maxChars: number, maxInFlight = MAX_IN_FLIGHT) {
     this.maxChars = maxChars
+    this.maxInFlight = Math.min(maxInFlight, MAX_IN_FLIGHT)
   }
 
   /**
@@ -133,7 +137,7 @@ export class PartCollector {
     if (p.i === 0) {
       // A new message with a used id replaces the old one.
       this.collections.delete(p.id)
-      if (this.collections.size >= MAX_IN_FLIGHT) return null
+      if (this.collections.size >= this.maxInFlight) return null
       c = { n: p.n, next: 0, chars: 0, pieces: [] }
       this.collections.set(p.id, c)
     }

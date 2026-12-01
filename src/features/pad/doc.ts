@@ -44,11 +44,13 @@ export function padMeta(doc: Y.Doc): Y.Map<string> {
 
 export function snapshotOf(doc: Y.Doc): PadSnapshot {
   const meta = padMeta(doc)
+  // Values come from other browsers: anything that isn't a string falls back.
+  const title: unknown = meta.get('title')
   const language = meta.get('language')
   const mode = meta.get('mode')
   return {
     content: padText(doc).toString(),
-    title: meta.get('title') ?? '',
+    title: typeof title === 'string' ? title : '',
     language:
       language !== undefined && LANGUAGE_IDS.has(language) ? (language as LanguageId) : 'auto',
     mode: mode === 'markdown' ? 'markdown' : 'plain',

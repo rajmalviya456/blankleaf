@@ -129,6 +129,15 @@ describe('splitWire and PartCollector', () => {
     expect(c.add(part('a', 1, 2, 'x'))).toBeNull()
   })
 
+  it('takes a smaller in-flight bound', () => {
+    const c = new PartCollector(1000, 2)
+    expect(c.add(part('a', 0, 2, 'i.'))).toBeNull()
+    expect(c.add(part('b', 0, 2, 'i.'))).toBeNull()
+    expect(c.add(part('c', 0, 2, 'i.'))).toBeNull()
+    expect(c.add(part('c', 1, 2, 'd'))).toBeNull()
+    expect(c.add(part('a', 1, 2, 'd'))).toEqual({ iv: 'i', data: 'd' })
+  })
+
   it('bounds the number of in-flight collections', () => {
     const c = new PartCollector(1000)
     for (let k = 0; k < 8; k++) expect(c.add(part(`id${k}`, 0, 2, 'i.'))).toBeNull()

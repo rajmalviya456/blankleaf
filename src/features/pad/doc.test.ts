@@ -42,6 +42,15 @@ describe('pad document', () => {
     expect(snapshotOf(d)).toMatchObject({ language: 'auto', mode: 'plain' })
   })
 
+  it('snapshot falls back when meta values are not strings', () => {
+    const d = createPadDoc(S)
+    const meta = d.getMap<unknown>('meta')
+    meta.set('title', 5)
+    meta.set('language', { x: 1 })
+    meta.set('mode', ['markdown'])
+    expect(snapshotOf(d)).toEqual({ ...S, title: '', language: 'auto', mode: 'plain' })
+  })
+
   it('snapshot uses an empty title when missing', () => {
     const d = createPadDoc(S)
     padMeta(d).delete('title')
