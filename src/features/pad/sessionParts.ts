@@ -41,6 +41,9 @@ export interface Link {
   refused: boolean
   /** A state vector they asked about while this browser was over the cap, answered later. */
   owedSv: Uint8Array | null
+  /** When we last asked them again for what an update of theirs built on, and a later ask. */
+  resyncAt: number
+  resyncTimer: ReturnType<typeof setTimeout> | undefined
   /** The transport connection is still open. */
   open: boolean
   /** We hung up: ignore anything still queued from them. */
@@ -72,6 +75,8 @@ export function newLink(c: Conn<Wire>, dialer: boolean, myId: string): Link {
     awaiting: false,
     refused: false,
     owedSv: null,
+    resyncAt: -Infinity,
+    resyncTimer: undefined,
     open: true,
     dropped: false,
     inbox: Promise.resolve(),
@@ -172,26 +177,141 @@ export function peersFrom(awareness: Awareness, iAmOwner: boolean, owners: Set<n
   )
 }
 
+type Decoded = ReturnType<typeof Y.decodeUpdate>
+type Struct = Y.Item | Y.GC | Y.Skip
+/** Where an item lands: a root type and map key, or nowhere (next to a GC, so it becomes one). */
+type Place = { root: string; key: string | null } | 'gc'
+
+const samePlace = (a: Place, b: Place) =>
+  a === 'gc' || b === 'gc' ? a === b : a.root === b.root && a.key === b.key
+
 /**
- * Throws unless every item in a decoded update fits the pad's schema: root `content` is a Y.Text
- * of plain strings and root `meta` a Y.Map of string values. So no nested types (whose deletion
- * would delete children the update doesn't list), formatting, embeds, binary, JSON, subdocs or
- * other roots. An item with origins takes its parent from them, and those already fit.
+ * Checks an incoming update against the doc before it's applied.
+ *
+ * 'unresolved' if anything it builds on is neither in the doc nor in the update: a gap in a
+ * client's clocks, an origin, right origin or deleted range the doc hasn't seen, or items that
+ * only build on each other. Yjs would hold such an update back as pending; we don't apply it.
+ *
+ * Throws (a broken protocol) unless every new item fits the pad's schema: root `content` is a
+ * Y.Text of plain strings, root `meta` a Y.Map of string values. Where an item lands is its
+ * explicit parent, or else that of the items its origins point at (as Yjs decides), so a value
+ * can't be slipped into the text, or text into meta, through its neighbours. No nested types
+ * (whose deletion would delete children the update doesn't list), formatting, embeds, binary,
+ * JSON or subdocs.
  */
-export function checkPadSchema(structs: (Y.Item | Y.GC | Y.Skip)[]): void {
-  for (const s of structs) {
-    if (!(s instanceof Y.Item)) continue
+export function checkPadUpdate(doc: Y.Doc, d: Decoded): 'ok' | 'unresolved' {
+  const store = doc.store
+  const known = (client: number) => Y.getState(store, client)
+  // The update's structs per client, in clock order, and how far each client then reaches.
+  const own = new Map<number, Struct[]>()
+  for (const s of d.structs) {
+    const list = own.get(s.id.client) ?? []
+    list.push(s)
+    own.set(s.id.client, list)
+  }
+  const reach = new Map<number, number>()
+  for (const [client, list] of own) {
+    list.sort((a, b) => a.id.clock - b.id.clock)
+    let next = known(client)
+    for (const s of list) {
+      if (s.id.clock > next) return 'unresolved'
+      if (!(s instanceof Y.Skip)) next = Math.max(next, s.id.clock + s.length)
+    }
+    reach.set(client, next)
+  }
+  const reaches = (client: number, end: number) => end <= (reach.get(client) ?? known(client))
+  for (const [client, ranges] of d.ds.clients) {
+    for (const r of ranges) if (!reaches(client, r.clock + r.len)) return 'unresolved'
+  }
+
+  const rootOf = (type: unknown): string => {
+    for (const [name, t] of doc.share) if (t === type) return name
+    throw new Error('not a pad type')
+  }
+  /** The struct of the update holding `id`. */
+  const inUpdate = (id: Y.ID): Struct | undefined => {
+    const list = own.get(id.client) ?? []
+    let lo = 0
+    let hi = list.length - 1
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1
+      const s = list[mid]
+      if (id.clock < s.id.clock) hi = mid - 1
+      else if (id.clock >= s.id.clock + s.length) lo = mid + 1
+      else return s
+    }
+    return undefined
+  }
+
+  const placed = new Map<Y.Item, Place>()
+  /** Where `start` lands, following origins through the doc and the update. */
+  const placeOf = (start: Y.Item): Place | 'unresolved' => {
+    const stack = [start]
+    const onStack = new Set<Y.Item>([start])
+    while (stack.length) {
+      const s = stack[stack.length - 1]
+      const parent: unknown = s.parent
+      let place: Place | undefined
+      if (parent !== null) {
+        // Decoded, an explicit parent is a root's name, or a nested type's id.
+        if (typeof parent !== 'string') throw new Error('not a pad type')
+        place = { root: parent, key: s.parentSub }
+      } else {
+        const sides: Place[] = []
+        let waiting: Y.Item | null = null
+        for (const id of [s.origin, s.rightOrigin]) {
+          if (!id) continue
+          if (id.client === s.id.client && id.clock >= s.id.clock) throw new Error('bad origin')
+          if (id.clock < known(id.client)) {
+            const t = Y.getItem(store, id) as Y.Item | Y.GC
+            sides.push(t instanceof Y.Item ? { root: rootOf(t.parent), key: t.parentSub } : 'gc')
+            continue
+          }
+          const t = inUpdate(id)
+          if (!t || t instanceof Y.Skip) return 'unresolved'
+          if (t instanceof Y.GC) sides.push('gc')
+          else if (placed.has(t)) sides.push(placed.get(t) as Place)
+          else if (onStack.has(t))
+            return 'unresolved' // they build on each other
+          else {
+            waiting = t
+            break
+          }
+        }
+        if (waiting) {
+          stack.push(waiting)
+          onStack.add(waiting)
+          continue
+        }
+        if (!sides.length) throw new Error('no parent')
+        // Next to a GC on either side the item becomes a GC; else it joins its neighbours.
+        if (sides.includes('gc')) place = 'gc'
+        else if (sides.length === 2 && !samePlace(sides[0], sides[1])) throw new Error('torn item')
+        else place = sides[0]
+      }
+      placed.set(s, place)
+      stack.pop()
+      onStack.delete(s)
+    }
+    return placed.get(start) as Place
+  }
+
+  for (const s of d.structs) {
+    // Not items, or nothing new: Yjs skips what the doc already has.
+    if (!(s instanceof Y.Item) || s.id.clock + s.length <= known(s.id.client)) continue
     const c = s.content
     const text = c instanceof Y.ContentString
     const value = c instanceof Y.ContentAny && c.arr.every((v) => typeof v === 'string')
-    if (!text && !value && !(c instanceof Y.ContentDeleted)) throw new Error('not pad content')
-    // Decoded, a parent is a root type's name, a nested type's id, or null (from origins).
-    const parent: unknown = s.parent
-    if (parent === null) continue
-    if (parent === 'content' && s.parentSub === null && !value) continue
-    if (parent === 'meta' && s.parentSub !== null && !text) continue
+    const gone = c instanceof Y.ContentDeleted
+    if (!text && !value && !gone) throw new Error('not pad content')
+    const place = placeOf(s)
+    if (place === 'unresolved') return 'unresolved'
+    if (place === 'gc') continue
+    if (place.root === 'content' && place.key === null && !value) continue
+    if (place.root === 'meta' && place.key !== null && !text) continue
     throw new Error('not a pad type')
   }
+  return 'ok'
 }
 
 /**
@@ -201,8 +321,6 @@ export function checkPadSchema(structs: (Y.Item | Y.GC | Y.Skip)[]): void {
 const ITEM_BYTES = 48
 /** Most one new delete-set range can add: client, clock and length varints and a count. */
 const RANGE_BYTES = 40
-
-type Decoded = ReturnType<typeof Y.decodeUpdate>
 
 /**
  * An upper bound on how much an update can grow the encoded doc, and whether it may free space.
@@ -226,16 +344,11 @@ function growth(update: Uint8Array, d: Decoded): { bytes: number; frees: boolean
   }
 }
 
-const hasPending = (doc: Y.Doc) => doc.store.pendingStructs !== null || doc.store.pendingDs !== null
-
 /**
  * Keeps the doc's encoded size against the 5 MB cap without encoding the whole doc for every
  * keystroke: it measures exactly only when the last measurement plus the bound on growth since
- * could be over the cap. Once over, only an update that may free space measures again.
- *
- * Pending structs (waiting for something they build on) can split items when they're finally
- * integrated, which no bound on the completing update covers: while any wait, incoming updates
- * are checked exactly with wouldExceed.
+ * could be over the cap. Once over, only an update that may free space measures again. Sound
+ * only because incoming updates are applied whole, never left pending (see checkPadUpdate).
  */
 export function createSizeGuard(doc: Y.Doc) {
   let sizeAt = 0
@@ -261,19 +374,9 @@ export function createSizeGuard(doc: Y.Doc) {
       if (over) return g.frees ? measure() > MAX_PAD_BYTES : true
       return sizeAt + grown > MAX_PAD_BYTES && measure() > MAX_PAD_BYTES
     },
-    /**
-     * True if applying an incoming `update` keeps the doc under the cap. Throws on malformed
-     * bytes or content outside the pad's schema.
-     */
-    fits(update: Uint8Array): boolean {
-      const d = Y.decodeUpdate(update)
-      checkPadSchema(d.structs)
-      const bytes = growth(update, d).bytes
-      if (!over && !hasPending(doc) && sizeAt + grown + bytes <= MAX_PAD_BYTES) {
-        // Charged here too, for any part of it that ends up pending rather than applied.
-        grown += bytes
-        return true
-      }
+    /** True if applying an incoming `update` (`d` decoded) keeps the doc under the cap. */
+    fits(update: Uint8Array, d: Decoded): boolean {
+      if (!over && sizeAt + grown + growth(update, d).bytes <= MAX_PAD_BYTES) return true
       if (wouldExceed(doc, update)) return false
       stale = true
       return true

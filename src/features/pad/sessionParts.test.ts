@@ -3,7 +3,7 @@ import * as E from 'lib0/encoding'
 import * as Y from 'yjs'
 import { createPadDoc, encodedSize, loadPadDoc, padMeta, padText } from './doc'
 import { MAX_PAD_BYTES } from './limits'
-import { checkPadSchema, createSizeGuard } from './sessionParts'
+import { checkPadUpdate, createSizeGuard } from './sessionParts'
 
 const base = () => createPadDoc({ content: 'hello', title: 'T', language: 'auto', mode: 'plain' })
 
@@ -16,16 +16,75 @@ function updateFrom(doc: Y.Doc, edit: (d: Y.Doc) => void): Uint8Array {
   return Y.mergeUpdates(ups)
 }
 
-const schemaOk = (u: Uint8Array) => () => checkPadSchema(Y.decodeUpdate(u).structs)
+/** What `checkPadUpdate` says of `u` against `doc`, or 'rejected' when it throws. */
+const verdict = (doc: Y.Doc, u: Uint8Array) => {
+  try {
+    return checkPadUpdate(doc, Y.decodeUpdate(u))
+  } catch {
+    return 'rejected'
+  }
+}
 
-describe('pad schema', () => {
+/** An update with one client's structs, written by `write`, and an optional delete set. */
+function encode(client: number, clock: number, n: number, write: (e: E.Encoder) => void) {
+  const e = E.createEncoder()
+  E.writeVarUint(e, 1)
+  E.writeVarUint(e, n)
+  E.writeVarUint(e, client)
+  E.writeVarUint(e, clock)
+  write(e)
+  E.writeVarUint(e, 0)
+  return E.toUint8Array(e)
+}
+
+/** The id of the `i`-th character of the pad text. */
+const charId = (doc: Y.Doc, i: number): Y.ID => {
+  const first = padText(doc)._start
+  if (!first) throw new Error('empty text')
+  return Y.createID(first.id.client, first.id.clock + i)
+}
+
+describe('pad updates', () => {
   it('accepts plain text edits and string meta values', () => {
     const d = base()
-    expect(schemaOk(Y.encodeStateAsUpdate(d))).not.toThrow()
-    expect(schemaOk(updateFrom(d, (c) => padText(c).insert(2, 'xyz')))).not.toThrow()
-    expect(schemaOk(updateFrom(d, (c) => padText(c).delete(0, 3)))).not.toThrow()
-    expect(schemaOk(updateFrom(d, (c) => padMeta(c).set('title', 'New')))).not.toThrow()
-    expect(schemaOk(updateFrom(d, (c) => padMeta(c).delete('title')))).not.toThrow()
+    expect(verdict(new Y.Doc(), Y.encodeStateAsUpdate(d))).toBe('ok')
+    expect(
+      verdict(
+        d,
+        updateFrom(d, (c) => padText(c).insert(2, 'xyz')),
+      ),
+    ).toBe('ok')
+    expect(
+      verdict(
+        d,
+        updateFrom(d, (c) => padText(c).delete(0, 3)),
+      ),
+    ).toBe('ok')
+    expect(
+      verdict(
+        d,
+        updateFrom(d, (c) => padMeta(c).set('title', 'New')),
+      ),
+    ).toBe('ok')
+    expect(
+      verdict(
+        d,
+        updateFrom(d, (c) => padMeta(c).delete('title')),
+      ),
+    ).toBe('ok')
+  })
+
+  it('accepts a sync from three clients whose edits build on each other', () => {
+    const src = base()
+    for (let i = 0; i < 30; i++) {
+      src.clientID = 1000 - (i % 3) * 100
+      padText(src).insert((i * 7) % padText(src).length, `${i}`)
+      if (i % 5 === 0) padMeta(src).set('title', `t${i}`)
+      if (i % 4 === 0) padText(src).delete(1, 1)
+    }
+    expect(verdict(new Y.Doc(), Y.encodeStateAsUpdate(src))).toBe('ok')
+    const half = base()
+    expect(verdict(half, Y.encodeStateAsUpdate(src, Y.encodeStateVector(half)))).toBe('ok')
   })
 
   it('rejects nested types, formatting, embeds and non-string values', () => {
@@ -42,9 +101,84 @@ describe('pad schema', () => {
       ['another root', (c) => c.getText('other').insert(0, 'x')],
       ['an attribute on the text', (c) => padText(c).setAttribute('k', 'v')],
     ]
-    for (const [what, edit] of bad) {
-      expect(schemaOk(updateFrom(d, edit)), what).toThrow()
+    for (const [what, edit] of bad) expect(verdict(d, updateFrom(d, edit)), what).toBe('rejected')
+  })
+
+  it('rejects a meta value placed in the text through its origins', () => {
+    const d = createPadDoc({ content: 'hello world', title: 'T', language: 'auto', mode: 'plain' })
+    const o = charId(d, 4)
+    const r = charId(d, 5)
+    const u = encode(9, 0, 1, (e) => {
+      E.writeUint8(e, 0xc0 | 8) // origin | right origin | ContentAny
+      E.writeVarUint(e, o.client)
+      E.writeVarUint(e, o.clock)
+      E.writeVarUint(e, r.client)
+      E.writeVarUint(e, r.clock)
+      E.writeVarUint(e, 3)
+      for (const v of ['x', 'y', 'z']) E.writeAny(e, v)
+    })
+    expect(verdict(d, u)).toBe('rejected')
+  })
+
+  it('rejects text placed in meta through its origins', () => {
+    const d = base()
+    const title = [...padMeta(d)._map.values()][0].id
+    const u = encode(10, 0, 1, (e) => {
+      E.writeUint8(e, 0x80 | 4) // origin | ContentString
+      E.writeVarUint(e, title.client)
+      E.writeVarUint(e, title.clock)
+      E.writeVarString(e, 'abc')
+    })
+    expect(verdict(d, u)).toBe('rejected')
+  })
+
+  it('leaves unapplied what builds on items, or deletes clocks, the doc has never seen', () => {
+    const d = base()
+    // After an item of client 2**31, which hasn't arrived.
+    const after = encode(5, 0, 1, (e) => {
+      E.writeUint8(e, 0x80 | 4)
+      E.writeVarUint(e, 2 ** 31)
+      E.writeVarUint(e, 0)
+      E.writeVarString(e, 'c')
+    })
+    expect(verdict(d, after)).toBe('unresolved')
+    // A delete for a client that never existed: 8 bytes.
+    const e = E.createEncoder()
+    for (const n of [0, 1, 424242, 1, 0, 1]) E.writeVarUint(e, n)
+    expect(verdict(d, E.toUint8Array(e))).toBe('unresolved')
+    // A gap in a client's clocks.
+    const mine = updateFrom(d, (c) => padText(c).insert(0, 'ab'))
+    const client = Y.decodeUpdate(mine).structs[0].id.client
+    const gap = encode(client, 5, 1, (e) => {
+      E.writeUint8(e, 4)
+      E.writeVarUint(e, 1)
+      E.writeVarString(e, 'content')
+      E.writeVarString(e, 'z')
+    })
+    expect(verdict(d, gap)).toBe('unresolved')
+  })
+
+  it('leaves unapplied two items that each build on the other', () => {
+    const d = new Y.Doc()
+    const write = (e: E.Encoder, client: number, text: string) => {
+      E.writeUint8(e, 0x80 | 4)
+      E.writeVarUint(e, client)
+      E.writeVarUint(e, 0)
+      E.writeVarString(e, text)
     }
+    const e = E.createEncoder()
+    E.writeVarUint(e, 2)
+    for (const [me, other] of [
+      [7, 8],
+      [8, 7],
+    ]) {
+      E.writeVarUint(e, 1)
+      E.writeVarUint(e, me)
+      E.writeVarUint(e, 0)
+      write(e, other, 'q')
+    }
+    E.writeVarUint(e, 0)
+    expect(verdict(d, E.toUint8Array(e))).toBe('unresolved')
   })
 })
 
@@ -60,24 +194,6 @@ describe('size guard', () => {
     return { doc, guard, over }
   }
 
-  it('refuses an update that completes pending structs which then split items', () => {
-    const { doc, guard } = nearCap(300_000)
-    const N = 20_000
-    const X = 2 ** 31
-    const pending = pendingItems(5, X, N)
-    expect(guard.fits(pending)).toBe(true)
-    Y.applyUpdate(doc, pending)
-    expect(doc.store.pendingStructs).not.toBeNull()
-    expect(encodedSize(doc)).toBeLessThanOrEqual(MAX_PAD_BYTES)
-    // X's one deleted item covering every origin: tiny, but each pending item now splits it.
-    const trigger = deletedRun(X, 2 * N)
-    expect(trigger.byteLength).toBeLessThan(64)
-    const copy = loadPadDoc(Y.encodeStateAsUpdate(doc))
-    Y.applyUpdate(copy, trigger)
-    expect(encodedSize(copy)).toBeGreaterThan(MAX_PAD_BYTES)
-    expect(guard.fits(trigger)).toBe(false)
-  })
-
   it('looks again after a meta overwrite once over the cap', () => {
     const { doc, over } = nearCap(1000)
     padMeta(doc).set('title', 'z'.repeat(10_000))
@@ -85,44 +201,15 @@ describe('size guard', () => {
     padMeta(doc).set('title', '')
     expect(over).toEqual([true, false])
   })
+
+  it('refuses an every-other-character delete that grows the doc past the cap', () => {
+    const { doc, guard } = nearCap(150_000)
+    const n = padText(doc).length
+    const u = updateFrom(doc, (c) =>
+      c.transact(() => {
+        for (let i = n - 1; i >= n - 20_000; i -= 2) padText(c).delete(i, 1)
+      }),
+    )
+    expect(guard.fits(u, Y.decodeUpdate(u))).toBe(false)
+  })
 })
-
-/**
- * Client `client`'s `n` one-character items, the i-th placed after clock 2i of client `missing`,
- * which this doc has never seen: they all wait as pending structs.
- */
-function pendingItems(client: number, missing: number, n: number) {
-  const e = E.createEncoder()
-  E.writeVarUint(e, 1) // clients
-  E.writeVarUint(e, n) // structs
-  E.writeVarUint(e, client)
-  E.writeVarUint(e, 0) // first clock
-  for (let i = 0; i < n; i++) {
-    E.writeUint8(e, 0x80 | 4) // has origin | ContentString
-    E.writeVarUint(e, missing)
-    E.writeVarUint(e, 2 * i)
-    E.writeVarString(e, 'c')
-  }
-  E.writeVarUint(e, 0) // empty delete set
-  return E.toUint8Array(e)
-}
-
-/** Client `client`'s clocks 0..len as one deleted item in root `content`. */
-function deletedRun(client: number, len: number) {
-  const e = E.createEncoder()
-  E.writeVarUint(e, 1)
-  E.writeVarUint(e, 1)
-  E.writeVarUint(e, client)
-  E.writeVarUint(e, 0)
-  E.writeUint8(e, 1) // no origins, parent by root name | ContentDeleted
-  E.writeVarUint(e, 1)
-  E.writeVarString(e, 'content')
-  E.writeVarUint(e, len)
-  // delete set: one client, one range covering it
-  E.writeVarUint(e, 1)
-  E.writeVarUint(e, client)
-  E.writeVarUint(e, 1)
-  E.writeVarUint(e, 0)
-  E.writeVarUint(e, len)
-  return E.toUint8Array(e)
-}

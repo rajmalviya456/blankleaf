@@ -34,6 +34,7 @@ import { createMesh, type Priority } from './mesh'
 import { isInner, isWire, splitWire, type Inner, type Wire } from './protocol'
 import {
   createSizeGuard,
+  checkPadUpdate,
   hasMore,
   holdsOwnerKey,
   netErrorStatus,
@@ -96,6 +97,8 @@ export interface PadSession {
 export const MAX_CONNS = 7
 /** A connection that hasn't finished the handshake by then is hung up on. */
 const HANDSHAKE_MS = 20_000
+/** At most one ask per connection this often for what an update built on but we lacked. */
+const RESYNC_MS = 3000
 const MAX_AWARE_BYTES = 32 * 1024
 
 type AwarenessChange = { added: number[]; updated: number[]; removed: number[] }
@@ -223,6 +226,7 @@ export function createPadSession(o: SessionOptions): PadSession {
     if (!l.open) return
     l.open = false
     clearTimeout(l.timer)
+    clearTimeout(l.resyncTimer)
     links.delete(l)
     outstanding.delete(l.nonce)
     unjoin(l)
@@ -454,12 +458,32 @@ export function createPadSession(o: SessionOptions): PadSession {
     if (l.joined) sendInner(l, { type: 'too-large' })
   }
 
+  /**
+   * Ask `l` again for what one of its updates built on that we lack, at most every RESYNC_MS
+   * (later rather than not at all), so a stream of such updates can't make us loop.
+   */
+  const resync = (l: Link) => {
+    if (l.refused || l.resyncTimer !== undefined) return
+    const wait = l.resyncAt + RESYNC_MS - now()
+    const ask = () => {
+      l.resyncTimer = undefined
+      if (!l.open || l.dropped || !running || held || expired) return
+      l.resyncAt = now()
+      askSync(l, true)
+    }
+    if (wait <= 0) ask()
+    else l.resyncTimer = setTimeout(ask, wait)
+  }
+
   const applyRemote = (l: Link, text: string) => {
     let update: Uint8Array
     let ok: boolean
     try {
       update = fromB64url(text)
-      ok = size.fits(update)
+      const d = Y.decodeUpdate(update)
+      // Never let Yjs hold an update back as pending: leave it out and ask for what it needs.
+      if (checkPadUpdate(doc, d) === 'unresolved') return resync(l)
+      ok = size.fits(update, d)
     } catch {
       return drop(l, true)
     }
@@ -469,8 +493,14 @@ export function createPadSession(o: SessionOptions): PadSession {
     } catch {
       return drop(l, true)
     }
-    // Missing pieces this update builds on: don't trust what we have, ask again.
-    if (doc.store.pendingStructs !== null || doc.store.pendingDs !== null) askSync(l)
+    if (doc.store.pendingStructs !== null || doc.store.pendingDs !== null) {
+      // checkPadUpdate should have caught this. Drop what's pending (it isn't in the doc) so it
+      // can't land later uncounted, and ask again.
+      if (import.meta.env.DEV) console.warn('pad: an update left pending state')
+      doc.store.pendingStructs = null
+      doc.store.pendingDs = null
+      resync(l)
+    }
   }
 
   const onDocUpdate = (update: Uint8Array, origin: unknown) => {

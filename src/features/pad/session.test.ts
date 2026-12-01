@@ -1,6 +1,7 @@
 import { setImmediate as realSetImmediate } from 'node:timers'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
+import * as E from 'lib0/encoding'
 import * as Y from 'yjs'
 import { toB64url } from '../share/b64'
 import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from '../share/crypto'
@@ -18,7 +19,7 @@ import {
   type CloseMsg,
   type PadSecrets,
 } from './crypto'
-import { createPadDoc, encodedSize, loadPadDoc, padText } from './doc'
+import { createPadDoc, encodedSize, loadPadDoc, padText, wouldExceed } from './doc'
 import { MAX_PAD_BYTES } from './limits'
 import type { PadLinkParts } from './link'
 import type { Priority } from './mesh'
@@ -28,7 +29,7 @@ import { createPadSession } from './session'
 // Pass-through, so tests can count how often the whole doc gets encoded.
 vi.mock('./doc', async (importOriginal) => {
   const m = await importOriginal<typeof import('./doc')>()
-  return { ...m, encodedSize: vi.fn(m.encodedSize) }
+  return { ...m, encodedSize: vi.fn(m.encodedSize), wouldExceed: vi.fn(m.wouldExceed) }
 })
 
 /** One message as a browser's transport saw it go out or come in. */
@@ -171,6 +172,10 @@ async function peer(net: Net, name: string, o: PeerOpts = {}) {
     onTooLarge: () => tooLarge++,
   })
   cleanups.push(() => {
+    // Whatever was let in, the text the editor sees and the one Yjs indexes agree.
+    expect(padText(doc).length).toBe(padText(doc).toString().length)
+    expect(doc.store.pendingStructs).toBeNull()
+    expect(doc.store.pendingDs).toBeNull()
     session.stop()
     awareness.destroy()
     doc.destroy()
@@ -663,26 +668,80 @@ describe('pad session', () => {
     expect(a.text()).toBe('secret')
   })
 
-  it('asks again when an update builds on something that never arrived', async () => {
+  it('an update that arrives before what it builds on is left out, resynced, and converges', async () => {
     const net = network()
     const a = await peer(net, 'a', { doc: ownerDoc('x') })
     const r = await rogueJoin(net, 5)
     await until(() => live(a, 1) && r.inner.some((m) => m.type === 'sync1'), 'joined')
     const sync1s = () => r.inner.filter((m) => m.type === 'sync1').length
-    // The rogue's doc: two edits, the second building on the first.
-    const rd = new Y.Doc()
-    const ups: Uint8Array[] = []
-    rd.on('update', (u: Uint8Array) => ups.push(u))
-    padText(rd).insert(0, 'one')
-    padText(rd).insert(3, ' two')
     r.c.send(
       await sealedWire(S, { type: 'sync2', update: toB64url(Y.encodeStateAsUpdate(new Y.Doc())) }),
     )
-    r.c.send(await sealedWire(S, { type: 'update', update: toB64url(ups[1]) }))
+    // C types; B types after C's text; B's update reaches a first.
+    const dc = new Y.Doc()
+    dc.clientID = 300
+    padText(dc).insert(0, 'one')
+    const db = loadPadDoc(Y.encodeStateAsUpdate(dc))
+    db.clientID = 200
+    const ups: Uint8Array[] = []
+    db.on('update', (u: Uint8Array) => ups.push(u))
+    padText(db).insert(3, ' two')
+    r.c.send(await sealedWire(S, { type: 'update', update: toB64url(ups[0]) }))
     await until(() => sync1s() === 2, 'asked again')
     expect(a.text()).toBe('x')
-    r.c.send(await sealedWire(S, { type: 'sync2', update: toB64url(Y.encodeStateAsUpdate(rd)) }))
+    expect(a.doc.store.pendingStructs).toBeNull()
+    // Asked again at most every few seconds.
+    r.c.send(await sealedWire(S, { type: 'update', update: toB64url(ups[0]) }))
+    await settle()
+    expect(sync1s()).toBe(2)
+    await advance(3000)
+    await until(() => sync1s() === 3, 'asked once more, later')
+    expect(r.closed()).toBe(false)
+    r.c.send(await sealedWire(S, { type: 'sync2', update: toB64url(Y.encodeStateAsUpdate(db)) }))
     await until(() => a.text().includes('one two'), 'caught up')
+  })
+
+  it('a delete for a client nobody has is left out, and typing stays on the fast path', async () => {
+    const net = network()
+    const a = await peer(net, 'a', { doc: ownerDoc('x') })
+    const b = await peer(net, 'b')
+    const r = await rogueJoin(net, 5)
+    await until(() => live(a, 2) && b.text() === 'x' && r.inner.some((m) => m.type === 'sync1'))
+    const sync1s = () => r.inner.filter((m) => m.type === 'sync1').length
+    r.c.send(
+      await sealedWire(S, { type: 'sync2', update: toB64url(Y.encodeStateAsUpdate(new Y.Doc())) }),
+    )
+    const e = E.createEncoder()
+    for (const n of [0, 1, 424242, 1, 0, 1]) E.writeVarUint(e, n)
+    r.c.send(await sealedWire(S, { type: 'update', update: toB64url(E.toUint8Array(e)) }))
+    await until(() => sync1s() === 2, 'asked for what it lacks')
+    expect(a.doc.store.pendingDs).toBeNull()
+    const exact = () =>
+      vi.mocked(wouldExceed).mock.calls.length + vi.mocked(encodedSize).mock.calls.length
+    const before = exact()
+    for (let i = 0; i < 5; i++) padText(b.doc).insert(0, 'k')
+    await until(() => a.text() === 'kkkkkx', 'typing arrived')
+    expect(exact()).toBe(before)
+  })
+
+  it('a meta value slipped into the text through its origins is refused', async () => {
+    const net = network()
+    const a = await peer(net, 'a', { doc: ownerDoc('hello world') })
+    const r = await rogueJoin(net, 5)
+    await until(() => live(a, 1), 'joined')
+    const first = padText(a.doc)._start
+    if (!first) throw new Error('empty')
+    const { client, clock } = first.id
+    const e = E.createEncoder()
+    for (const n of [1, 1, 9, 0]) E.writeVarUint(e, n)
+    E.writeUint8(e, 0xc0 | 8) // origin | right origin | ContentAny
+    for (const n of [client, clock + 4, client, clock + 5, 3]) E.writeVarUint(e, n)
+    for (const v of ['x', 'y', 'z']) E.writeAny(e, v)
+    E.writeVarUint(e, 0)
+    r.c.send(await sealedWire(S, { type: 'update', update: toB64url(E.toUint8Array(e)) }))
+    await until(() => r.closed(), 'hung up on')
+    expect(a.text()).toBe('hello world')
+    expect(padText(a.doc).length).toBe(11)
   })
 
   it('back under the cap after deleting older text, the paste still reaches the others', async () => {
