@@ -4,12 +4,20 @@
  *
  * A flapping connection (a browser joining and leaving every second) must not flood it: each
  * person is announced at most once per 10 seconds, by name and by browser, so neither a new
- * name nor a reload gets round it; the same goes for the pad's own status. Whatever was held
- * back is said once the 10 seconds are up, if it's still so, so the last word is how things are.
+ * name nor a reload gets round it; each status word likewise. Whatever was held back is looked
+ * at again once the 10 seconds are up and said only if it's still so, so the last word is how
+ * things are, and a word overtaken by a newer status is dropped.
+ *
+ * Connecting and ending are said at once. Waiting (and dropping off the network) counts only
+ * once it has lasted a moment: a guest passes through "waiting" on most opens and reconnects on
+ * the way to live, and that isn't news.
  */
 
-/** At most one announcement per person (or for the pad's status) in this long. */
+/** At most one announcement per person, or per status word, in this long. */
 export const ANNOUNCE_GAP_MS = 10_000
+/** How long waiting, or being offline, must last before it counts. */
+export const STATUS_SETTLE_MS = 1500
+
 /** The pad's state, as far as announcing goes; 'gone' and 'other' aren't announced. */
 export type AnnouncedStatus = 'live' | 'waiting' | 'ended' | 'gone' | 'other'
 
@@ -25,15 +33,24 @@ const STATUS_WORDS: Partial<Record<AnnouncedStatus, string>> = {
   ended: 'Sharing ended',
 }
 
+/** Statuses that count as soon as they come; the others must last STATUS_SETTLE_MS. */
+const AT_ONCE: ReadonlySet<AnnouncedStatus> = new Set(['live', 'ended', 'gone'])
+
 /**
  * Works out what to announce as a pad changes. The first snapshot is what was already so when
- * the note opened, which isn't news. `say` is called with each announcement.
+ * the note opened, which isn't news; nor is who was already in the pad when it was first seen
+ * live (before that, while it connects, who is there isn't known yet). `say` is called with each
+ * announcement.
  */
 export function createPadAnnouncements(say: (text: string) => void, now = () => Date.now()) {
   /** What screen readers have been told (or knew to begin with). */
   let told: { status: AnnouncedStatus; people: Map<number, string> } | null = null
+  /** Whether who is here has been seen while live: until then, who comes isn't news. */
+  let peopleKnown = false
   let current: PresenceSnapshot | null = null
-  /** When each name (`n:`), browser (`c:`) or the status was last announced. */
+  /** When the current status came. */
+  let since = 0
+  /** When each name (`n:`), browser (`c:`) or status word (`s:`) was last announced. */
   const lastAt = new Map<string, number>()
   let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -41,6 +58,7 @@ export function createPadAnnouncements(say: (text: string) => void, now = () => 
     clearTimeout(timer)
     timer = undefined
     if (!told || !current) return
+    const known = told
     const t = now()
     let wait = Infinity
     /** Says `text` unless one of `keys` was said too recently; then it's looked at again later. */
@@ -57,21 +75,28 @@ export function createPadAnnouncements(say: (text: string) => void, now = () => 
       return true
     }
 
-    const known = told
-    const { status, people } = current
+    const { people } = current
+    // A status that hasn't lasted long enough yet: as far as announcing goes, nothing changed.
+    let status = current.status
+    if (!AT_ONCE.has(status) && t - since < STATUS_SETTLE_MS) {
+      wait = Math.min(wait, since + STATUS_SETTLE_MS - t)
+      status = known.status
+    }
     const words = status !== known.status ? STATUS_WORDS[status] : undefined
     // A change with nothing to say (offline, still connecting) is taken as known.
     if (!words) known.status = status
     const sayStatus = () => {
       // The end is said at once: nothing follows it.
-      if (words && tell(['status'], words, status !== 'ended')) known.status = status
+      if (words && tell([`s:${status}`], words, status !== 'ended')) known.status = status
     }
 
     // Connected first, then who's here; who left, then waiting or ended.
     if (status === 'live') sayStatus()
-    if (status === 'ended' || status === 'gone') {
-      // Everyone "leaving" because the pad ended (or this browser left) isn't news of its own.
+    if (!peopleKnown || status === 'ended' || status === 'gone') {
+      // Who was there when the pad was first seen live isn't news; nor is everyone "leaving"
+      // because the pad ended (or this browser left).
       known.people = new Map(people)
+      if (current.status === 'live') peopleKnown = true
     } else {
       const was = known.people
       // A browser that went and came back as a new client under the same name (a reload) is
@@ -101,9 +126,11 @@ export function createPadAnnouncements(say: (text: string) => void, now = () => 
 
   return {
     update(next: PresenceSnapshot) {
+      if (next.status !== current?.status) since = now()
       current = next
-      if (!told) told = { status: next.status, people: new Map(next.people) }
-      else flush()
+      if (told) return flush()
+      told = { status: next.status, people: new Map(next.people) }
+      peopleKnown = next.status === 'live'
     },
     dispose() {
       clearTimeout(timer)

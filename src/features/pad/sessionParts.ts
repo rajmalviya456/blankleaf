@@ -165,7 +165,8 @@ export function peersFrom(awareness: Awareness, iAmOwner: boolean, owners: Set<n
     const self = clientId === awareness.clientID
     list.push({
       clientId,
-      name: user.name.slice(0, MAX_NAME_CHARS),
+      // A blank name shows as the default one, so there's always something to call them.
+      name: user.name.slice(0, MAX_NAME_CHARS).trim() || 'Guest',
       color: user.color,
       owner: self ? iAmOwner : owners.has(clientId),
       self,

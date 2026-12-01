@@ -1,7 +1,8 @@
 /**
  * Who is in a live pad and how it's doing, for the status bar, the people list and the
- * announcer. Part of the start-up code (the status bar shows it), so it only reads the pad host
- * once something else has loaded it (spec §7.6): Yjs and PeerJS are never pulled in from here.
+ * announcer. Part of the pad UI chunk (padUi.ts), which the start-up code downloads the first
+ * time a pad note shows; it only reads the pad host once something else has loaded it (spec
+ * §7.6), so Yjs and PeerJS are never pulled in from here.
  */
 import { useSyncExternalStore } from 'react'
 import type { NotePad } from '../../domain/types'

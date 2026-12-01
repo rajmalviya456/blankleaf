@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { Rail } from '../../app/layout/Rail'
@@ -9,6 +9,7 @@ import { StatusBar } from '../../app/layout/StatusBar'
 import type { PadRow } from '../../db/db'
 import type { NotePad } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
+import { colorFor } from './colors'
 import type { PadHost } from './padHost'
 import { setPadHost } from './padStore'
 import type { PadPeer, PadStatus } from './session'
@@ -148,6 +149,49 @@ describe('pad status in the status bar', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Live · 3 here' }))
     const people = await screen.findByRole('dialog', { name: 'People here' })
     for (const row of within(people).getAllByRole('listitem')) expect(row).toHaveClass('min-h-11')
+  })
+
+  it('fits all 8 people a pad can hold, and the list takes the focus when it scrolls', async () => {
+    const eight = [
+      peer(1, 'Bea', { self: true }),
+      ...['Ada', 'Cy', 'Di', 'Ed', 'Flo', 'Gus', 'Hal'].map((n, i) => peer(i + 2, n)),
+    ]
+    fakeHost({ s: 'live', peers: 7 }, eight)
+    bar({ id: 'p1', role: 'guest', state: 'live' })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Live · 8 here' }))
+    const list = await screen.findByRole('list', { name: 'People in this pad' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(8)
+    // 8 rows of 44px (352px) plus padding fit in 24rem (384px), or 70% of a short screen.
+    expect(list).toHaveClass('max-h-[min(24rem,70vh)]')
+    // Fits: nothing to scroll, so it isn't a stop for the keyboard.
+    expect(list).not.toHaveAttribute('tabindex')
+    await user.keyboard('{Escape}')
+
+    // A screen too short for everyone: the list scrolls, and the keyboard can reach it.
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(360)
+    const short = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    await user.click(screen.getByRole('button', { name: 'Live · 8 here' }))
+    const scrolling = await screen.findByRole('list', { name: 'People in this pad' })
+    expect(scrolling).toHaveAttribute('tabindex', '0')
+    tall.mockRestore()
+    short.mockRestore()
+  })
+
+  it('draws each color itself, and tells apart people with the same name', async () => {
+    fakeHost({ s: 'live', peers: 2 }, [
+      peer(1, 'Guest', { self: true }),
+      peer(2, 'Guest', { color: 'url(https://example.com/x)' }),
+      peer(3, 'Guest'),
+    ])
+    bar({ id: 'p1', role: 'guest', state: 'live' })
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Live · 3 here' }))
+    const people = await screen.findByRole('dialog', { name: 'People here' })
+    const rows = within(people).getAllByRole('listitem')
+    expect(rows.map((r) => r.textContent)).toEqual(['Guest (you)', 'Guest (2)', 'Guest (3)'])
+    const dot = rows[1].querySelector<HTMLElement>('[aria-hidden]')!
+    expect(dot.style.backgroundColor).not.toContain('url')
+    expect(dot).toHaveStyle({ backgroundColor: colorFor(2) })
   })
 
   it('on a phone, the status and people list show above the note', async () => {

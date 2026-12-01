@@ -3,7 +3,8 @@ import * as E from 'lib0/encoding'
 import * as Y from 'yjs'
 import { createPadDoc, encodedSize, loadPadDoc, padMeta, padText } from './doc'
 import { MAX_PAD_BYTES } from './limits'
-import { checkPadUpdate, createSizeGuard } from './sessionParts'
+import { Awareness } from 'y-protocols/awareness'
+import { checkPadUpdate, createSizeGuard, peersFrom } from './sessionParts'
 
 const base = () => createPadDoc({ content: 'hello', title: 'T', language: 'auto', mode: 'plain' })
 
@@ -405,5 +406,17 @@ describe('size guard', () => {
       }),
     )
     expect(guard.fits(u, Y.decodeUpdate(u))).toBe(false)
+  })
+})
+
+describe('people', () => {
+  it('a blank or all-space name shows as "Guest"', () => {
+    const doc = new Y.Doc()
+    const awareness = new Awareness(doc)
+    awareness.setLocalState({ user: { name: '   ', color: '#2563eb' } })
+    expect(peersFrom(awareness, false, new Set()).map((p) => p.name)).toEqual(['Guest'])
+    awareness.setLocalState({ user: { name: '  Ada ', color: '#2563eb' } })
+    expect(peersFrom(awareness, false, new Set()).map((p) => p.name)).toEqual(['Ada'])
+    awareness.destroy()
   })
 })

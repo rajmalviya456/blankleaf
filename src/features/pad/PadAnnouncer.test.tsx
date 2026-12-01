@@ -5,7 +5,7 @@ import type { PadRow } from '../../db/db'
 import type { NotePad } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
 import { PadAnnouncer } from './PadAnnouncer'
-import { ANNOUNCE_GAP_MS, createPadAnnouncements } from './padAnnouncements'
+import { ANNOUNCE_GAP_MS, createPadAnnouncements, STATUS_SETTLE_MS } from './padAnnouncements'
 import type { PadHost } from './padHost'
 import { setPadHost } from './padStore'
 import type { PadPeer, PadStatus } from './session'
@@ -70,15 +70,20 @@ describe('PadAnnouncer', () => {
   })
 
   it('says when the pad connects, waits, and ends, and not who went with it', () => {
+    vi.useFakeTimers()
     const host = fakeHost({ s: 'waiting' }, [ME])
     const { store, id, said } = announcer()
+    // Who was there when the pad first connected isn't news: "Pad connected" says it.
     host.set({ status: { s: 'live', peers: 1 }, peers: [ME, peer(2, 'Ada')] })
-    expect(said()).toEqual(['Pad connected', 'Ada joined'])
-    vi.useFakeTimers()
+    expect(said()).toEqual(['Pad connected'])
     act(() => void vi.advanceTimersByTime(ANNOUNCE_GAP_MS))
     host.set({ status: { s: 'waiting' }, peers: [ME] })
-    expect(said().slice(-2)).toEqual(['Ada left', 'Waiting for someone'])
+    expect(said()).toEqual(['Pad connected', 'Ada left'])
+    // Waiting is said once it has lasted a moment.
+    act(() => void vi.advanceTimersByTime(STATUS_SETTLE_MS))
+    expect(said()).toEqual(['Pad connected', 'Ada left', 'Waiting for someone'])
     host.set({ status: { s: 'live', peers: 1 }, peers: [ME, peer(3, 'Cy')] })
+    expect(said().slice(-2)).toEqual(['Pad connected', 'Cy joined'])
     act(() => {
       store.setState((st) => ({
         notes: {
@@ -138,15 +143,47 @@ describe('rate limiting (a flapping connection)', () => {
     expect(ada.length).toBeGreaterThan(0)
     expect(ada.length).toBeLessThanOrEqual(4)
     expect(spaced(/^Ada /)).toBe(true)
-    expect(spaced(/^(Pad connected|Waiting for someone)$/)).toBe(true)
-    // Once it settles, the last word is how things are: Ada is gone.
+    expect(spaced(/^Pad connected$/)).toBe(true)
+    // A second of waiting at a time is never news.
+    expect(texts()).not.toContain('Waiting for someone')
+    // Once it settles, the last word is how things are: Ada is gone, and the pad waits.
     tick(ANNOUNCE_GAP_MS)
-    expect(
+    const last = (re: RegExp) =>
       texts()
-        .filter((s) => s.startsWith('Ada'))
-        .at(-1),
-    ).toBe('Ada left')
-    expect(texts().at(-1)).toBe('Waiting for someone')
+        .filter((s) => re.test(s))
+        .at(-1)
+    expect(last(/^Ada /)).toBe('Ada left')
+    expect(last(/^(Pad connected|Waiting for someone)$/)).toBe('Waiting for someone')
+    a.dispose()
+  })
+
+  it('connecting, then waiting, then live within a second says "Pad connected" at once', () => {
+    const a = make()
+    a.update({ status: 'other', people: people() })
+    tick(300)
+    a.update({ status: 'waiting', people: people() })
+    tick(500)
+    a.update({ status: 'live', people: people([2, 'Ada']) })
+    expect(texts()).toEqual(['Pad connected'])
+    tick(3 * ANNOUNCE_GAP_MS)
+    expect(texts()).toEqual(['Pad connected'])
+    a.dispose()
+  })
+
+  it('a status word held back is dropped once a newer status takes over', () => {
+    const a = make()
+    a.update({ status: 'waiting', people: people() })
+    a.update({ status: 'live', people: people() })
+    tick(1000)
+    a.update({ status: 'waiting', people: people() })
+    tick(2000)
+    expect(texts()).toEqual(['Pad connected', 'Waiting for someone'])
+    // Live again too soon to say so; then offline before it could be.
+    a.update({ status: 'live', people: people() })
+    tick(1000)
+    a.update({ status: 'other', people: people() })
+    tick(3 * ANNOUNCE_GAP_MS)
+    expect(texts()).toEqual(['Pad connected', 'Waiting for someone'])
     a.dispose()
   })
 
