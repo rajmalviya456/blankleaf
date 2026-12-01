@@ -1,9 +1,13 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { NotePad } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import * as actions from '../backup/actions'
+import type { PadHost } from '../pad/padHost'
+import { padStore, setPadHost } from '../pad/padStore'
+import { StartPadDialog } from '../pad/StartPadDialog'
 import { printStore } from '../print/printStore'
 import { shareStore } from '../share/shareStore'
 import { MoreTools } from './MoreTools'
@@ -14,15 +18,24 @@ afterEach(() => {
   act(() => {
     printStore.getState().close()
     shareStore.getState().close()
+    padStore.getState().close()
   })
+  setPadHost(null)
 })
 
-function setup(fold: number, { markdown = false } = {}) {
+function setup(
+  fold: number,
+  { markdown = false, pad }: { markdown?: boolean; pad?: NotePad } = {},
+) {
   const store = initStore(createAppStore())
   const s = () => store.getState()
-  const id = s().newNote({ content: 'hello', ...(markdown && { mode: 'markdown' as const }) })
+  const id = s().newNote({
+    content: 'hello',
+    ...(markdown && { mode: 'markdown' as const }),
+    ...(pad && { pad }),
+  })
   render(<MoreTools noteId={id} fold={fold} view={null} />)
-  return { s, id, user: userEvent.setup() }
+  return { s, id, store, user: userEvent.setup() }
 }
 const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(screen.getByRole('button', { name: 'More tools' }))
@@ -63,8 +76,52 @@ describe('More tools', () => {
       'Download',
       'Print or save as PDF…',
       'Share via link…',
+      'Start live pad…',
       'Move to Trash',
     ])
+  })
+
+  it('starts a live pad from a note, and stops it once it is the owner’s live pad', async () => {
+    const { user, id } = setup(1)
+    await user.click(within(await open(user)).getByRole('menuitem', { name: 'Start live pad…' }))
+    expect(padStore.getState().dialog).toEqual({ noteId: id, mode: 'start' })
+  })
+
+  it('offers Stop live pad… on the owner’s live pad', async () => {
+    const { user, id } = setup(1, { pad: { id: 'p1', role: 'owner', state: 'live' } })
+    const menu = await open(user)
+    expect(within(menu).queryByRole('menuitem', { name: 'Start live pad…' })).toBeNull()
+    await user.click(within(menu).getByRole('menuitem', { name: 'Stop live pad…' }))
+    expect(padStore.getState().dialog).toEqual({ noteId: id, mode: 'stop' })
+  })
+
+  it('a guest sees "Leave pad…"; confirming leaves and the note becomes a read-only "Left pad" copy', async () => {
+    const { user, id, store, s } = setup(1, { pad: { id: 'p1', role: 'guest', state: 'live' } })
+    // As the real host's leave does: the note stays, its pad marked left.
+    const leave = vi.fn(async (padId: string) => {
+      const note = s().notes[id]
+      store.setState({
+        notes: {
+          ...s().notes,
+          [id]: { ...note, pad: { id: padId, role: 'guest', state: 'left', endedAt: 1 } },
+        },
+      })
+    })
+    setPadHost({ leave, subscribe: () => () => {}, getName: () => 'Guest' } as unknown as PadHost)
+    render(<StartPadDialog />)
+    const menu = await open(user)
+    expect(within(menu).queryByRole('menuitem', { name: 'Start live pad…' })).toBeNull()
+    await user.click(within(menu).getByRole('menuitem', { name: 'Leave pad…' }))
+    const dialog = await screen.findByRole('dialog', { name: /leave pad/i })
+    expect(within(dialog).getByText(/read-only/i)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: /^leave pad$/i }))
+    expect(leave).toHaveBeenCalledWith('p1')
+    await vi.waitFor(() => expect(padStore.getState().dialog).toBeNull())
+    expect(s().notes[id].pad).toMatchObject({ role: 'guest', state: 'left' })
+    // A left copy can't be started, stopped or left again.
+    const after = await open(user)
+    for (const name of ['Start live pad…', 'Stop live pad…', 'Leave pad…'])
+      expect(within(after).queryByRole('menuitem', { name })).toBeNull()
   })
 
   it('adds the font and text size when those fold too', async () => {

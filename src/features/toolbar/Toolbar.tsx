@@ -42,6 +42,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  Users,
   WrapText,
   type LucideIcon,
 } from 'lucide-react'
@@ -52,6 +53,7 @@ import { EDITOR_FONT_MAX, EDITOR_FONT_MIN } from '../../domain/defaults'
 import { exportNote } from '../backup/backupActions'
 import { exportNoteAs } from '../export/exportNote'
 import { getActiveView, noteForView, useActiveView, useActiveViewValue } from '../editor/activeView'
+import { PAD_ACTION_LABELS, padActionFor, padStore } from '../pad/padStore'
 import { printStore } from '../print/printStore'
 import { shareStore } from '../share/shareStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
@@ -410,9 +412,15 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
   const canUndo = useActiveViewValue((v) => !!v && undoDepth(v.state) > 0) && !!view
   const canRedo = useActiveViewValue((v) => !!v && redoDepth(v.state) > 0) && !!view
   const language = useAppStore((s) => s.notes[noteId]?.language ?? 'auto')
+  // Start, stop or leave a live pad, by what this note is.
+  const padAction = useAppStore((s) => padActionFor(s.notes[noteId]))
   const bar = useRef<HTMLDivElement>(null)
   // Phones scroll their toolbar instead; on laptops the least used tools fold into More tools.
-  const fold = useFold(bar, compact ? 0 : 3, `${noteId} ${markdown} ${prose} ${language}`)
+  const fold = useFold(
+    bar,
+    compact ? 0 : 3,
+    `${noteId} ${markdown} ${prose} ${language} ${padAction}`,
+  )
 
   const tools = (
     <>
@@ -511,6 +519,13 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
             label="Share via link…"
             onClick={() => shareStore.getState().open(noteId)}
           />
+          {padAction && (
+            <Btn
+              icon={Users}
+              label={PAD_ACTION_LABELS[padAction]}
+              onClick={() => padStore.getState().open(noteId, padAction)}
+            />
+          )}
           <Sep />
           <Btn icon={Trash2} label="Move to Trash" danger onClick={() => trashWithUndo(noteId)} />
         </>

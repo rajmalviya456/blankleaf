@@ -1,7 +1,10 @@
 import type { EditorView } from '@codemirror/view'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ShareRow } from '../../db/db'
+import type { PadRow, ShareRow } from '../../db/db'
+import { createAppStore, initStore } from '../../store/store'
+import type { PadHost } from '../pad/padHost'
+import { setPadHost } from '../pad/padStore'
 import { setActiveView } from '../editor/activeView'
 import { toastStore } from '../../ui/toast'
 import type { ShareHost } from './host'
@@ -63,6 +66,7 @@ function fakeHost(initial: ShareRow[]) {
 beforeEach(() => toastStore.getState().clear())
 afterEach(() => {
   setShareHost(null)
+  setPadHost(null)
   vi.useRealTimers()
 })
 
@@ -164,5 +168,30 @@ describe('SharesIndicator', () => {
     act(() => host.setReconnecting([]))
     expect(screen.getByRole('button', { name: /sharing 1 note · 4:0\d left/i })).toBeInTheDocument()
     expect(within(pop).queryByText(/reconnecting/i)).toBeNull()
+  })
+
+  it('shows the owner’s live pads too, even with no shares, once the pad host loads', async () => {
+    fakeHost([])
+    const store = initStore(createAppStore())
+    const noteId = store.getState().newNote({ content: 'q1', title: 'Interview' })
+    const owned = { id: 'p1', noteId, role: 'owner', state: 'live', exp: 0 } as PadRow
+    // A pad joined as a guest isn't this browser's to stop: not listed.
+    const joined = { id: 'p2', noteId: 'other', role: 'guest', state: 'live', exp: 0 } as PadRow
+    // The same array until something changes, as the real host's.
+    const rows = [owned, joined]
+    render(<SharesIndicator />)
+    expect(screen.queryByRole('button')).toBeNull()
+    act(() =>
+      setPadHost({
+        active: () => rows,
+        subscribe: () => () => {},
+        messageFor: () => '',
+      } as unknown as PadHost),
+    )
+    const trigger = screen.getByRole('button', { name: '1 live pad' })
+    await userEvent.setup().click(trigger)
+    const popover = await screen.findByRole('dialog', { name: 'Active shares' })
+    expect(within(popover).getByRole('button', { name: 'Stop live pad Interview' })).toBeVisible()
+    expect(within(popover).queryByRole('button', { name: /other/ })).toBeNull()
   })
 })

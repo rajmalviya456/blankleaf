@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Switch from '@radix-ui/react-switch'
-import { Check, Copy, Loader, RefreshCw, X } from 'lucide-react'
+import { Check, Loader, RefreshCw, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useStore } from 'zustand'
@@ -8,6 +8,8 @@ import { displayTitle } from '../../domain/title'
 import { formatBytes } from '../../lib/storageInfo'
 import { useAppStore } from '../../store/store'
 import { onRadioKey } from '../settings/radioKeys'
+import { copiedSaid, copy, copyLater, field, ghost, type Said } from './copyParts'
+import { CopyButton } from './CopyButton'
 import { useCountdown } from './countdown'
 import { packSnapshot } from './crypto'
 import { MAX_SNAPSHOT_BYTES, type CreatedShare } from './host'
@@ -22,75 +24,6 @@ const EXPIRIES = [
   { label: '1 day', ms: 24 * 60 * 60_000 },
   { label: '7 days', ms: 7 * 24 * 60 * 60_000 },
 ]
-
-const field =
-  'h-8 min-w-0 flex-1 rounded-md border border-border-field bg-bg-sunken px-2.5 font-mono text-ui-12 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] aria-[invalid=true]:border-danger'
-const ghost =
-  'flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-ui-12 text-fg hover:bg-bg-hover'
-
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    return false
-  }
-}
-
-/** Start a clipboard write now with text that arrives later (ClipboardItem with a promise). */
-function copyLater(text: Promise<string>): Promise<boolean> {
-  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write)
-    return Promise.resolve(false)
-  try {
-    const item = new ClipboardItem({
-      'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })),
-    })
-    return navigator.clipboard.write([item]).then(
-      () => true,
-      () => false,
-    )
-  } catch {
-    return Promise.resolve(false)
-  }
-}
-
-/** Copies `text`, telling `onCopied` whether that worked (the dialog's status line says so). */
-function CopyButton({
-  text,
-  label,
-  onCopied,
-}: {
-  text: string
-  label: string
-  onCopied(ok: boolean): void
-}) {
-  const [done, setDone] = useState(false)
-  return (
-    <button
-      type="button"
-      className={ghost}
-      onClick={async () => {
-        const ok = await copy(text)
-        onCopied(ok)
-        if (ok) {
-          setDone(true)
-          setTimeout(() => setDone(false), 1500)
-        }
-      }}
-    >
-      {done ? <Check size={12} className="text-ok" /> : <Copy size={12} />}
-      {label}
-    </button>
-  )
-}
-
-/** What the status line says about the latest copy. */
-type Said = { text: string; ok: boolean }
-
-const copiedSaid = (what: 'link' | 'password', ok: boolean): Said =>
-  ok
-    ? { text: what === 'link' ? 'Link copied' : 'Password copied', ok }
-    : { text: `Couldn’t copy — select the ${what} and copy it yourself`, ok }
 
 function Created({
   share,

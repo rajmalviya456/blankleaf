@@ -18,6 +18,7 @@ import { pickTransport } from './features/share/pickTransport'
 import { takeShareEntry } from './features/share/shareEntry'
 import { showShareLoadFailed } from './features/share/shareLoadFailed'
 import { setShareHost } from './features/share/shareStore'
+import { configurePads } from './features/pad/padStore'
 import { stopSharesOfDeletedNotes } from './features/share/stopSharesOfDeletedNotes'
 import { setPersistentStorageStatus } from './lib/storageStatus'
 import { applySettingsToDocument, savedTheme, systemPrefersDark } from './lib/theme'
@@ -68,6 +69,13 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
       appUrl: new URL(import.meta.env.BASE_URL, location.origin).href,
     })
     setShareHost(shareHost)
+    // Live pads: their code (Yjs, PeerJS) loads only when a pad is started, joined or opened.
+    configurePads({
+      db: boot.db,
+      store,
+      persistence,
+      appUrl: new URL(import.meta.env.BASE_URL, location.origin).href,
+    })
     stopSharesOfDeletedNotes(store, shareHost)
     // A locked note's earlier versions or links that couldn't go before (storage full, a
     // crash mid-lock): try again at every start, before anything serves them.

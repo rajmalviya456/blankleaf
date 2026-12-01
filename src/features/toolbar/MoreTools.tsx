@@ -19,6 +19,7 @@ import {
   Share2,
   Trash2,
   Type,
+  Users,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -29,6 +30,7 @@ import { exportNote } from '../backup/backupActions'
 import { getActiveView } from '../editor/activeView'
 import { useNoteFontSize } from '../editor/useNoteFontSize'
 import { exportNoteAs } from '../export/exportNote'
+import { PAD_ACTION_LABELS, padActionFor, padStore } from '../pad/padStore'
 import { printStore } from '../print/printStore'
 import { shareStore } from '../share/shareStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
@@ -101,6 +103,7 @@ export function MoreTools({
   view: EditorView | null
 }) {
   const markdown = useAppStore((s) => s.notes[noteId]?.mode === 'markdown')
+  const padAction = useAppStore((s) => padActionFor(s.notes[noteId]))
   const size = useNoteFontSize(noteId)
   const listening = useStore(voiceStore, (v) => v.listening)
   const s = () => getStore().getState()
@@ -193,6 +196,11 @@ export function MoreTools({
           <Row icon={Share2} onSelect={() => shareStore.getState().open(noteId)}>
             Share via link…
           </Row>
+          {padAction && (
+            <Row icon={Users} onSelect={() => padStore.getState().open(noteId, padAction)}>
+              {PAD_ACTION_LABELS[padAction]}
+            </Row>
+          )}
           <Sep />
           <DropdownMenu.Item
             className={`${itemBase} text-danger`}

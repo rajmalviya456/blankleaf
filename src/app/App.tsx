@@ -13,6 +13,7 @@ import { useStore } from 'zustand'
 import { importStore } from '../features/backup/importStore'
 import { backupPasswordStore } from '../features/backup/backupPasswordStore'
 import { shareStore } from '../features/share/shareStore'
+import { padStore } from '../features/pad/padStore'
 import { useZenFullscreen } from './layout/useZenFullscreen'
 import { compareStore } from '../features/compare/compareStore'
 import { historyStore } from '../features/history/historyStore'
@@ -143,6 +144,11 @@ const ShareDialog = lazyDialog(
   () => import('../features/share/ShareDialog').then((m) => m.ShareDialog),
   () => shareStore.getState().close(),
 )
+const StartPadDialog = lazyDialog(
+  'Live pad',
+  () => import('../features/pad/StartPadDialog').then((m) => m.StartPadDialog),
+  () => padStore.getState().close(),
+)
 const WhatsNewDialog = lazyDialog(
   'What’s new',
   () => import('../features/about/WhatsNewDialog').then((m) => m.WhatsNewDialog),
@@ -210,6 +216,7 @@ function Dialogs() {
   const importing = useStore(importStore, (s) => s.open)
   const backupPassword = useStore(backupPasswordStore, (s) => s.asking !== null)
   const sharing = useStore(shareStore, (s) => s.dialogNoteId !== null)
+  const padDialog = useStore(padStore, (s) => s.dialog !== null)
   const history = useStore(historyStore, (s) => s.noteId !== null)
   const comparing = useStore(compareStore, (s) => s.noteId !== null)
   const printing = useStore(printStore, (s) => s.noteId !== null)
@@ -232,6 +239,7 @@ function Dialogs() {
     whatsNew,
     importing,
     sharing,
+    padDialog,
     backupPassword,
   })
   if (
@@ -242,6 +250,7 @@ function Dialogs() {
     (whatsNew && !seen.whatsNew) ||
     (importing && !seen.importing) ||
     (sharing && !seen.sharing) ||
+    (padDialog && !seen.padDialog) ||
     (history && !seen.history) ||
     (comparing && !seen.comparing) ||
     (printing && !seen.printing) ||
@@ -266,6 +275,7 @@ function Dialogs() {
       whatsNew: seen.whatsNew || whatsNew,
       importing: seen.importing || importing,
       sharing: seen.sharing || sharing,
+      padDialog: seen.padDialog || padDialog,
       backupPassword: seen.backupPassword || backupPassword,
     })
   }
@@ -283,6 +293,7 @@ function Dialogs() {
       {seen.importing && <DialogLoader dialog={ImportDialog} open={importing} />}
       {seen.backupPassword && <DialogLoader dialog={BackupPasswordDialog} open={backupPassword} />}
       {seen.sharing && <DialogLoader dialog={ShareDialog} open={sharing} />}
+      {seen.padDialog && <DialogLoader dialog={StartPadDialog} open={padDialog} />}
       {seen.history && <DialogLoader dialog={HistoryDialog} open={history} />}
       {seen.comparing && <DialogLoader dialog={CompareDialog} open={comparing} />}
       {seen.printing && <DialogLoader dialog={PrintView} open={printing} />}

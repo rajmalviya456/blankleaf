@@ -183,7 +183,8 @@ describe('text fields', () => {
   it('every accent-bordered field has the same glow; the danger one follows the theme', () => {
     const files = [
       'features/sidebar/SearchPanel.tsx',
-      'features/share/ShareDialog.tsx',
+      // The share and live pad dialogs' fields.
+      'features/share/copyParts.ts',
       'features/tags/TagsDialog.tsx',
       'features/lock/LockDialog.tsx',
       'features/goal/WordGoalDialog.tsx',

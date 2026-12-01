@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { EditorView } from '@codemirror/view'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
-import { createAppStore, initStore } from '../../store/store'
+import { createAppStore, getStore, initStore } from '../../store/store'
+import { padStore } from '../pad/padStore'
 import { Editor } from '../editor/Editor'
 import { phoneStore } from '../phone/phoneStore'
 import { Toolbar } from './Toolbar'
@@ -27,6 +28,30 @@ function setup(content: string, markdown: boolean) {
 }
 
 describe('Toolbar', () => {
+  it('has a live pad button next to Share, naming what it does for this note', () => {
+    const { s, id } = setup('x', false)
+    const share = screen.getByRole('button', { name: 'Share via link…' })
+    const pad = screen.getByRole('button', { name: 'Start live pad…' })
+    expect(share.nextElementSibling).toBe(pad)
+    fireEvent.click(pad)
+    expect(padStore.getState().dialog).toEqual({ noteId: id, mode: 'start' })
+    act(() => {
+      padStore.getState().close()
+      const note = s().notes[id]
+      getStore().setState({
+        notes: { ...s().notes, [id]: { ...note, pad: { id: 'p', role: 'owner', state: 'live' } } },
+      })
+    })
+    expect(screen.getByRole('button', { name: 'Stop live pad…' })).toBeInTheDocument()
+    act(() => {
+      const note = s().notes[id]
+      getStore().setState({
+        notes: { ...s().notes, [id]: { ...note, pad: { id: 'p', role: 'guest', state: 'live' } } },
+      })
+    })
+    expect(screen.getByRole('button', { name: 'Leave pad…' })).toBeInTheDocument()
+  })
+
   it('keeps Move to Trash apart from the other note actions', () => {
     setup('x', false)
     const trash = screen.getByRole('button', { name: 'Move to Trash' })
