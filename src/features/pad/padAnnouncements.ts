@@ -10,12 +10,13 @@
  *
  * Connecting and ending are said at once. Waiting (and dropping off the network) counts only
  * once it has lasted a moment: a guest passes through "waiting" on most opens and reconnects on
- * the way to live, and that isn't news.
+ * the way to live, and that isn't news. Someone leaving likewise: a browser that drops off and
+ * is back within the moment never left.
  */
 
 /** At most one announcement per person, or per status word, in this long. */
 export const ANNOUNCE_GAP_MS = 10_000
-/** How long waiting, or being offline, must last before it counts. */
+/** How long waiting, being offline, or someone's being gone must last before it counts. */
 export const STATUS_SETTLE_MS = 1500
 
 /** The pad's state, as far as announcing goes; 'gone' and 'other' aren't announced. */
@@ -38,15 +39,18 @@ const AT_ONCE: ReadonlySet<AnnouncedStatus> = new Set(['live', 'ended', 'gone'])
 
 /**
  * Works out what to announce as a pad changes. The first snapshot is what was already so when
- * the note opened, which isn't news; nor is who was already in the pad when it was first seen
- * live (before that, while it connects, who is there isn't known yet). `say` is called with each
- * announcement.
+ * the note opened, which isn't news. Who is in the pad is known once it has been seen live, or
+ * waiting for a moment (nobody else, then); before that, while it connects, who is there isn't
+ * known, and the people already in the pad when it connects aren't news either. `say` is called
+ * with each announcement.
  */
 export function createPadAnnouncements(say: (text: string) => void, now = () => Date.now()) {
   /** What screen readers have been told (or knew to begin with). */
   let told: { status: AnnouncedStatus; people: Map<number, string> } | null = null
-  /** Whether who is here has been seen while live: until then, who comes isn't news. */
+  /** Whether who is here has been seen, live or settled waiting: until then, who comes isn't news. */
   let peopleKnown = false
+  /** When each person last seen (by awareness client) was first missed. */
+  const missedSince = new Map<number, number>()
   let current: PresenceSnapshot | null = null
   /** When the current status came. */
   let since = 0
@@ -78,7 +82,8 @@ export function createPadAnnouncements(say: (text: string) => void, now = () => 
     const { people } = current
     // A status that hasn't lasted long enough yet: as far as announcing goes, nothing changed.
     let status = current.status
-    if (!AT_ONCE.has(status) && t - since < STATUS_SETTLE_MS) {
+    const settled = AT_ONCE.has(status) || t - since >= STATUS_SETTLE_MS
+    if (!settled) {
       wait = Math.min(wait, since + STATUS_SETTLE_MS - t)
       status = known.status
     }
@@ -93,10 +98,11 @@ export function createPadAnnouncements(say: (text: string) => void, now = () => 
     // Connected first, then who's here; who left, then waiting or ended.
     if (status === 'live') sayStatus()
     if (!peopleKnown || status === 'ended' || status === 'gone') {
-      // Who was there when the pad was first seen live isn't news; nor is everyone "leaving"
-      // because the pad ended (or this browser left).
+      // Who was there when the pad was first seen live (or settled waiting) isn't news; nor is
+      // everyone "leaving" because the pad ended (or this browser left).
       known.people = new Map(people)
-      if (current.status === 'live') peopleKnown = true
+      missedSince.clear()
+      if (settled && (status === 'live' || status === 'waiting')) peopleKnown = true
     } else {
       const was = known.people
       // A browser that went and came back as a new client under the same name (a reload) is
@@ -115,8 +121,22 @@ export function createPadAnnouncements(say: (text: string) => void, now = () => 
         if (before !== undefined) was.set(id, name)
         else if (tell([`n:${name}`, `c:${id}`], `${name} joined`)) was.set(id, name)
       }
-      for (const [id, name] of [...was])
-        if (!people.has(id) && tell([`n:${name}`, `c:${id}`], `${name} left`)) was.delete(id)
+      for (const id of missedSince.keys())
+        if (people.has(id) || !was.has(id)) missedSince.delete(id)
+      for (const [id, name] of [...was]) {
+        if (people.has(id)) continue
+        // Gone only once they've been gone for a moment: a short drop-out isn't leaving.
+        const missed = missedSince.get(id) ?? t
+        missedSince.set(id, missed)
+        if (t - missed < STATUS_SETTLE_MS) {
+          wait = Math.min(wait, missed + STATUS_SETTLE_MS - t)
+          continue
+        }
+        if (tell([`n:${name}`, `c:${id}`], `${name} left`)) {
+          was.delete(id)
+          missedSince.delete(id)
+        }
+      }
     }
     if (status !== 'live') sayStatus()
 
@@ -131,6 +151,8 @@ export function createPadAnnouncements(say: (text: string) => void, now = () => 
       if (told) return flush()
       told = { status: next.status, people: new Map(next.people) }
       peopleKnown = next.status === 'live'
+      // Waiting from the start: once it has lasted, it's known that nobody else is here.
+      if (next.status === 'waiting') timer = setTimeout(flush, STATUS_SETTLE_MS)
     },
     dispose() {
       clearTimeout(timer)

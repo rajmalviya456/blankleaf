@@ -6,6 +6,7 @@ import { newNonce, signOwner, verifyOwner } from './crypto'
 import { encodedSize, wouldExceed } from './doc'
 import { MAX_PAD_BYTES } from './limits'
 import type { Priority } from './mesh'
+import { DEFAULT_PAD_NAME } from './padName'
 import { MAX_SEALED_CHARS, PartCollector, type Wire } from './protocol'
 
 export interface PadPeer {
@@ -166,7 +167,7 @@ export function peersFrom(awareness: Awareness, iAmOwner: boolean, owners: Set<n
     list.push({
       clientId,
       // A blank name shows as the default one, so there's always something to call them.
-      name: user.name.slice(0, MAX_NAME_CHARS).trim() || 'Guest',
+      name: user.name.slice(0, MAX_NAME_CHARS).trim() || DEFAULT_PAD_NAME,
       color: user.color,
       owner: self ? iAmOwner : owners.has(clientId),
       self,

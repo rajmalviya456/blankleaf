@@ -58,6 +58,7 @@ afterEach(() => {
 
 describe('PadAnnouncer', () => {
   it('announces joins and leaves politely', () => {
+    vi.useFakeTimers()
     const host = fakeHost({ s: 'live', peers: 1 }, [ME, peer(2, 'Ada')])
     const { region, said } = announcer()
     expect(region).toHaveAttribute('aria-live', 'polite')
@@ -66,6 +67,9 @@ describe('PadAnnouncer', () => {
     host.set({ peers: [ME, peer(2, 'Ada'), peer(3, 'Cy')], status: { s: 'live', peers: 2 } })
     expect(said()).toEqual(['Cy joined'])
     host.set({ peers: [ME, peer(3, 'Cy')], status: { s: 'live', peers: 1 } })
+    // Gone for a moment, not just dropping out and back.
+    expect(said()).toEqual(['Cy joined'])
+    act(() => void vi.advanceTimersByTime(STATUS_SETTLE_MS))
     expect(said()).toEqual(['Cy joined', 'Ada left'])
   })
 
@@ -73,13 +77,14 @@ describe('PadAnnouncer', () => {
     vi.useFakeTimers()
     const host = fakeHost({ s: 'waiting' }, [ME])
     const { store, id, said } = announcer()
-    // Who was there when the pad first connected isn't news: "Pad connected" says it.
+    // Waiting on the way to live (as a guest opening the note does) isn't news, nor who was
+    // already in the pad: "Pad connected" says it.
     host.set({ status: { s: 'live', peers: 1 }, peers: [ME, peer(2, 'Ada')] })
     expect(said()).toEqual(['Pad connected'])
     act(() => void vi.advanceTimersByTime(ANNOUNCE_GAP_MS))
     host.set({ status: { s: 'waiting' }, peers: [ME] })
-    expect(said()).toEqual(['Pad connected', 'Ada left'])
-    // Waiting is said once it has lasted a moment.
+    expect(said()).toEqual(['Pad connected'])
+    // Leaving and waiting are said once they have lasted a moment.
     act(() => void vi.advanceTimersByTime(STATUS_SETTLE_MS))
     expect(said()).toEqual(['Pad connected', 'Ada left', 'Waiting for someone'])
     host.set({ status: { s: 'live', peers: 1 }, peers: [ME, peer(3, 'Cy')] })
@@ -127,10 +132,10 @@ describe('rate limiting (a flapping connection)', () => {
     return at.every((t, i) => i === 0 || t - at[i - 1] >= ANNOUNCE_GAP_MS)
   }
 
-  it('a flapping peer is announced at most once per name per 10 seconds', () => {
+  it('a peer dropping out for a second at a time is never news', () => {
     const a = make()
-    a.update({ status: 'waiting', people: people() })
-    // Ada joins and leaves every second for 30 seconds.
+    a.update({ status: 'live', people: people() })
+    // Ada joins and drops out every second for 30 seconds.
     for (let i = 0; i < 30; i++) {
       a.update(
         i % 2 === 0
@@ -139,13 +144,31 @@ describe('rate limiting (a flapping connection)', () => {
       )
       tick(1000)
     }
+    expect(texts()).toEqual(['Ada joined'])
+    // Once it settles, the last word is how things are: Ada is gone, and the pad waits.
+    tick(ANNOUNCE_GAP_MS)
+    expect(texts()).toEqual(['Ada joined', 'Ada left', 'Waiting for someone'])
+    a.dispose()
+  })
+
+  it('a flapping peer is announced at most once per name per 10 seconds', () => {
+    const a = make()
+    a.update({ status: 'live', people: people() })
+    // Ada is in for 2 seconds and out for 2, for 40 seconds.
+    for (let i = 0; i < 40; i++) {
+      a.update(
+        i % 4 < 2
+          ? { status: 'live', people: people([2, 'Ada']) }
+          : { status: 'waiting', people: people() },
+      )
+      tick(1000)
+    }
     const ada = texts().filter((s) => s.startsWith('Ada'))
-    expect(ada.length).toBeGreaterThan(0)
-    expect(ada.length).toBeLessThanOrEqual(4)
+    expect(ada.length).toBeGreaterThan(1)
+    expect(ada.length).toBeLessThanOrEqual(5)
     expect(spaced(/^Ada /)).toBe(true)
     expect(spaced(/^Pad connected$/)).toBe(true)
-    // A second of waiting at a time is never news.
-    expect(texts()).not.toContain('Waiting for someone')
+    expect(spaced(/^Waiting for someone$/)).toBe(true)
     // Once it settles, the last word is how things are: Ada is gone, and the pad waits.
     tick(ANNOUNCE_GAP_MS)
     const last = (re: RegExp) =>
@@ -154,6 +177,15 @@ describe('rate limiting (a flapping connection)', () => {
         .at(-1)
     expect(last(/^Ada /)).toBe('Ada left')
     expect(last(/^(Pad connected|Waiting for someone)$/)).toBe('Waiting for someone')
+    a.dispose()
+  })
+
+  it('an owner waiting alone hears the first guest’s name', () => {
+    const a = make()
+    a.update({ status: 'waiting', people: people() })
+    tick(STATUS_SETTLE_MS)
+    a.update({ status: 'live', people: people([2, 'Ada']) })
+    expect(texts()).toEqual(['Pad connected', 'Ada joined'])
     a.dispose()
   })
 

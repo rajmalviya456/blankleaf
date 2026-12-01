@@ -31,10 +31,10 @@ import { colorFor, PAD_COLORS } from './colors'
 import { padText } from './doc'
 import type { PadCollab, PadCollabSource } from './padCollab'
 import type { PadHost } from './padHost'
+import { DEFAULT_PAD_NAME } from './padName'
 
 /** The longest name drawn on a remote cursor (as the host keeps names). */
 const MAX_LABEL_CHARS = 64
-const FALLBACK_NAME = 'Guest'
 
 /** The editing extension for a pad document; see `createPadCollab` for one that can be let go. */
 export function padExtension(doc: Y.Doc, awareness: Awareness): Extension {
@@ -184,7 +184,7 @@ function remoteUser(state: Record<string, unknown>, clientId: number): RemoteUse
   const name =
     typeof user.name === 'string' && user.name.trim()
       ? user.name.trim().slice(0, MAX_LABEL_CHARS)
-      : FALLBACK_NAME
+      : DEFAULT_PAD_NAME
   const color =
     typeof user.color === 'string' && PAD_COLORS.includes(user.color)
       ? user.color
