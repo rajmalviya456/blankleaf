@@ -22,7 +22,7 @@ import { buildPadLink, type PadLinkParts } from './link'
 import { fetchPad, type JoinFailure } from './padJoin'
 import { formatPadMessage } from './padMessage'
 import { createPadRunner, type PadRunner } from './padRunner'
-import { deletePad, getPad, listPads, putPad, tombstoneExpired } from './padsRepo'
+import { deleteEndedPad, deletePad, getPad, listPads, putPad, tombstoneExpired } from './padsRepo'
 import type { Wire } from './protocol'
 import type { PadPeer, PadSession, PadStatus } from './session'
 import { nextBackoff, sameJson, type Backoff } from './sessionParts'
@@ -84,6 +84,12 @@ export interface PadHost {
   stop(padId: string): Promise<void>
   /** Guest only: stop syncing; the note becomes a read-only "left" copy. */
   leave(padId: string): Promise<void>
+  /**
+   * The pad's note was deleted for good: drop what's stored of an ended pad (its close and its
+   * doc). A close is still answered with from memory until this tab closes. A live pad is kept:
+   * stop or leave it first.
+   */
+  forget(padId: string): Promise<void>
   /** Serve every live pad and every unexpired tombstone; drop expired ones. */
   resume(): Promise<void>
   /** A live pad note's doc and awareness; `session` only in the tab on the network. */
@@ -508,6 +514,7 @@ export function createPadHost(o: PadHostOptions): PadHost {
       const r = await rowFor(padId)
       await r.leave()
     },
+    forget: (padId) => deleteEndedPad(db, padId),
     resume,
     sessionFor(noteId) {
       const r = runnerFor(noteId)

@@ -6,6 +6,7 @@ import { createAppStore } from '../../store/store'
 
 const fakes = vi.hoisted(() => ({
   created: [] as unknown[],
+  calls: [] as string[],
   resumed: 0,
   loader: null as null | (() => Promise<unknown>),
   source: { open: () => null, subscribe: () => () => {} },
@@ -18,6 +19,9 @@ vi.mock('./padHost', () => ({
         fakes.resumed++
       },
       getName: () => 'Ada',
+      stop: async (id: string) => void fakes.calls.push(`stop ${id}`),
+      leave: async (id: string) => void fakes.calls.push(`leave ${id}`),
+      forget: async (id: string) => void fakes.calls.push(`forget ${id}`),
     }
   },
 }))
@@ -32,6 +36,7 @@ vi.mock('./padCollab', () => ({
 import {
   configurePads,
   getPadHost,
+  lazyPadHost,
   loadPadHost,
   padActionFor,
   padStore,
@@ -42,6 +47,7 @@ afterEach(() => {
   configurePads(null)
   setPadHost(null)
   fakes.created = []
+  fakes.calls = []
   fakes.resumed = 0
   padStore.getState().close()
 })
@@ -82,6 +88,32 @@ describe('padStore', () => {
   it('without browser storage there is no host to load', async () => {
     await expect(loadPadHost()).rejects.toThrow(/browser storage/)
     expect(fakes.loader).toBeNull()
+  })
+
+  it('the lazy host loads the pad code to stop or leave, never just to forget', async () => {
+    const rows = new Map([
+      ['p0', { state: 'closed' }],
+      ['live', { state: 'live' }],
+    ])
+    const db = {
+      pads: {
+        get: async (id: string) => rows.get(id),
+        delete: async (id: string) => void rows.delete(id),
+      },
+      transaction: async (_mode: string, _table: unknown, f: () => Promise<void>) => f(),
+    } as unknown as BlankleafDB
+    configurePads({ ...deps(), db })
+    await lazyPadHost.forget('p0')
+    await lazyPadHost.forget('live')
+    await lazyPadHost.forget('none')
+    expect([...rows.keys()]).toEqual(['live'])
+    expect(fakes.created).toHaveLength(0)
+    await lazyPadHost.stop('p1')
+    expect(fakes.created).toHaveLength(1)
+    await lazyPadHost.leave('p2')
+    await lazyPadHost.forget('p3')
+    expect(fakes.calls).toEqual(['stop p1', 'leave p2', 'forget p3'])
+    expect(fakes.created).toHaveLength(1)
   })
 
   it('says which pad action a note offers', () => {

@@ -17,6 +17,7 @@ import { startSync } from '../sync/sync'
 import { padMeta, padText } from './doc'
 import { parsePadHash, type PadLinkParts } from './link'
 import { getPad, listPads, putPad, TOMBSTONE_MS } from './padsRepo'
+import { closePadsOfTrashedNotes } from './closePadsOfTrashedNotes'
 import { createPadHost, type PadHost } from './padHost'
 import type { Wire } from './protocol'
 
@@ -590,6 +591,39 @@ describe('pad host', () => {
     await expect(start(owner, id)).rejects.toThrow(/locked/i)
     expect(owner.s().notes[id].pad).toBeUndefined()
     expect(await listPads(owner.db)).toEqual([])
+  })
+
+  it('forget drops what is stored of an ended pad, never of a live one', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const liveNote = noteWith(owner, 'live')
+    const endedNote = noteWith(owner, 'ended')
+    const live = await start(owner, liveNote)
+    const ended = await start(owner, endedNote)
+    await owner.host.stop(ended.padId)
+    await owner.host.forget(live.padId)
+    await owner.host.forget(ended.padId)
+    await owner.host.forget('no-such-pad')
+    expect((await getPad(owner.db, live.padId))?.state).toBe('live')
+    expect(await getPad(owner.db, ended.padId)).toBeUndefined()
+    expect(owner.host.active().map((r) => r.id)).toEqual([live.padId])
+  })
+
+  it('an owner deleting a pad note for good closes it for the guests; nothing of it stays stored', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const guest = await openTab(browser(net))
+    const noteId = noteWith(owner, 'pad')
+    const { link, padId } = await start(owner, noteId)
+    const guestNote = await joined(guest, link)
+    await vi.waitFor(() => expect(owner.host.status(noteId)?.s).toBe('live'), SLOW)
+    const off = closePadsOfTrashedNotes(owner.store, owner.host)
+    cleanups.push(off)
+    owner.s().trashNote(noteId)
+    owner.s().purgeNote(noteId)
+    await vi.waitFor(() => expect(guest.s().notes[guestNote].pad?.state).toBe('closed'), SLOW)
+    await vi.waitFor(async () => expect(await getPad(owner.db, padId)).toBeUndefined(), SLOW)
+    expect(owner.host.active()).toEqual([])
   })
 
   it('resume drops tombstones past 30 days and serves the rest', async () => {

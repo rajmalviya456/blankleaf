@@ -18,7 +18,8 @@ import { pickTransport } from './features/share/pickTransport'
 import { takeShareEntry } from './features/share/shareEntry'
 import { showShareLoadFailed } from './features/share/shareLoadFailed'
 import { setShareHost } from './features/share/shareStore'
-import { configurePads } from './features/pad/padStore'
+import { closePadsOfTrashedNotes } from './features/pad/closePadsOfTrashedNotes'
+import { configurePads, lazyPadHost } from './features/pad/padStore'
 import { PAD_HASH_PREFIX, type PadLinkParts } from './features/pad/link'
 import { takePadEntry } from './features/pad/padEntry'
 import { stopSharesOfDeletedNotes } from './features/share/stopSharesOfDeletedNotes'
@@ -78,6 +79,8 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
       persistence,
       appUrl: new URL(import.meta.env.BASE_URL, location.origin).href,
     })
+    // Trashed or deleted pad notes close their pads (the pad code loads only for one that has).
+    closePadsOfTrashedNotes(store, lazyPadHost)
     stopSharesOfDeletedNotes(store, shareHost)
     // A locked note's earlier versions or links that couldn't go before (storage full, a
     // crash mid-lock): try again at every start, before anything serves them.

@@ -43,6 +43,14 @@ export async function deletePad(db: BlankleafDB, id: string): Promise<void> {
   await db.pads.delete(id)
 }
 
+/** Delete a pad's row unless it's live: what an ended pad of a note deleted for good left. */
+export async function deleteEndedPad(db: BlankleafDB, id: string): Promise<void> {
+  await db.transaction('rw', db.pads, async () => {
+    const row = await db.pads.get(id)
+    if (row && row.state !== 'live') await db.pads.delete(id)
+  })
+}
+
 /** True once a closed pad's close needn't be answered any more: 30 days on, or at expiry if sooner. */
 export function tombstoneExpired(row: PadRow, now: number): boolean {
   if (!row.close) return false

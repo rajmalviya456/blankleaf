@@ -10,6 +10,8 @@ import { toast, toastUntilSaved } from '../../ui/toast'
 import { PASSWORD_MIN } from '../../domain/password'
 import { lockNote, type Leftover, type LockResult } from './lockNote'
 import { focusPassword, lockStore } from './lockStore'
+import { padActionFor } from '../pad/padStore'
+import { StopPadFirst } from './StopPadFirst'
 
 const field =
   'h-9 w-full rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-11'
@@ -161,6 +163,11 @@ function Form({ noteId }: { noteId: string }) {
 
 export function LockDialog() {
   const noteId = useStore(lockStore, (s) => s.noteId)
+  // A live pad note can't be locked: it asks to stop the pad (or leave it) first.
+  const padFirst = useAppStore((s) => {
+    const action = noteId ? padActionFor(s.notes[noteId]) : null
+    return action === 'start' ? null : action
+  })
   return (
     <Dialog.Root open={!!noteId} onOpenChange={(o) => !o && lockStore.getState().close()}>
       <Dialog.Portal>
@@ -173,7 +180,12 @@ export function LockDialog() {
           }}
           className="fixed left-1/2 top-[14vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg-elev p-4 shadow-xl"
         >
-          {noteId && <Form key={noteId} noteId={noteId} />}
+          {noteId &&
+            (padFirst ? (
+              <StopPadFirst noteId={noteId} mode={padFirst} />
+            ) : (
+              <Form key={noteId} noteId={noteId} />
+            ))}
         </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>
