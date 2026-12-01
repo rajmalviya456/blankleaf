@@ -46,6 +46,13 @@ function setup(
 }
 
 describe('find panel', () => {
+  it('lets Hebrew or Arabic typed into Find and Replace read from the right', () => {
+    const t = setup()
+    expect(t.find).toHaveAttribute('dir', 'auto')
+    expect(t.replace).toHaveAttribute('dir', 'auto')
+    t.cleanup()
+  })
+
   it('opens focused and counts case-insensitive matches', () => {
     const t = setup()
     expect(document.activeElement).toBe(t.find)

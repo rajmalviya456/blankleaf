@@ -230,7 +230,7 @@ const NoteRow = memo(function NoteRow({
             <LockKeyhole size={10} className="shrink-0 text-fg-muted" aria-label="Locked" />
           )}
           {/* Cut short to fit, it's there in full on hover. */}
-          <span title={title} className="min-w-0 flex-1 truncate text-fg">
+          <span dir="auto" title={title} className="min-w-0 flex-1 truncate text-fg">
             {title}
           </span>
           {inTab && (
@@ -243,9 +243,13 @@ const NoteRow = memo(function NoteRow({
             {relativeTime(lastEdited(n), now)}
           </span>
         </span>
-        {sub && <span className="block truncate text-ui-11.5 text-fg-faint">{sub}</span>}
+        {sub && (
+          <span dir="auto" className="block truncate text-ui-11.5 text-fg-faint">
+            {sub}
+          </span>
+        )}
         {!!n.tags?.length && (
-          <span className="block truncate text-ui-11 text-fg-muted">
+          <span dir="auto" className="block truncate text-ui-11 text-fg-muted">
             {n.tags.map((t) => `#${t}`).join(' ')}
           </span>
         )}

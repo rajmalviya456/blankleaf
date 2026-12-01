@@ -114,6 +114,7 @@ export function SearchPanel({
           <input
             ref={input}
             type="search"
+            dir="auto"
             aria-label="Search all notes"
             // With text in it, Escape clears the search, and the phone Library stays open.
             data-own-escape={query ? '' : undefined}
@@ -166,7 +167,7 @@ export function SearchPanel({
               className={rowClass(false)}
             >
               <span className="flex items-center gap-2">
-                <span title={r.title} className="min-w-0 flex-1 truncate text-fg">
+                <span dir="auto" title={r.title} className="min-w-0 flex-1 truncate text-fg">
                   {r.title}
                 </span>
                 {r.count > 0 && (
@@ -181,6 +182,7 @@ export function SearchPanel({
               {r.snippet && (
                 <span
                   id={`${ids}-${r.id}`}
+                  dir="auto"
                   className="line-clamp-2 text-ui-11.5 leading-snug text-fg-muted"
                 >
                   <Highlighted text={r.snippet} ranges={r.matchRanges} />

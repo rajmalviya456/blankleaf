@@ -28,6 +28,7 @@ import { remarkBlankTasks } from './remarkBlankTasks'
 import { ReadyDiagrams } from './readyDiagrams'
 import { headingsBefore, previewChunks, type Chunk } from './previewChunks'
 import { loadMath, needsMath, type MathPlugins, type RichExtras } from './richContent'
+import { rehypeAutoDir } from './textDirection'
 
 /** Opens `[[Title]]` links as notes; only given in the editor's own preview. */
 const NoteLinkOpener = createContext<((title: string) => void) | null>(null)
@@ -346,6 +347,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
                   rehypeRaw,
                   [rehypeHeadingIds, { before: headingsBefore }],
                   rehypeSanitize,
+                  rehypeAutoDir,
                   ...(math?.rehype ?? []),
                   [rehypeHighlight, { detect: false, languages: FENCE_LANGUAGES }],
                 ]}

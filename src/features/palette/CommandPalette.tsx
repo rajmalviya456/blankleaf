@@ -137,6 +137,7 @@ export function CommandPalette() {
                 autoFocus
                 value={query}
                 onValueChange={setQuery}
+                dir="auto"
                 placeholder={
                   mode === 'formats' ? 'Choose a format…' : 'Type a command or note title…'
                 }
@@ -207,7 +208,7 @@ export function CommandPalette() {
                           className={itemClass}
                         >
                           <FileText size={13} className="shrink-0 text-fg-faint" />
-                          <span title={displayTitle(n)} className="truncate">
+                          <span dir="auto" title={displayTitle(n)} className="truncate">
                             {displayTitle(n)}
                           </span>
                         </Command.Item>

@@ -36,7 +36,13 @@ export function TabContextMenu({ note, onClose, children }: Props) {
   const wide = useIsWide()
   const [open, setOpen] = useState(false)
   // A hold that opened the menu and then moved picks the tab up: the menu goes as it lifts.
-  useDndMonitor({ onDragStart: ({ active }) => void (active.id === note.id && setOpen(false)) })
+  useDndMonitor({
+    onDragStart: ({ active }) => {
+      if (active.id !== note.id) return
+      isOpen.current = false
+      setOpen(false)
+    },
+  })
   /** Where a finger came down, for its long-press. */
   const downAt = useRef<{ x: number; y: number } | null>(null)
   const s = () => getStore().getState()
@@ -47,6 +53,8 @@ export function TabContextMenu({ note, onClose, children }: Props) {
   const pressed = useRef<Element | null>(null)
   /** Where the menu was opened from, for focus to go back to. */
   const opener = useRef<Element | null>(null)
+  /** Whether the menu is open now, for a key's handler that runs before React redraws. */
+  const isOpen = useRef(false)
   /**
    * Runs once the menu has closed. The rename box takes focus as it appears, which the open
    * menu would take straight back (it keeps focus inside itself), so it opens after.
@@ -77,8 +85,11 @@ export function TabContextMenu({ note, onClose, children }: Props) {
     <ContextMenu.Root
       open={open}
       onOpenChange={(next) => {
-        if (next) opener.current = pressed.current ?? document.activeElement
+        // Opened again while open (the browser and the tab both opening it from a key): where
+        // it was opened from stays as it was.
+        if (next && !isOpen.current) opener.current = pressed.current ?? document.activeElement
         pressed.current = null
+        isOpen.current = next
         setOpen(next)
       }}
     >
@@ -97,8 +108,24 @@ export function TabContextMenu({ note, onClose, children }: Props) {
           if (Math.hypot(e.clientX - at.x, e.clientY - at.y) <= STILL_PX) e.preventDefault()
         }}
         // Opened from the keyboard (the menu key or Shift+F10 on the tab): back to the tab.
-        onKeyDown={() => {
+        onKeyDown={(e) => {
           pressed.current = null
+          if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
+          // Chrome opens the menu from these keys itself; Safari doesn't, so the tab does when
+          // the browser hasn't, below the tab as the browser would.
+          const tab = e.target as HTMLElement
+          setTimeout(() => {
+            if (isOpen.current || !tab.isConnected) return
+            const r = tab.getBoundingClientRect()
+            tab.dispatchEvent(
+              new MouseEvent('contextmenu', {
+                bubbles: true,
+                cancelable: true,
+                clientX: r.left + r.width / 2,
+                clientY: r.bottom,
+              }),
+            )
+          })
         }}
       >
         {children}

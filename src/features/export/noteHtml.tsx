@@ -30,7 +30,7 @@ export async function noteToHtml(note: Note): Promise<string> {
             remoteImages={false}
           />,
         )
-      : `<h1>${title}</h1><pre class="note-text">${esc(note.content)}</pre>`
+      : `<h1 dir="auto">${title}</h1><pre dir="auto" class="note-text">${esc(note.content)}</pre>`
   return `<!doctype html>
 <html lang="en">
 <head>

@@ -73,7 +73,11 @@ function Form({ noteId }: { noteId: string }) {
         <LockKeyhole size={16} className="shrink-0 text-fg-muted" />
         <div className="min-w-0">
           <Dialog.Title className="text-sm font-medium text-fg">Lock with password</Dialog.Title>
-          {note && <p className="truncate text-ui-12 text-fg-muted">{displayTitle(note)}</p>}
+          {note && (
+            <p dir="auto" className="truncate text-ui-12 text-fg-muted">
+              {displayTitle(note)}
+            </p>
+          )}
         </div>
       </div>
       <Dialog.Description className="flex gap-2 rounded-md bg-warn/10 p-2.5 text-ui-12.5 leading-snug text-fg">

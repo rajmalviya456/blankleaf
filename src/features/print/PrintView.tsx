@@ -73,11 +73,17 @@ export function PrintedNote({ note, extras }: { note: Note; extras?: RichExtras 
   const title = printedTitle(note)
   return (
     <>
-      {title && <h1 className="print-title">{title}</h1>}
+      {title && (
+        <h1 dir="auto" className="print-title">
+          {title}
+        </h1>
+      )}
       {note.mode === 'markdown' ? (
         <MarkdownPreview source={note.content} extras={extras} noteLinksAsText />
       ) : (
-        <pre className="print-text">{note.content}</pre>
+        <pre dir="auto" className="print-text">
+          {note.content}
+        </pre>
       )}
     </>
   )

@@ -37,7 +37,9 @@ export function LinkedFromMenu({ noteId }: { noteId: string }) {
               onSelect={() => getStore().getState().openNote(n.id)}
               className={item}
             >
-              <span className="min-w-0 truncate">{displayTitle(n)}</span>
+              <span dir="auto" className="min-w-0 truncate">
+                {displayTitle(n)}
+              </span>
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>

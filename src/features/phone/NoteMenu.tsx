@@ -94,7 +94,9 @@ function Action({
       className={danger ? `${rowBase} text-danger` : row}
     >
       <Icon size={18} className="shrink-0 opacity-80" aria-hidden />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span dir="auto" className="min-w-0 flex-1 truncate">
+        {label}
+      </span>
       {trailing}
     </button>
   )

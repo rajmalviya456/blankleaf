@@ -22,6 +22,7 @@ export function PaletteLoading() {
             role="combobox"
             aria-expanded={false}
             aria-label="Command palette"
+            dir="auto"
             placeholder="Type a command or note title…"
             onChange={(e) => typeWhileLoading(e.target.value)}
             onKeyDown={(e) => {

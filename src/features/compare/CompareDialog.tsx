@@ -151,6 +151,7 @@ function NotePicker({ noteId }: { noteId: string }) {
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Find a note to compare with…"
         aria-label="Find a note"
+        dir="auto"
         className="h-9 rounded-md border border-border-field bg-bg px-2.5 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] max-sm:h-11"
       />
       <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border p-1">
@@ -170,6 +171,7 @@ function NotePicker({ noteId }: { noteId: string }) {
                 .getState()
                 .pick({ label: displayTitle(n), text: n.content, noteId: n.id })
             }
+            dir="auto"
             className="block min-h-9 w-full truncate rounded px-2 py-1.5 text-left text-ui-13 text-fg hover:bg-bg-hover max-sm:min-h-11"
           >
             {displayTitle(n)}
@@ -312,8 +314,12 @@ function Labels({
     )
   return (
     <div className="grid grid-cols-2 gap-3">
-      <span className={label}>{other.label}</span>
-      <span className={label}>{current}</span>
+      <span dir="auto" className={label}>
+        {other.label}
+      </span>
+      <span dir="auto" className={label}>
+        {current}
+      </span>
     </div>
   )
 }

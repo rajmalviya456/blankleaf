@@ -46,7 +46,10 @@ export function ActionSheet({
           }}
           className={SHEET}
         >
-          <Dialog.Title className="truncate px-3 pb-1 pt-1 text-ui-12 font-medium text-fg-muted">
+          <Dialog.Title
+            dir="auto"
+            className="truncate px-3 pb-1 pt-1 text-ui-12 font-medium text-fg-muted"
+          >
             {title}
           </Dialog.Title>
           <ul>

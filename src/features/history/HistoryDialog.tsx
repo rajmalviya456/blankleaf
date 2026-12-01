@@ -121,7 +121,11 @@ export function HistoryDialog() {
             <History size={16} className="shrink-0 text-fg-muted" />
             <div className="min-w-0 flex-1">
               <Dialog.Title className="text-sm font-medium text-fg">Version history</Dialog.Title>
-              {note && <p className="truncate text-ui-12 text-fg-muted">{displayTitle(note)}</p>}
+              {note && (
+                <p dir="auto" className="truncate text-ui-12 text-fg-muted">
+                  {displayTitle(note)}
+                </p>
+              )}
             </div>
             <Dialog.Close
               aria-label="Close"
@@ -150,7 +154,7 @@ export function HistoryDialog() {
                   className="cursor-pointer rounded px-2 py-1.5 text-left aria-selected:bg-accent-soft aria-[selected=false]:hover:bg-bg-hover max-sm:py-2.5"
                 >
                   <span className="block text-ui-12.5 text-fg">{e.label}</span>
-                  <span className="block truncate text-ui-11.5 text-fg-muted">
+                  <span dir="auto" className="block truncate text-ui-11.5 text-fg-muted">
                     {firstLine(e.content)}
                   </span>
                 </div>

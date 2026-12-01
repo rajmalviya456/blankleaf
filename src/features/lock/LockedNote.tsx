@@ -360,7 +360,9 @@ export function LockedNote({ noteId }: { noteId: string }) {
     <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto p-4">
       <form onSubmit={(e) => void submit(e)} className="flex w-full max-w-xs flex-col gap-3">
         <LockKeyhole size={26} className="mx-auto text-fg-muted" />
-        <h2 className="truncate text-center text-sm font-medium text-fg">{title}</h2>
+        <h2 dir="auto" className="truncate text-center text-sm font-medium text-fg">
+          {title}
+        </h2>
         <p className="text-center text-ui-12.5 text-fg-muted">This note is locked.</p>
         <input
           type="password"

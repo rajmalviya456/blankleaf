@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
 import { getSearchQuery } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
@@ -88,6 +88,21 @@ describe('symbol picker', () => {
     expect(document.activeElement?.closest('.cm-editor')).not.toBeNull()
     await user.keyboard('!')
     expect(s().notes[id].content).toBe('Go 😀😀😀!')
+  })
+
+  it('Escape that only ends typing with an input method (Japanese, Chinese…) leaves it open', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Insert symbol or emoji' }))
+    const search = await screen.findByRole('searchbox')
+    // As browsers send it while composing: isComposing (Safari: keyCode 229).
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      fireEvent.keyDown(search, { key: 'Escape', ...init })
+      expect(screen.getByRole('dialog', { name: 'Insert symbol or emoji' })).toBeInTheDocument()
+    }
+    fireEvent.keyDown(search, { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Insert symbol or emoji' })).toBeNull(),
+    )
   })
 
   it('inserts a symbol at the cursor from the toolbar', async () => {

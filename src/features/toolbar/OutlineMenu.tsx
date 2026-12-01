@@ -89,7 +89,9 @@ export function OutlineMenu({
                 style={{ paddingLeft: `${8 + (h.level - 1) * 12}px` }}
                 className={`${itemBase} ${h.level === 1 ? 'font-medium text-fg' : 'text-fg-muted'}`}
               >
-                <span className="min-w-0 truncate">{h.text}</span>
+                <span dir="auto" className="min-w-0 truncate">
+                  {h.text}
+                </span>
               </DropdownMenu.Item>
             ))
           )}

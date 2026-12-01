@@ -39,7 +39,9 @@ export function TabOverflowMenu({ tabs, activeId }: { tabs: Note[]; activeId: st
                   </DropdownMenu.ItemIndicator>
                 </span>
                 {n.pinned && <Pin aria-label="Pinned" size={11} className="shrink-0 text-warn" />}
-                <span className="truncate">{displayTitle(n)}</span>
+                <span dir="auto" className="truncate">
+                  {displayTitle(n)}
+                </span>
               </DropdownMenu.RadioItem>
             ))}
           </DropdownMenu.RadioGroup>

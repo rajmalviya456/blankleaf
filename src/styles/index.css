@@ -294,7 +294,8 @@ input[type='search']::-webkit-search-decoration {
 }
 .md-preview ul,
 .md-preview ol {
-  padding-left: 1.5em;
+  /* On the side the text starts from: the right, for Hebrew or Arabic. */
+  padding-inline-start: 1.5em;
 }
 .md-preview ul {
   list-style: disc;
@@ -304,12 +305,12 @@ input[type='search']::-webkit-search-decoration {
 }
 /* Checklists: boxes, not bullets. With blank lines between items, each box sits in a paragraph. */
 .md-preview .task-list-item input[type='checkbox'] {
-  margin-right: 0.45em;
+  margin-inline-end: 0.45em;
   accent-color: var(--accent);
 }
 .md-preview .task-list-item {
   list-style: none;
-  margin-left: -1.3em;
+  margin-inline-start: -1.3em;
 }
 .md-preview a {
   color: var(--accent);
@@ -391,8 +392,8 @@ input[type='search']::-webkit-search-decoration {
   color: var(--danger);
 }
 .md-preview blockquote {
-  border-left: 3px solid var(--border);
-  padding-left: 1em;
+  border-inline-start: 3px solid var(--border);
+  padding-inline-start: 1em;
   color: var(--fg-muted);
 }
 .md-preview hr {
