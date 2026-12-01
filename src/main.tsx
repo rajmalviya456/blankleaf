@@ -19,6 +19,8 @@ import { takeShareEntry } from './features/share/shareEntry'
 import { showShareLoadFailed } from './features/share/shareLoadFailed'
 import { setShareHost } from './features/share/shareStore'
 import { configurePads } from './features/pad/padStore'
+import { PAD_HASH_PREFIX, type PadLinkParts } from './features/pad/link'
+import { takePadEntry } from './features/pad/padEntry'
 import { stopSharesOfDeletedNotes } from './features/share/stopSharesOfDeletedNotes'
 import { setPersistentStorageStatus } from './lib/storageStatus'
 import { applySettingsToDocument, savedTheme, systemPrefersDark } from './lib/theme'
@@ -124,13 +126,16 @@ export async function bootApp(opts: { addNote?: Partial<Note> } = {}): Promise<v
  * comes back to that view: the link waits in this tab's session storage (see shareEntry).
  */
 async function main() {
-  const share = takeShareEntry()
+  // A pad link (#/p/…) boots the app, then asks to join: the pad becomes one of the guest's notes.
+  const pad = takePadEntry()
+  const share = pad ? null : takeShareEntry()
   if (!share) {
     const shared = takeSharedNote()
     const shortcut = takeLaunchShortcut()
     await bootApp(shared ? { addNote: shared } : {})
     if (shortcut) runLaunchShortcut(shortcut, getStore())
     openLaunchedFiles()
+    if (pad) openJoinPad(pad)
     return
   }
   // The person's own theme, without saving anything: their settings load only if they open the app.
@@ -149,11 +154,23 @@ async function main() {
   page.showSharePage(rootEl(), share, (addNote) => void bootApp({ addNote }))
 }
 
-// A share link pasted into an already-open Blankleaf tab only changes the hash; reload so it
-// goes through the share entry point (and the key leaves the address bar). A cut-off one too:
-// the share page then says the link is incomplete.
+/** The join view loads only now (Yjs and PeerJS with it, once the host loads). */
+function openJoinPad(entry: PadLinkParts | 'invalid') {
+  import('./features/pad/joinPadPage').then(
+    (m) => m.showJoinPad(entry),
+    (e: unknown) => {
+      console.error('Blankleaf: the join view failed to load', e)
+      toast('Couldn’t open the live pad link. Reload the page to try again.', { tone: 'error' })
+    },
+  )
+}
+
+// A share or pad link pasted into an already-open Blankleaf tab only changes the hash; reload so
+// it goes through its entry point (and the key leaves the address bar). A cut-off one too: the
+// page then says the link is incomplete.
 window.addEventListener('hashchange', () => {
-  if (location.hash.startsWith(SHARE_HASH_PREFIX)) location.reload()
+  const { hash } = location
+  if (hash.startsWith(SHARE_HASH_PREFIX) || hash.startsWith(PAD_HASH_PREFIX)) location.reload()
 })
 
 void main()
