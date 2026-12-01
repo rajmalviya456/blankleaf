@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { historyField, undo, undoDepth } from '@codemirror/commands'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { language } from '@codemirror/language'
@@ -304,5 +307,34 @@ describe('Editor drag and drop', () => {
     Object.defineProperty(over, 'clientY', { value: 0 })
     act(() => void view.contentDOM.querySelector('.cm-line')!.dispatchEvent(over))
     expect(view.dom.querySelector('.cm-dropCursor')).not.toBeNull()
+  })
+})
+
+describe('Editor and live pads', () => {
+  it('a plain note keeps CodeMirror’s own undo history', () => {
+    const { view, id, s } = setup('abc')
+    expect(view.state.field(historyField, false)).toBeDefined()
+    act(() => view.dispatch({ changes: { from: 3, insert: 'def' } }))
+    expect(undoDepth(view.state)).toBe(1)
+    act(() => void undo(view))
+    expect(s().notes[id].content).toBe('abc')
+    expect(view.state.readOnly).toBe(false)
+  })
+
+  // The start-up bundle stays without Yjs (spec §7.6): the pad editor arrives with the pad chunk.
+  it.each([
+    'src/features/editor/Editor.tsx',
+    'src/features/editor/useEditorExtensions.ts',
+    'src/features/pad/padCollab.ts',
+  ])('%s imports nothing of the pad chunk', (file) => {
+    const source = readFileSync(resolve(file), 'utf8')
+    const statics = [...source.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+'([^']+)'/gm)].map(
+      (m) => m[1],
+    )
+    expect(statics.length).toBeGreaterThan(0)
+    const heavy = statics.filter((spec) =>
+      /^(yjs|y-protocols|y-codemirror\.next|peerjs)(\/|$)|\/pad\/(?!padCollab$)/.test(spec),
+    )
+    expect(heavy).toEqual([])
   })
 })

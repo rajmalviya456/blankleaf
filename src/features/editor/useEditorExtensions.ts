@@ -31,9 +31,19 @@ interface Options {
     | 'lineHeight'
     | 'editorFont'
   >
+  /**
+   * A live pad note's collaborative editing (features/pad/padEditor), passed in so this file
+   * imports nothing of Yjs. Takes the place of CodeMirror's own undo history and its keys.
+   */
+  collab?: Extension | null
 }
 
-export function useEditorExtensions({ wrap, settings, large = false }: Options): Extension[] {
+export function useEditorExtensions({
+  wrap,
+  settings,
+  large = false,
+  collab = null,
+}: Options): Extension[] {
   const {
     lineNumbers: showNumbers,
     highlightActiveLine: activeLine,
@@ -44,7 +54,7 @@ export function useEditorExtensions({ wrap, settings, large = false }: Options):
   } = settings
   return useMemo(() => {
     const ext: Extension[] = [
-      history(),
+      collab ?? history(),
       drawSelection(),
       // drawSelection hides the browser's own caret, so text dragged over the note needs this
       // one to show where it will land.
@@ -67,7 +77,7 @@ export function useEditorExtensions({ wrap, settings, large = false }: Options):
       keymap.of([
         { key: 'Enter', run: newlineKeepingIndent },
         ...defaultKeymap,
-        ...historyKeymap,
+        ...(collab ? [] : historyKeymap),
         ...searchKeymap,
         indentWithTab,
       ]),
@@ -98,5 +108,15 @@ export function useEditorExtensions({ wrap, settings, large = false }: Options):
       }),
     )
     return ext
-  }, [wrap, showNumbers, activeLine, tabSize, large, editorFontSize, lineHeight, editorFont])
+  }, [
+    wrap,
+    showNumbers,
+    activeLine,
+    tabSize,
+    large,
+    editorFontSize,
+    lineHeight,
+    editorFont,
+    collab,
+  ])
 }
