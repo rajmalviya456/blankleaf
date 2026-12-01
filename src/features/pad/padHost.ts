@@ -507,7 +507,13 @@ export function createPadHost(o: PadHostOptions): PadHost {
     },
     linkFor,
     messageFor: (row) =>
-      formatPadMessage({ link: linkFor(row), password: null, exp: row.exp, now: now() }),
+      formatPadMessage({
+        link: linkFor(row),
+        password: null,
+        hasPassword: row.hasPassword,
+        exp: row.exp,
+        now: now(),
+      }),
     getName: () => name,
     setName,
     subscribe(cb) {

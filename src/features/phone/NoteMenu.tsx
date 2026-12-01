@@ -27,6 +27,7 @@ import {
   GitCompare,
   type LucideIcon,
   Link2,
+  Users,
 } from 'lucide-react'
 import { useDeferredValue, useEffect, useRef, type ReactNode } from 'react'
 import { useStore } from 'zustand'
@@ -62,6 +63,7 @@ import { goalStore } from '../goal/goalStore'
 import { lockStore, unlockedStore } from '../lock/lockStore'
 import { useLinkedFrom } from '../links/useLinkedFrom'
 import { shareStore } from '../share/shareStore'
+import { PAD_ACTION_LABELS, padActionFor, padStore } from '../pad/padStore'
 import { phoneStore } from './phoneStore'
 
 /** A menu row; its text colour is added where it's used (normal or danger). */
@@ -191,6 +193,7 @@ function LinkedFromGroup({ noteId }: { noteId: string }) {
 export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) {
   const noteId = useAppStore((s) => s.session.activeTabId)
   const note = useAppStore((s) => (noteId ? s.notes[noteId] : undefined))
+  const padAction = padActionFor(note)
   const size = useNoteFontSize(noteId)
   const s = () => getStore().getState()
   const setSize = (n: number) => noteId && s().setNoteFontSize(noteId, n, true)
@@ -341,6 +344,13 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
                       label="Share via link…"
                       onSelect={() => shareStore.getState().open(noteId)}
                     />
+                    {padAction && (
+                      <Action
+                        icon={Users}
+                        label={PAD_ACTION_LABELS[padAction]}
+                        onSelect={() => padStore.getState().open(noteId, padAction)}
+                      />
+                    )}
                     <Action
                       icon={Copy}
                       label="Copy all text"

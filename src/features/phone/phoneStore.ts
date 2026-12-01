@@ -25,6 +25,7 @@ export type AppDialog =
   | 'shortcuts'
   | 'palette'
   | 'share'
+  | 'pad'
   | 'import'
   | 'unpin'
   | 'history'

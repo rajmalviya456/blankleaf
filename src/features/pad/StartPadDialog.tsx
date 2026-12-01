@@ -36,6 +36,13 @@ const danger =
   'flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-danger px-4 text-ui-12 font-medium text-danger-fg aria-disabled:opacity-40'
 
 const close = () => padStore.getState().close()
+const setBusy = (busy: boolean) => padStore.getState().setBusy(busy)
+
+/** Whether the dialog is busy; never left busy once the view doing the work has gone. */
+function useBusy(): boolean {
+  useEffect(() => () => setBusy(false), [])
+  return useStore(padStore, (s) => s.busy)
+}
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
 
 /** The pad host, loading it if need be; an error message if it can't load. */
@@ -153,7 +160,7 @@ function StartForm({ noteId }: { noteId: string }) {
   const [expiry, setExpiry] = useState<number | null>(null)
   const [protect, setProtect] = useState(false)
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
+  const busy = useBusy()
   const [error, setError] = useState<string | null>(null)
   const [started, setStarted] = useState<{
     pad: CreatedPad
@@ -172,7 +179,8 @@ function StartForm({ noteId }: { noteId: string }) {
 
   if (started) return <Started {...started} />
 
-  const tooShort = protect && password !== '' && !isPasswordValid(password)
+  // Empty counts too: Start waits for a password while the switch is on.
+  const tooShort = protect && !isPasswordValid(password)
   const canStart = !protect || isPasswordValid(password)
 
   const start = async () => {
@@ -322,7 +330,11 @@ function StartForm({ noteId }: { noteId: string }) {
         </p>
       )}
 
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-3">
+        {/* Live pads' code downloads the first time: said, so Start isn't silently inert. */}
+        <span role="status" className="text-ui-11.5 text-fg-muted">
+          {!host && !loadError ? 'Loading…' : busy ? 'Keep this open to see the link.' : ''}
+        </span>
         <button
           type="button"
           disabled={!canStart}
@@ -343,7 +355,7 @@ function StartForm({ noteId }: { noteId: string }) {
 /** Stop (owner) or leave (guest): says what that does, then does it. */
 function Confirm({ noteId, mode }: { noteId: string; mode: 'stop' | 'leave' }) {
   const padId = useAppStore((s) => s.notes[noteId]?.pad?.id ?? null)
-  const [busy, setBusy] = useState(false)
+  const busy = useBusy()
   const [error, setError] = useState<string | null>(null)
   const stop = mode === 'stop'
 
@@ -354,6 +366,7 @@ function Confirm({ noteId, mode }: { noteId: string; mode: 'stop' | 'leave' }) {
     try {
       const host = await loadPadHost()
       await (stop ? host.stop(padId) : host.leave(padId))
+      setBusy(false)
       close()
     } catch (e) {
       setError(messageOf(e, stop ? 'Couldn’t stop the live pad.' : 'Couldn’t leave the pad.'))
@@ -415,6 +428,11 @@ const TITLES: Record<PadDialogMode, string> = {
 /** The live pad dialog for the note `padStore` names. */
 export function StartPadDialog() {
   const dialog = useStore(padStore, (s) => s.dialog)
+  const busy = useStore(padStore, (s) => s.busy)
+  // Busy, nothing closes it (Escape, a tap outside, ✕, Back): see padStore.busy.
+  const holdOpen = (e: { preventDefault(): void }) => {
+    if (padStore.getState().busy) e.preventDefault()
+  }
   const noteId = dialog?.noteId ?? null
   const mode = dialog?.mode ?? 'start'
   const title = useAppStore((s) => (noteId && s.notes[noteId] ? displayTitle(s.notes[noteId]) : ''))
@@ -427,7 +445,7 @@ export function StartPadDialog() {
   })
   useEffect(() => {
     if (stale) close()
-  }, [stale])
+  }, [stale, busy])
   const surface = useRef<HTMLDivElement>(null)
 
   return (
@@ -437,6 +455,9 @@ export function StartPadDialog() {
         <DialogSurface
           ref={surface}
           aria-describedby={undefined}
+          onEscapeKeyDown={holdOpen}
+          onPointerDownOutside={holdOpen}
+          onInteractOutside={holdOpen}
           // Focus starts on the first field (or, to stop or leave, on Cancel), not the close button.
           onOpenAutoFocus={(e) => {
             const first = surface.current?.querySelector<HTMLElement>('[data-autofocus]')
@@ -451,8 +472,11 @@ export function StartPadDialog() {
               {TITLES[mode]} “{title}”
             </Dialog.Title>
             <Dialog.Close
-              aria-label="Close"
-              className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
+              aria-label={busy ? 'Close (available when done)' : 'Close'}
+              // Marked, not `disabled`: focus can still rest on it.
+              aria-disabled={busy || undefined}
+              onClick={holdOpen}
+              className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg aria-disabled:opacity-40"
             >
               <X size={15} />
             </Dialog.Close>

@@ -10,7 +10,7 @@ import { createAppStore, initStore } from '../../store/store'
 import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from '../share/crypto'
 import { createMemoryTransport } from '../share/memoryTransport'
 import { parsePadHash } from './link'
-import { createPadHost, type PadHost } from './padHost'
+import { createPadHost, type CreatedPad, type PadHost } from './padHost'
 import { padStore, setPadHost } from './padStore'
 import type { Wire } from './protocol'
 import { StartPadDialog } from './StartPadDialog'
@@ -20,7 +20,7 @@ afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
-  act(() => padStore.getState().close())
+  act(() => padStore.setState({ dialog: null, busy: false }))
   for (const f of cleanups.splice(0).reverse()) await f()
   setPadHost(null)
 })
@@ -147,6 +147,63 @@ describe('StartPadDialog', () => {
     expect(within(dialog).getByText(/at least 8 characters/i)).toBeInTheDocument()
     await t.user.type(field, 'er!!')
     expect(start).toBeEnabled()
+    // Emptied, it says so too: Start waits for a password while the switch is on.
+    await t.user.clear(field)
+    expect(start).toBeDisabled()
+    expect(within(dialog).getByText(/at least 8 characters/i)).toBeInTheDocument()
+  })
+
+  it('says it’s loading while the live pad code downloads', async () => {
+    const t = setup()
+    // No host yet (and, here, no storage to make one with).
+    t.open()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/browser storage/i)
+    expect(screen.queryByText('Loading…')).toBeNull()
+  })
+
+  it('can’t be closed while the pad starts, so its password is never lost', async () => {
+    const t = setup()
+    let finish = () => {}
+    const host = fakeHost(t.store, {
+      start: vi.fn(
+        (_id: string, o: { password: string | null }) =>
+          new Promise<CreatedPad>((resolve) => {
+            finish = () =>
+              resolve({
+                padId: 'p1',
+                link: 'https://x.dev/blankleaf/#/p/LINK',
+                message: `MSG Password: ${o.password}`,
+              })
+          }),
+      ),
+    })
+    t.open()
+    const dialog = await startDialog()
+    await t.user.click(within(dialog).getByRole('switch', { name: /protect with password/i }))
+    const pw = (within(dialog).getByRole('textbox', { name: /^password$/i }) as HTMLInputElement)
+      .value
+    await t.user.click(within(dialog).getByRole('button', { name: /^start live pad$/i }))
+    expect(host.start).toHaveBeenCalled()
+    expect(within(dialog).getByRole('button', { name: /starting/i })).toBeInTheDocument()
+
+    await t.user.keyboard('{Escape}')
+    // A tap outside, on the overlay.
+    await t.user.click(document.querySelector('.np-overlay')!)
+    const x = within(dialog).getByRole('button', { name: /^close/i })
+    expect(x).toHaveAttribute('aria-disabled', 'true')
+    expect(x).toHaveAccessibleName(/available when done/i)
+    await t.user.click(x)
+    act(() => padStore.getState().close())
+    expect(padStore.getState().dialog).not.toBeNull()
+    expect(dialog).toBeInTheDocument()
+
+    await act(async () => finish())
+    expect(await within(dialog).findByRole('textbox', { name: /^password$/i })).toHaveValue(pw)
+    expect(t.writeText).toHaveBeenCalledWith(`MSG Password: ${pw}`)
+    // Done now, it closes as usual.
+    await t.user.keyboard('{Escape}')
+    expect(padStore.getState().dialog).toBeNull()
   })
 
   it.each([

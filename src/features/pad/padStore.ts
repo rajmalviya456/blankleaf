@@ -17,14 +17,28 @@ export type PadDialogMode = 'start' | 'stop' | 'leave'
 interface PadUiState {
   /** The note whose pad dialog is open, and for what. */
   dialog: { noteId: string; mode: PadDialogMode } | null
+  /**
+   * A pad is starting, stopping or being left from the dialog. It can't close meanwhile: the
+   * password of a pad being started is shown only once it has started, and never again.
+   */
+  busy: boolean
   open(noteId: string, mode: PadDialogMode): void
+  /** Does nothing while busy. */
   close(): void
+  setBusy(busy: boolean): void
 }
 
-export const padStore = createStore<PadUiState>()((set) => ({
+export const padStore = createStore<PadUiState>()((set, get) => ({
   dialog: null,
-  open: (noteId, mode) => set({ dialog: { noteId, mode } }),
-  close: () => set({ dialog: null }),
+  busy: false,
+  // Busy, the dialog keeps the note and the work it's doing.
+  open: (noteId, mode) => {
+    if (!get().busy) set({ dialog: { noteId, mode } })
+  },
+  close: () => {
+    if (!get().busy) set({ dialog: null })
+  },
+  setBusy: (busy) => set({ busy }),
 }))
 
 /**

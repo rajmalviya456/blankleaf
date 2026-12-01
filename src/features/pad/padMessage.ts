@@ -3,6 +3,11 @@
 interface PadMessageOptions {
   link: string
   password: string | null
+  /**
+   * The pad needs a password that isn't at hand (it's never stored): the message says it's sent
+   * separately, so whoever gets it knows to ask.
+   */
+  hasPassword?: boolean
   /** Expiry in epoch seconds, as in the link; 0 for none. */
   exp: number
   now: number
@@ -30,6 +35,7 @@ export function formatPadMessage(o: PadMessageOptions): string {
     `Open it: ${o.link}`,
   ]
   if (o.password) lines.push(`Password: ${o.password}`)
+  else if (o.hasPassword) lines.push('It needs a password, which I’ll send you separately.')
   if (o.exp > 0) {
     const when = new Date(o.exp * 1000)
     const fmt = (opts: Intl.DateTimeFormatOptions) =>

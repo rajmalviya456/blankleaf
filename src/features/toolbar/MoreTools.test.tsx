@@ -18,7 +18,7 @@ afterEach(() => {
   act(() => {
     printStore.getState().close()
     shareStore.getState().close()
-    padStore.getState().close()
+    padStore.setState({ dialog: null, busy: false })
   })
   setPadHost(null)
 })
@@ -81,7 +81,7 @@ describe('More tools', () => {
     ])
   })
 
-  it('starts a live pad from a note, and stops it once it is the owner’s live pad', async () => {
+  it('opens Start live pad… for a plain note', async () => {
     const { user, id } = setup(1)
     await user.click(within(await open(user)).getByRole('menuitem', { name: 'Start live pad…' }))
     expect(padStore.getState().dialog).toEqual({ noteId: id, mode: 'start' })

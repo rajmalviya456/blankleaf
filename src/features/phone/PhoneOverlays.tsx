@@ -13,23 +13,26 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { ActiveSharesList } from '../share/ActiveSharesList'
 import { useActiveShares } from '../share/useActiveShares'
+import { useOwnedPads } from '../pad/useOwnedPads'
 
 function SharesSheet({ open, onClose }: { open: boolean; onClose(): void }) {
   const shares = useActiveShares()
-  const none = shares.length === 0
-  // The last share ended (or none existed): leave the Back stack along with the screen.
+  const pads = useOwnedPads()
+  const none = shares.length === 0 && pads.length === 0
+  // The last share and live pad ended (or none existed): leave the Back stack along with the
+  // screen.
   useEffect(() => {
     if (open && none) phoneStore.getState().remove('shares')
   }, [open, none])
   return (
-    <Dialog.Root open={open && shares.length > 0} onOpenChange={(o) => !o && onClose()}>
+    <Dialog.Root open={open && !none} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
         <DialogSurface aria-describedby={undefined} className="fixed left-1/2 top-1/4 w-80 px-2">
           <Dialog.Title className="px-3 pb-1 text-ui-12 font-semibold uppercase tracking-wider text-fg-faint">
             Active shares
           </Dialog.Title>
-          <ActiveSharesList shares={shares} />
+          <ActiveSharesList shares={shares} pads={pads} />
         </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>

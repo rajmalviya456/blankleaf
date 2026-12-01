@@ -134,6 +134,7 @@ describe('TabBar', () => {
       'Download as Word (.docx)',
       'Print or save as PDF…',
       'Share via link…',
+      'Start live pad…',
       'Version history…',
       'Lock with password…',
     ])

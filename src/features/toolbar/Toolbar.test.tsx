@@ -5,6 +5,10 @@ import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, getStore, initStore } from '../../store/store'
 import { padStore } from '../pad/padStore'
+import * as Y from 'yjs'
+import { servePad } from '../../../tests/pad'
+import { createPadDoc, padText } from '../pad/doc'
+import { setPadCollabLoader } from '../pad/padCollab'
 import { Editor } from '../editor/Editor'
 import { phoneStore } from '../phone/phoneStore'
 import { Toolbar } from './Toolbar'
@@ -209,6 +213,45 @@ describe('Toolbar', () => {
     await user.click(undoBtn())
     expect(undoBtn()).toHaveAttribute('aria-disabled', 'true')
     expect(redoBtn()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('on a live pad note, Undo takes back only my own edit and Redo comes back', async () => {
+    const user = userEvent.setup()
+    const store = initStore(createAppStore())
+    const id = store.getState().newNote({
+      content: 'middle',
+      pad: { id: 'p1', role: 'owner', state: 'live' },
+    })
+    const doc = createPadDoc({ content: 'middle', title: '', language: 'auto', mode: 'plain' })
+    const pad = servePad(store, id, doc)
+    try {
+      const utils = render(
+        <>
+          <Toolbar noteId={id} />
+          <Editor noteId={id} />
+        </>,
+      )
+      const view = EditorView.findFromDOM(
+        utils.container.querySelector('.cm-editor') as HTMLElement,
+      )!
+      await waitFor(() => expect(view.state.readOnly).toBe(false))
+      const undoBtn = () => screen.getByRole('button', { name: 'Undo' })
+      const redoBtn = () => screen.getByRole('button', { name: 'Redo' })
+      act(() => view.dispatch({ changes: { from: 0, insert: 'mine ' }, userEvent: 'input.type' }))
+      // Someone else's edit, arriving from the pad.
+      act(() => void Y.transact(doc, () => padText(doc).insert(11, ' theirs'), 'remote'))
+      expect(view.state.doc.toString()).toBe('mine middle theirs')
+      await waitFor(() => expect(undoBtn()).not.toHaveAttribute('aria-disabled'))
+      await user.click(undoBtn())
+      expect(view.state.doc.toString()).toBe('middle theirs')
+      // With nothing else typed, Redo is on at once.
+      await waitFor(() => expect(redoBtn()).not.toHaveAttribute('aria-disabled'))
+      await user.click(redoBtn())
+      expect(view.state.doc.toString()).toBe('mine middle theirs')
+    } finally {
+      pad.dispose()
+      setPadCollabLoader(null)
+    }
   })
 
   it('Undo and Redo keep keyboard focus once there’s nothing left to do', async () => {

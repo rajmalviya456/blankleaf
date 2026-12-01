@@ -713,5 +713,6 @@ describe('pad host', () => {
     // The password is never stored, so the message shown again can't include it.
     expect(owner.host.messageFor(row)).toContain(created.link)
     expect(owner.host.messageFor(row)).not.toContain('correct horse')
+    expect(owner.host.messageFor(row)).toMatch(/needs a password.*separately/)
   })
 })
