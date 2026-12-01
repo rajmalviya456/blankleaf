@@ -14,6 +14,7 @@ import type { PadHost } from './padHost'
 import { padStore, setPadHost } from './padStore'
 
 const NONE: PadRow[] = []
+const NO_PEERS: never[] = []
 let media: ReturnType<typeof stubMedia> | undefined
 beforeEach(async () => {
   // The last test's unmount steps back over its history entries a moment later: let that land.
@@ -82,6 +83,9 @@ describe('live pads on phones', () => {
         active: () => rows,
         subscribe: () => () => {},
         messageFor: () => '',
+        // The pad note's status, shown above it.
+        status: () => null,
+        peers: () => NO_PEERS,
       } as unknown as PadHost),
     )
     act(() => phoneStore.getState().open('library'))

@@ -11,6 +11,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { NotePad } from '../../domain/types'
 import { getStore, useAppStore } from '../../store/store'
 
+/** Why a guest's copy of an ended pad can't be changed, wherever that is said. */
+export const PAD_COPY_READ_ONLY = 'This pad copy is read-only.'
+
 /** One editor's binding to one pad document. */
 export interface PadCollab {
   /** Replaces the editor's own history: Yjs sync, remote cursors and an undo of one's own edits. */

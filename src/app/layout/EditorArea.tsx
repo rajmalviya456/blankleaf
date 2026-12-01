@@ -29,8 +29,13 @@ import { VoiceStatus } from '../../features/voice/VoiceStatus'
 import { useNoteFontSize } from '../../features/editor/useNoteFontSize'
 import { countMatches, findMatches, fold } from '../../features/sidebar/search'
 import { getStore, useAppStore } from '../../store/store'
-import { usePadAllowsEdits } from '../../features/pad/padCollab'
+import { PAD_COPY_READ_ONLY, usePadAllowsEdits } from '../../features/pad/padCollab'
 import { TaskHint } from '../../features/editor/taskHint'
+import {
+  PadAnnouncerLoader,
+  PadBannerLoader,
+  PadStatusLoader,
+} from '../../features/pad/PadUiLoader'
 
 // The lock screen loads when a locked note is first shown.
 const LockScreen = lazyCode(() =>
@@ -82,9 +87,7 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
       <div style={{ '--editor-font-size': `${fontSize}px` } as React.CSSProperties}>
         {!editable && (
           <span id={hintId} className="sr-only">
-            {padLive
-              ? 'Waiting for the live pad to connect in this tab.'
-              : 'This pad copy is read-only.'}
+            {padLive ? 'Waiting for the live pad to connect in this tab.' : PAD_COPY_READ_ONLY}
           </span>
         )}
         <TaskHint.Provider value={editable ? null : hintId}>
@@ -458,6 +461,7 @@ function SideNote({ activeId }: { activeId: string }) {
       ) : (
         // The side note gets its own Edit/Split/Preview view, format chip and readability panel.
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <PadBannerLoader noteId={note.id} />
           <OpenNote key={note.id} noteId={note.id} side />
           <VoiceStatus noteId={note.id} />
           <DetectChip noteId={note.id} />
@@ -465,6 +469,17 @@ function SideNote({ activeId }: { activeId: string }) {
         </div>
       )}
     </section>
+  )
+}
+
+/** A live pad's status above the note, on phones. */
+function PhonePadStatus({ noteId }: { noteId: string }) {
+  const live = useAppStore((s) => s.notes[noteId]?.pad?.state === 'live')
+  if (!live) return null
+  return (
+    <div className="flex shrink-0 justify-end border-b border-border bg-bg-sunken px-1 text-ui-12 text-fg-faint">
+      <PadStatusLoader noteId={noteId} side="bottom" />
+    </div>
   )
 }
 
@@ -518,7 +533,11 @@ export function EditorArea({
       {activeId ? (
         <div className="flex min-h-0 flex-1">
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            {/* Phones have no status bar: a pad's status and people list show here instead. */}
+            {viewOverride && !zen && <PhonePadStatus key={activeId} noteId={activeId} />}
+            <PadBannerLoader noteId={activeId} />
             <NoteView key={activeId} noteId={activeId} viewOverride={viewOverride} />
+            <PadAnnouncerLoader key={`pad-${activeId}`} noteId={activeId} />
             <VoiceStatus noteId={activeId} />
             {!zen && <SampleHint noteId={activeId} />}
             {!zen && <DetectChip noteId={activeId} />}

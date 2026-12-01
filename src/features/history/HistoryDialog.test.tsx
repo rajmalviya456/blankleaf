@@ -246,7 +246,7 @@ describe('restoring a version of a pad note', () => {
     setNotePad(getStore(), id, { id: 'p1', role: 'guest', state: 'left', endedAt: 1 })
     const restore = await openFirstDraft(id, user)
     expect(restore).toBeDisabled()
-    expect(restore).toHaveAccessibleDescription('This copy of a live pad is read-only.')
+    expect(restore).toHaveAccessibleDescription('This pad copy is read-only.')
     await user.click(restore)
     expect(s().notes[id].content).toBe('current text')
   })

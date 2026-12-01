@@ -15,7 +15,7 @@ import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { toast } from '../../ui/toast'
 import { compareStore } from '../compare/compareStore'
-import { padAllowsEditsNow, usePadAllowsEdits } from '../pad/padCollab'
+import { PAD_COPY_READ_ONLY, padAllowsEditsNow, usePadAllowsEdits } from '../pad/padCollab'
 import { historyStore } from './historyStore'
 import { whenLabel } from './whenLabel'
 
@@ -100,7 +100,7 @@ export function HistoryDialog() {
             toast(
               getStore().getState().notes[noteId]?.pad?.state === 'live'
                 ? 'Undo waits until the live pad is connected in this tab.'
-                : 'This copy of a live pad is read-only.',
+                : PAD_COPY_READ_ONLY,
             )
         },
       },
@@ -204,7 +204,7 @@ export function HistoryDialog() {
               <p id="history-pad" className="w-full text-ui-12 text-fg-muted">
                 {note.pad.state === 'live'
                   ? 'Restoring waits until the live pad is connected in this tab.'
-                  : 'This copy of a live pad is read-only.'}
+                  : PAD_COPY_READ_ONLY}
               </p>
             )}
             <button
