@@ -35,6 +35,21 @@ it('while the diagram is edited, never draws a version that’s already out of d
   expect(stale).toEqual([])
 })
 
+it('draws diagrams the way they always looked, unless a diagram asks for another look', async () => {
+  mermaid.render.mockResolvedValue({ svg: '<svg></svg>' })
+  await renderDiagram('graph TD; A-->B')
+  const config = mermaid.initialize.mock.lastCall?.[0]
+  // Mermaid 12 changed its default layout and look; these keep notes' diagrams as they were.
+  expect(config).toMatchObject({ look: 'classic', layout: 'dagre' })
+  // A diagram's own settings may still pick another look or layout.
+  expect(config.secure).not.toContain('look')
+  expect(config.secure).not.toContain('layout')
+  // Labels are drawn as SVG text, never HTML, set once for every diagram (Mermaid warns about the
+  // old flowchart-only setting on every drawing).
+  expect(config.htmlLabels).toBe(false)
+  expect(config.flowchart?.htmlLabels).toBeUndefined()
+})
+
 it('turns down a diagram longer than Mermaid draws, instead of drawing a box saying so', async () => {
   mermaid.render.mockResolvedValue({
     svg: '<svg><text>Maximum text size in diagram exceeded</text></svg>',

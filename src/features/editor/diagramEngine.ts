@@ -67,8 +67,11 @@ export function renderDiagram(code: string, dark = false, signal?: AbortSignal):
       },
       suppressErrorRendering: true,
       theme: dark ? 'dark' : 'default',
+      // Mermaid 12 changed its default layout and look: keep notes' diagrams as they were. A
+      // diagram's own settings can still pick another.
+      look: 'classic',
+      layout: 'dagre',
       htmlLabels: false,
-      flowchart: { htmlLabels: false },
     })
     const id = `np-diagram-${++count}`
     try {
