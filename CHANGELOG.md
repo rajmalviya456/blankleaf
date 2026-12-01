@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.12](https://github.com/rajmalviya456/blankleaf/compare/v1.25.11...v1.25.12) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** update dependencies and turn on weekly Dependabot updates ([#161](https://github.com/rajmalviya456/blankleaf/issues/161)) ([f6a7032](https://github.com/rajmalviya456/blankleaf/commit/f6a7032d704de17011fbc2b789992d2bc35b515a))
+
 ## [1.25.11](https://github.com/rajmalviya456/blankleaf/compare/v1.25.10...v1.25.11) (2026-12-01)
 
 
