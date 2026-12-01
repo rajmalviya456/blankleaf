@@ -8,6 +8,8 @@
  */
 import type { Extension } from '@codemirror/state'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { NotePad } from '../../domain/types'
+import { getStore, useAppStore } from '../../store/store'
 
 /** One editor's binding to one pad document. */
 export interface PadCollab {
@@ -15,13 +17,21 @@ export interface PadCollab {
   extension: Extension
   /** False once the note's pad stopped running in this tab, or runs on another document. */
   current(): boolean
-  /** Lets go of the document (its undo manager). */
+  /**
+   * Lets go of the document (its undo manager), and from then on refuses edits in the editor still
+   * showing it, until the editor is drawn without it.
+   */
   destroy(): void
 }
 
 export interface PadCollabSource {
   /** A binding for the note's pad, or null while it isn't running in this tab. */
   open(noteId: string): PadCollab | null
+  /**
+   * Whether the note's pad runs in this tab: then its text in the store goes to the pad too
+   * (noteMirror), so changes made outside the editor reach everyone.
+   */
+  running(noteId: string): boolean
   /** Called when pads start, stop or change. */
   subscribe(cb: () => void): () => void
 }
@@ -30,6 +40,8 @@ type Loader = () => Promise<PadCollabSource>
 
 let loader: Loader | null = null
 let loading: Promise<PadCollabSource> | null = null
+/** The pad feature as last loaded, for checks outside React (a toast's Undo). */
+let loaded: PadCollabSource | null = null
 let version = 0
 const subs = new Set<() => void>()
 
@@ -37,6 +49,7 @@ const subs = new Set<() => void>()
 export function setPadCollabLoader(next: Loader | null): void {
   loader = next
   loading = null
+  loaded = null
   version++
   subs.forEach((cb) => cb())
 }
@@ -46,10 +59,15 @@ function load(): Promise<PadCollabSource> | null {
   if (!loading) {
     const started = loader()
     loading = started
-    // A failed load (offline, say) is tried again by the next editor that asks.
-    started.catch(() => {
-      if (loading === started) loading = null
-    })
+    started.then(
+      (source) => {
+        if (loading === started) loaded = source
+      },
+      // A failed load (offline, say) is tried again by the next editor that asks.
+      () => {
+        if (loading === started) loading = null
+      },
+    )
   }
   return loading
 }
@@ -62,8 +80,70 @@ const subscribe = (cb: () => void) => {
 }
 const getVersion = () => version
 
-/** How long after a failed load of the pad editor it is tried again. */
+/** How long after a failed load of the pad feature it is tried again. */
 export const LOAD_RETRY_MS = 5000
+
+/**
+ * The pad feature, once loaded, for a note that is a live pad; null until then and otherwise.
+ * One for every note, so it doesn't depend on which; the binding (usePadCollab) does.
+ */
+function usePadSource(live: boolean): PadCollabSource | null {
+  const loaderVersion = useSyncExternalStore(subscribe, getVersion)
+  const [loaded, setLoaded] = useState<{ source: PadCollabSource; version: number } | null>(null)
+  const [reload, setReload] = useState(0)
+  useEffect(() => {
+    if (!live) return
+    const loading = load()
+    if (!loading) return
+    let alive = true
+    let retry: ReturnType<typeof setTimeout> | undefined
+    loading.then(
+      (source) => alive && setLoaded({ source, version: loaderVersion }),
+      (e: unknown) => {
+        console.error('Blankleaf: couldn’t load the live pad', e)
+        if (alive) retry = setTimeout(() => setReload((r) => r + 1), LOAD_RETRY_MS)
+      },
+    )
+    return () => {
+      alive = false
+      clearTimeout(retry)
+    }
+  }, [live, loaderVersion, reload])
+  return live && loaded?.version === loaderVersion ? loaded.source : null
+}
+
+const noSubscription = () => () => {}
+
+function allowsEdits(
+  pad: NotePad | undefined,
+  source: PadCollabSource | null,
+  noteId: string,
+): boolean {
+  if (!pad) return true
+  if (pad.state === 'live') return !!source && source.running(noteId)
+  return pad.role === 'owner'
+}
+
+/** `usePadAllowsEdits` at this moment, outside React. */
+export function padAllowsEditsNow(noteId: string): boolean {
+  return allowsEdits(getStore().getState().notes[noteId]?.pad, loaded, noteId)
+}
+
+/**
+ * Whether the note's text may be changed outside its editor (a box ticked in the preview, a
+ * version restored). Not a guest's copy of a closed or left pad, which is read-only; and a live
+ * pad only while it runs in this tab, so the change reaches the pad rather than only this note.
+ */
+export function usePadAllowsEdits(noteId: string | null): boolean {
+  const pad = useAppStore((s) => (noteId ? s.notes[noteId]?.pad : undefined))
+  const live = pad?.state === 'live'
+  const source = usePadSource(live)
+  const running = useSyncExternalStore(
+    source ? source.subscribe : noSubscription,
+    () => !!source && !!noteId && source.running(noteId),
+  )
+  return live ? running : allowsEdits(pad, null, noteId ?? '')
+}
 
 interface Bound {
   noteId: string
@@ -75,46 +155,21 @@ interface Bound {
  * the pad runs in this tab; null until then, and always for a note that isn't a live pad.
  *
  * A binding is never swapped for another in one step: CodeMirror keeps the binding's plugins
- * across a reconfigure, still reading the old document. The old one goes first, the editor is
- * drawn without it, and only then does the new one go in.
+ * across a reconfigure, still reading the old document. The old one goes first (refusing edits
+ * at once), the editor is drawn without it, and only then does the new one go in.
  */
 export function usePadCollab(noteId: string, live: boolean): Extension | null {
-  const loaderVersion = useSyncExternalStore(subscribe, getVersion)
-  const [source, setSource] = useState<PadCollabSource | null>(null)
+  const source = usePadSource(live)
   const [bound, setBound] = useState<Bound | null>(null)
-  // Bumped to try binding again (the host changed) or loading again (it failed).
+  // Bumped to try binding again: the host changed.
   const [attempt, setAttempt] = useState(0)
-  const [reload, setReload] = useState(0)
   const collab = useRef<PadCollab | null>(null)
 
-  // Load the pad feature, and let go of everything when the note stops being a live pad.
-  useEffect(() => {
-    if (!live) return
-    const loading = load()
-    if (!loading) return
-    let alive = true
-    let retry: ReturnType<typeof setTimeout> | undefined
-    loading.then(
-      (s) => alive && setSource(() => s),
-      (e: unknown) => {
-        console.error('Blankleaf: couldn’t load the live pad editor', e)
-        if (alive) retry = setTimeout(() => setReload((r) => r + 1), LOAD_RETRY_MS)
-      },
-    )
-    return () => {
-      alive = false
-      clearTimeout(retry)
-      collab.current?.destroy()
-      collab.current = null
-      setSource(null)
-      setBound(null)
-    }
-  }, [live, loaderVersion, reload])
-
   // Watch the host: a binding whose pad stopped or changed document goes; one is tried again.
+  // Everything is let go when the note, the pad feature or its being live changes.
   useEffect(() => {
     if (!source) return
-    return source.subscribe(() => {
+    const unsubscribe = source.subscribe(() => {
       const c = collab.current
       if (c && !c.current()) {
         c.destroy()
@@ -122,18 +177,24 @@ export function usePadCollab(noteId: string, live: boolean): Extension | null {
         setBound(null)
       } else if (!c) setAttempt((a) => a + 1)
     })
-  }, [source])
+    return () => {
+      unsubscribe()
+      collab.current?.destroy()
+      collab.current = null
+      setBound(null)
+    }
+  }, [source, noteId])
 
   // Bind, once the editor is drawn without a binding.
   useEffect(() => {
-    if (!live || !source || bound || collab.current) return
+    if (!source || bound || collab.current) return
     const c = source.open(noteId)
     if (!c) return
     collab.current = c
     // On purpose after a committed render: that render took the previous binding out (above).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBound({ noteId, extension: c.extension })
-  }, [live, source, bound, attempt, noteId])
+  }, [source, bound, attempt, noteId])
 
-  return live && bound?.noteId === noteId ? bound.extension : null
+  return source && bound?.noteId === noteId ? bound.extension : null
 }

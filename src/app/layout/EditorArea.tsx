@@ -28,6 +28,7 @@ import { VoiceStatus } from '../../features/voice/VoiceStatus'
 import { useNoteFontSize } from '../../features/editor/useNoteFontSize'
 import { countMatches, findMatches, fold } from '../../features/sidebar/search'
 import { getStore, useAppStore } from '../../store/store'
+import { usePadAllowsEdits } from '../../features/pad/padCollab'
 
 // The lock screen loads when a locked note is first shown.
 const LockScreen = lazyCode(() =>
@@ -64,6 +65,9 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
     },
     [noteId],
   )
+  // A guest's copy of an ended pad is read-only; a live pad's boxes wait until it runs here.
+  const editable = usePadAllowsEdits(noteId)
+  const toggle = editable ? onToggleTask : undefined
   const fontSize = useNoteFontSize(noteId)
   const chunked = source.length > CHUNKED_CHARS && canChunk(source)
   // Once drawn whole, a note that grows past the limit is drawn in chunks in the same place.
@@ -76,12 +80,12 @@ function Preview({ source, noteId }: { source: string; noteId: string }) {
           {chunked ? (
             <ChunkedPreview
               source={source}
-              onToggleTask={onToggleTask}
+              onToggleTask={toggle}
               onOpenNote={openLink}
               inPlace={drawnWhole}
             />
           ) : (
-            <MarkdownPreview source={source} onToggleTask={onToggleTask} onOpenNote={openLink} />
+            <MarkdownPreview source={source} onToggleTask={toggle} onOpenNote={openLink} />
           )}
         </PreviewBoundary>
       </div>

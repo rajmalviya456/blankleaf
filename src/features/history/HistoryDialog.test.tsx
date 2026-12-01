@@ -7,7 +7,9 @@ import { COMMANDS } from '../../commands/registry'
 import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions, saveVersion, VERSIONS_KEPT } from '../../db/versionsRepo'
 import { registerStorage } from '../../store/dataReset'
-import { createAppStore, initStore } from '../../store/store'
+import { servePad, setNotePad } from '../../../tests/pad'
+import { createAppStore, getStore, initStore } from '../../store/store'
+import { createPadDoc, padText } from '../pad/doc'
 import { toastStore } from '../../ui/toast'
 import { compareStore } from '../compare/compareStore'
 import { phoneStore } from '../phone/phoneStore'
@@ -15,7 +17,9 @@ import { historyStore } from './historyStore'
 
 let db: BlankleafDB
 let media: ReturnType<typeof stubMedia> | undefined
+const disposals: (() => void)[] = []
 afterEach(async () => {
+  disposals.splice(0).forEach((d) => d())
   vi.restoreAllMocks()
   media?.restore()
   act(() => historyStore.getState().close())
@@ -225,5 +229,51 @@ describe('opening version history', () => {
     act(() => historyStore.getState().open(id))
     await screen.findByRole('dialog', { name: 'Version history' })
     expect(phoneStore.getState().stack).toEqual([{ kind: 'app', id: 'history' }])
+  })
+})
+
+describe('restoring a version of a pad note', () => {
+  async function openFirstDraft(id: string, user: ReturnType<typeof userEvent.setup>) {
+    act(() => historyStore.getState().open(id))
+    const dialog = await screen.findByRole('dialog', { name: 'Version history' })
+    await waitFor(() => expect(within(dialog).getAllByRole('option')).toHaveLength(3))
+    await user.click(within(dialog).getAllByRole('option')[2])
+    return within(dialog).getByRole('button', { name: 'Restore this version' })
+  }
+
+  it('is not possible on a guest’s copy of an ended pad, and says why', async () => {
+    const { s, id, user } = await setup()
+    setNotePad(getStore(), id, { id: 'p1', role: 'guest', state: 'left', endedAt: 1 })
+    const restore = await openFirstDraft(id, user)
+    expect(restore).toBeDisabled()
+    expect(restore).toHaveAccessibleDescription('This copy of a live pad is read-only.')
+    await user.click(restore)
+    expect(s().notes[id].content).toBe('current text')
+  })
+
+  it('waits on a live pad until it runs in this tab, then reaches the pad', async () => {
+    const { s, id, user } = await setup()
+    setNotePad(getStore(), id, { id: 'p1', role: 'owner', state: 'live' })
+    const pad = servePad(getStore(), id, null)
+    disposals.push(pad.dispose)
+    const restore = await openFirstDraft(id, user)
+    expect(restore).toBeDisabled()
+    expect(restore).toHaveAccessibleDescription(
+      'Restoring waits until the live pad is connected in this tab.',
+    )
+    const doc = createPadDoc({
+      content: 'current text',
+      title: '',
+      language: 'auto',
+      mode: 'plain',
+    })
+    pad.swap(doc)
+    await waitFor(() => expect(restore).toBeEnabled())
+    await user.click(restore)
+    expect(s().notes[id].content).toBe('first draft')
+    expect(padText(doc).toString()).toBe('first draft')
+    // Undo goes back through the pad too.
+    act(() => toastStore.getState().toasts.at(-1)!.action!.run())
+    expect(padText(doc).toString()).toBe('current text')
   })
 })

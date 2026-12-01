@@ -1,5 +1,5 @@
 import { historyField, undoDepth } from '@codemirror/commands'
-import { EditorState } from '@codemirror/state'
+import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { act, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,13 +8,13 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protoc
 import * as Y from 'yjs'
 import type { NotePad } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
+import { servePad } from '../../../tests/pad'
 import { Editor } from '../editor/Editor'
 import { editorRedo, editorRedoDepth, editorUndo, editorUndoDepth } from '../editor/undoCommands'
 import { PAD_COLORS } from './colors'
 import { createPadDoc, loadPadDoc, padText } from './doc'
-import { mirrorPad } from './noteMirror'
 import { LOAD_RETRY_MS, setPadCollabLoader } from './padCollab'
-import { padCollabSource, padExtension } from './padEditor'
+import { createPadCollab, padExtension } from './padEditor'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -71,13 +71,13 @@ function linkedAwareness(a: Y.Doc, b: Y.Doc) {
   return { awA, awB }
 }
 
-function editorOn(doc: Y.Doc, awareness: Awareness): EditorView {
+function editorOn(doc: Y.Doc, awareness: Awareness, extra: Extension = []): EditorView {
   const parent = document.body.appendChild(document.createElement('div'))
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: padText(doc).toString(),
-      extensions: [padExtension(doc, awareness)],
+      extensions: [padExtension(doc, awareness), extra],
     }),
   })
   cleanups.push(() => {
@@ -192,6 +192,47 @@ describe('padExtension', () => {
     expect(awA.getLocalState()?.user).toMatchObject({ name: 'Ana' })
   })
 
+  it('after Undo or Redo, the next editor update shows the new undo state (as the toolbar reads it)', async () => {
+    const { a, b } = linkedDocs('middle')
+    const { awA } = linkedAwareness(a, b)
+    const seen: { undo: number; redo: number }[] = []
+    const view = editorOn(
+      a,
+      awA,
+      EditorView.updateListener.of((u) =>
+        seen.push({ undo: editorUndoDepth(u.view), redo: editorRedoDepth(u.view) }),
+      ),
+    )
+    await Promise.resolve()
+    view.dispatch({ changes: { from: 0, insert: 'mine ' }, userEvent: 'input.type' })
+    await Promise.resolve()
+    expect(seen.at(-1)).toEqual({ undo: 1, redo: 0 })
+    editorUndo(view)
+    await Promise.resolve()
+    expect(seen.at(-1)).toEqual({ undo: 0, redo: 1 })
+    editorRedo(view)
+    await Promise.resolve()
+    expect(seen.at(-1)).toEqual({ undo: 1, redo: 0 })
+  })
+
+  it('an editor whose binding was let go takes no more edits, so none reach the old document', async () => {
+    const doc = newDoc('shared')
+    const aw = new Awareness(doc)
+    cleanups.push(() => aw.destroy())
+    const collab = createPadCollab(doc, aw)
+    const parent = document.body.appendChild(document.createElement('div'))
+    const view = new EditorView({
+      parent,
+      state: EditorState.create({ doc: 'shared', extensions: collab.extension }),
+    })
+    cleanups.push(() => view.destroy())
+    await Promise.resolve()
+    collab.destroy()
+    view.dispatch({ changes: { from: 0, insert: 'late ' }, userEvent: 'input.type' })
+    expect(view.state.doc.toString()).toBe('shared')
+    expect(padText(doc).toString()).toBe('shared')
+  })
+
   it('the toolbar’s undo and redo work on the pad’s undo', async () => {
     const { local, remote } = await twoEditors('middle')
     expect(editorUndoDepth(local)).toBe(0)
@@ -234,46 +275,11 @@ describe('a pad note in the editor', () => {
 
   type Store = ReturnType<typeof padNote>['store']
 
-  /**
-   * The pad feature, loaded: serves `doc` for the note, mirrored into the store as the runner
-   * does. `swap` puts another document in its place; `stop` stops it in this tab.
-   */
+  /** The pad feature, loaded, running `doc` for the note (see tests/pad). */
   function serve(store: Store, noteId: string, doc: Y.Doc | null) {
-    const subs = new Set<() => void>()
-    let session: { doc: Y.Doc; awareness: Awareness; session: null } | null = null
-    let stopMirror = () => {}
-    const notify = () => act(() => subs.forEach((cb) => cb()))
-    const run = (d: Y.Doc | null) => {
-      stopMirror()
-      stopMirror = () => {}
-      if (!d) return void (session = null)
-      const awareness = new Awareness(d)
-      cleanups.push(() => awareness.destroy())
-      stopMirror = mirrorPad(d, store, noteId)
-      session = { doc: d, awareness, session: null }
-    }
-    run(doc)
-    cleanups.push(() => stopMirror())
-    const host = {
-      sessionFor: (id: string) => (id === noteId ? session : null),
-      subscribe(cb: () => void) {
-        subs.add(cb)
-        return () => subs.delete(cb)
-      },
-    }
-    const loader = vi.fn(() => Promise.resolve(padCollabSource(host)))
-    setPadCollabLoader(loader)
-    return {
-      loader,
-      swap(d: Y.Doc | null) {
-        run(d)
-        notify()
-      },
-      stop() {
-        run(null)
-        notify()
-      },
-    }
+    const pad = servePad(store, noteId, doc)
+    cleanups.push(pad.dispose)
+    return { ...pad, stop: () => pad.swap(null) }
   }
 
   const mount = (id: string) => {

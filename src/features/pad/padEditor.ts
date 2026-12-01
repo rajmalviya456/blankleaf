@@ -64,15 +64,26 @@ export function createPadCollab(
       undoDepth: () => undoManager.undoStack.length,
       redoDepth: () => undoManager.redoStack.length,
     }),
+    undoStateUpdates(undoManager),
   ]
+  // Once let go (the pad moved to another document, or stopped here), the editor still showing
+  // this binding takes no more edits: they would go to a document nobody reads any more.
+  let released = false
   const extension: Extension = [
-    bindWhenAligned(text, binding),
+    EditorState.transactionFilter.of((tr) => (released && tr.docChanged ? [] : tr)),
+    bindWhenAligned(text, binding, () => released),
     // Only "\n" breaks a line, so the editor counts the text as Yjs does: a "\r\n" from another
     // browser stays two characters on both sides. Pasted line breaks become "\n".
     EditorState.lineSeparator.of('\n'),
     EditorView.clipboardInputFilter.of((t) => t.replace(/\r\n?/g, '\n')),
   ]
-  return { extension, destroy: () => undoManager.destroy() }
+  return {
+    extension,
+    destroy() {
+      released = true
+      undoManager.destroy()
+    },
+  }
 }
 
 /**
@@ -90,6 +101,7 @@ export function padCollabSource(host: Pick<PadHost, 'sessionFor' | 'subscribe'>)
         current: () => host.sessionFor(noteId)?.doc === doc,
       }
     },
+    running: (noteId) => host.sessionFor(noteId) != null,
     subscribe: (cb) => host.subscribe(cb),
   }
 }
@@ -102,14 +114,14 @@ export function padCollabSource(host: Pick<PadHost, 'sessionFor' | 'subscribe'>)
  * this extension is being added, so it waits for a microtask: nothing else runs before it, and
  * until then no binding is listening to the pad to apply its changes to the wrong text.
  */
-function bindWhenAligned(text: Y.Text, binding: Extension): Extension {
+function bindWhenAligned(text: Y.Text, binding: Extension, released: () => boolean): Extension {
   const slot = new Compartment()
   return [
     slot.of([]),
     ViewPlugin.define((view) => {
       let gone = false
       queueMicrotask(() => {
-        if (gone || slot.get(view.state) === binding) return
+        if (gone || released() || slot.get(view.state) === binding) return
         view.dispatch({
           changes: smallestEdit(view.state.doc.toString(), text.toString()) ?? [],
           effects: slot.reconfigure(binding),
@@ -123,6 +135,37 @@ function bindWhenAligned(text: Y.Text, binding: Extension): Extension {
       }
     }),
   ]
+}
+
+/**
+ * Yjs updates the undo stacks after the editor has already shown the change (an undo's own
+ * update included), so whatever reads Undo and Redo on each editor update (the toolbar) would
+ * see them one step late. A change to the stacks draws the editor again, just after.
+ */
+function undoStateUpdates(undoManager: Y.UndoManager): Extension {
+  return ViewPlugin.define((view) => {
+    let gone = false
+    let pending = false
+    const refresh = () => {
+      if (pending) return
+      pending = true
+      queueMicrotask(() => {
+        pending = false
+        if (!gone) view.dispatch({})
+      })
+    }
+    undoManager.on('stack-item-added', refresh)
+    undoManager.on('stack-item-popped', refresh)
+    undoManager.on('stack-cleared', refresh)
+    return {
+      destroy() {
+        gone = true
+        undoManager.off('stack-item-added', refresh)
+        undoManager.off('stack-item-popped', refresh)
+        undoManager.off('stack-cleared', refresh)
+      },
+    }
+  })
 }
 
 /** How many editors draw cursors for each awareness: the last one to go clears this cursor. */

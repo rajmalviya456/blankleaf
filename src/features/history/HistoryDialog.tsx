@@ -15,6 +15,7 @@ import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { toast } from '../../ui/toast'
 import { compareStore } from '../compare/compareStore'
+import { padAllowsEditsNow, usePadAllowsEdits } from '../pad/padCollab'
 import { historyStore } from './historyStore'
 import { whenLabel } from './whenLabel'
 
@@ -46,6 +47,9 @@ export function HistoryDialog() {
   const [picked, setPicked] = useState({ opened: 0, index: 0 })
   const close = () => historyStore.getState().close()
   const db = getActiveDb()
+  // A guest's copy of an ended pad is read-only; a live pad takes a restore once it runs here, so
+  // the restored text reaches everyone in it rather than only this note.
+  const editable = usePadAllowsEdits(noteId)
 
   useEffect(() => {
     if (!noteId || !db) return
@@ -83,12 +87,17 @@ export function HistoryDialog() {
   const current = entries[Math.min(pickedIndex, entries.length - 1)]
 
   const restore = () => {
-    if (!noteId || !note || !current || current.at === null) return
+    if (!noteId || !note || !current || current.at === null || !editable) return
     const before = note.content
     getStore().getState().updateContent(noteId, current.content)
     close()
     toast(`Restored the version from ${midSentence(current.label)}.`, {
-      action: { label: 'Undo', run: () => getStore().getState().updateContent(noteId, before) },
+      action: {
+        label: 'Undo',
+        run: () => {
+          if (padAllowsEditsNow(noteId)) getStore().getState().updateContent(noteId, before)
+        },
+      },
     })
     // The restore stands either way (and Undo still has the text); a full disk only means the
     // replaced text isn't kept in History.
@@ -185,6 +194,13 @@ export function HistoryDialog() {
             <p id="history-hint" className="mr-auto text-ui-11.5 text-fg-faint">
               Saved every few minutes while you write · the latest 50 are kept, on this device only.
             </p>
+            {note?.pad && !editable && (
+              <p id="history-pad" className="w-full text-ui-12 text-fg-muted">
+                {note.pad.state === 'live'
+                  ? 'Restoring waits until the live pad is connected in this tab.'
+                  : 'This copy of a live pad is read-only.'}
+              </p>
+            )}
             <button
               type="button"
               disabled={!current || current.at === null || !note}
@@ -202,7 +218,8 @@ export function HistoryDialog() {
             </button>
             <button
               type="button"
-              disabled={!current || current.at === null}
+              disabled={!current || current.at === null || !editable}
+              aria-describedby={note?.pad && !editable ? 'history-pad' : undefined}
               onClick={restore}
               className="rounded-md bg-accent px-3 py-1.5 text-ui-12.5 text-accent-fg disabled:opacity-40 max-sm:min-h-11"
             >
