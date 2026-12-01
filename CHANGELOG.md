@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.11](https://github.com/rajmalviya456/blankleaf/compare/v1.25.10...v1.25.11) (2026-12-01)
+
+
+### Bug Fixes
+
+* right-to-left notes, Safari (WebKit) tests, Symbol picker IME Escape ([#157](https://github.com/rajmalviya456/blankleaf/issues/157)) ([a6cfc53](https://github.com/rajmalviya456/blankleaf/commit/a6cfc53d05921eb8cc10fc4b4df8666f2c9622bc))
+
 ## [1.25.10](https://github.com/rajmalviya456/blankleaf/compare/v1.25.9...v1.25.10) (2026-11-30)
 
 
