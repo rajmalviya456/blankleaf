@@ -93,7 +93,7 @@
     "lib0": "^0.2.120",
     "lowlight": "^3.3.0",
     "lucide-react": "^1.73.0",
-    "mermaid": "^11.17.2",
+    "mermaid": "^12.4.0",
     "nspell": "^2.1.5",
     "peerjs": "^1.5.5",
     "react": "^19.3.1",
