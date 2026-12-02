@@ -198,9 +198,10 @@ saved in their browser like any other note.
 How it works, and what to know:
 
 - **Who can read it**: everyone with the link, and its password if it has one. Anyone you send
-  the link to can pass it on. Someone with the link can try to guess the password on their own
-  computer, as fast as they like: the generated one is strong, so a short one of your own is the
-  weak spot.
+  the link to can pass it on. Someone with the link can keep guessing the password on their own
+  computer, with no limit on tries. Each guess is deliberately slow, but a short password of your
+  own can still be guessed; the generated one can't. (In the join dialog, five wrong tries start
+  a cool-down, as for a shared note.)
 - **No server holds the pad.** It lives only in the browsers of the people in it, encrypted
   between them (AES-256-GCM, key in the link's `#fragment`). A free public PeerJS server
   introduces the browsers: it sees their peer ids and IP addresses, not the text, key or password.
