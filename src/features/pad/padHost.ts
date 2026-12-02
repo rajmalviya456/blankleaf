@@ -537,7 +537,9 @@ export function createPadHost(o: PadHostOptions): PadHost {
       const st: PadStatus | null = r
         ? r.status()
         : pad?.state === 'closed'
-          ? { s: 'closed', at: pad.endedAt ?? 0 }
+          ? pad.expired
+            ? { s: 'expired' }
+            : { s: 'closed', at: pad.endedAt ?? 0 }
           : null
       return stable(`status:${noteId}`, st)
     },

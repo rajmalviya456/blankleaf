@@ -366,6 +366,10 @@ function Confirm({ noteId, mode }: { noteId: string; mode: 'stop' | 'leave' }) {
         stop.
       </p>
       <p>Your note stays here as an ordinary note. Starting a pad again makes a new link.</p>
+      <p>
+        If someone is blocking the pad or shouldn’t be in it, stop it and start a new pad: it gets a
+        new link to send only to the people you want.
+      </p>
     </>
   ) : (
     <>

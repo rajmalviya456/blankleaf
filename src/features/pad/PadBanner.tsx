@@ -12,7 +12,12 @@ export function PadBanner({ noteId }: { noteId: string }) {
   const pad = useAppStore((s) => s.notes[noteId]?.pad)
   if (!pad || pad.role !== 'guest' || pad.state === 'live') return null
   const on = pad.endedAt ? ` on ${day(pad.endedAt)}` : ''
-  const what = pad.state === 'left' ? `You left this pad${on}.` : `Sharing ended by the owner${on}.`
+  const what =
+    pad.state === 'left'
+      ? `You left this pad${on}.`
+      : pad.expired
+        ? `This pad expired${on}.`
+        : `Sharing ended by the owner${on}.`
   return (
     <section
       aria-label="Pad copy"

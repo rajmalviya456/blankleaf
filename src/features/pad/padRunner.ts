@@ -18,19 +18,21 @@ import type { AppStore } from '../../store/store'
 import type { LockManagerLike } from '../share/host'
 import type { ShareTransport } from '../share/transport'
 import type { SyncChannel } from '../sync/sync'
-import { fromB64url, toB64url } from '../share/b64'
 import { colorFor } from './colors'
 import { restorePadSecrets, signClose, type CloseMsg } from './crypto'
 import { loadPadDoc, padText } from './doc'
 import type { PadLinkParts } from './link'
 import { mirrorPad } from './noteMirror'
 import {
+  clearPadJournal,
   deletePad,
   dropEndedPadDoc,
   getPad,
+  readPadJournal,
   TOMBSTONE_MS,
   tombstoneExpired,
   updatePad,
+  writePadJournal,
 } from './padsRepo'
 import type { Priority } from './mesh'
 import type { Wire } from './protocol'
@@ -126,33 +128,6 @@ const ownFields = (n: Note) =>
       .sort()
       .map((k) => [k, (n as unknown as Record<string, unknown>)[k] ?? null]),
   )
-
-const JOURNAL_KEY = 'blankleaf:pad-unsaved:'
-
-function writePadJournal(padId: string, update: Uint8Array) {
-  try {
-    localStorage.setItem(JOURNAL_KEY + padId, toB64url(update))
-  } catch {
-    // Storage full or blocked: the pad's own save is still on its way.
-  }
-}
-
-function readPadJournal(padId: string): Uint8Array | null {
-  try {
-    const text = localStorage.getItem(JOURNAL_KEY + padId)
-    return text ? fromB64url(text) : null
-  } catch {
-    return null
-  }
-}
-
-function clearPadJournal(padId: string) {
-  try {
-    localStorage.removeItem(JOURNAL_KEY + padId)
-  } catch {
-    // As above.
-  }
-}
 
 /** Make `text` read `next` with the fewest changes: keep the common start and end. */
 function editInto(text: Y.Text, next: string) {
@@ -368,9 +343,15 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     }
   }
 
-  /** At page hide: what isn't stored yet, written synchronously, as the note journal is. */
+  /**
+   * At page hide: what isn't stored yet, written synchronously, as the note journal is. Judged by
+   * the doc against what's stored, not by `dirty`: that clears as a save starts, before it lands.
+   */
   const journalDoc = () => {
-    if (holder && live && dirty) writePadJournal(padId, Y.encodeStateAsUpdate(doc, savedSv))
+    if (!holder || !live) return
+    const sv = Y.encodeStateVector(doc)
+    const stored = sv.length === savedSv.length && sv.every((b, i) => b === savedSv[i])
+    if (!stored) writePadJournal(padId, Y.encodeStateAsUpdate(doc, savedSv))
   }
 
   /** Edits journaled at the last page hide that never reached storage: applying them is harmless. */
@@ -461,7 +442,6 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
       ended(row.state === 'left' ? 'left' : 'closed', row.close?.at ?? row.closedAt ?? d.now())
     if (!live && (!row.close || tombstoneExpired(row, d.now()))) {
       await deletePad(d.db, padId)
-      clearPadJournal(padId)
       return finish()
     }
     const secrets = await restorePadSecrets(parts, row)
@@ -550,7 +530,6 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
   const dropTombstone = async () => {
     if (disposed || !holder) return
     await deletePad(d.db, padId)
-    clearPadJournal(padId)
     finish()
   }
 
@@ -584,14 +563,18 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     }
     const note = s().notes[row.noteId]
     if (note?.pad?.id === padId)
-      setPad({ ...note.pad, state: state === 'left' ? 'left' : 'closed', endedAt: at })
+      setPad({
+        ...note.pad,
+        state: state === 'left' ? 'left' : 'closed',
+        endedAt: at,
+        ...(state === 'expired' && { expired: true as const }),
+      })
     ended(state, at)
     if (state === 'closed' && close) {
       armTombstone()
     } else {
       session?.stop()
       await deletePad(d.db, padId)
-      clearPadJournal(padId)
       finish()
     }
     d.changed()

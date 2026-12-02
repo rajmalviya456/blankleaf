@@ -30,6 +30,14 @@ describe('PadBanner', () => {
     )
   })
 
+  it('tells a guest the pad expired, rather than that the owner ended it', () => {
+    const { id } = note({ id: 'p1', role: 'guest', state: 'closed', endedAt: ENDED, expired: true })
+    render(<PadBanner noteId={id} />)
+    expect(screen.getByRole('region', { name: 'Pad copy' })).toHaveTextContent(
+      `This pad expired on ${day}. This is your copy. This pad copy is read-only.`,
+    )
+  })
+
   it('tells a guest who left when they did', () => {
     const { id } = note({ id: 'p1', role: 'guest', state: 'left', endedAt: ENDED })
     render(<PadBanner noteId={id} />)

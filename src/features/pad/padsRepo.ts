@@ -1,4 +1,5 @@
 import type { BlankleafDB, PadRow } from '../../db/db'
+import { fromB64url, toB64url } from '../share/b64'
 
 export type { PadRow }
 
@@ -39,8 +40,41 @@ export function padForNote(db: BlankleafDB, noteId: string): Promise<PadRow | un
   return db.pads.where('noteId').equals(noteId).first()
 }
 
+/** Deletes the pad's row, and with it any page-hide journal of its unsaved edits. */
 export async function deletePad(db: BlankleafDB, id: string): Promise<void> {
   await db.pads.delete(id)
+  clearPadJournal(id)
+}
+
+/**
+ * The page-hide journal: a pad's edits not yet in its stored doc, written synchronously when the
+ * page hides (as the note journal is), so a tab that dies before its save lands loses nothing.
+ */
+const JOURNAL_KEY = 'blankleaf:pad-unsaved:'
+
+export function writePadJournal(padId: string, update: Uint8Array) {
+  try {
+    localStorage.setItem(JOURNAL_KEY + padId, toB64url(update))
+  } catch {
+    // Storage full or blocked: the pad's own save is still on its way.
+  }
+}
+
+export function readPadJournal(padId: string): Uint8Array | null {
+  try {
+    const text = localStorage.getItem(JOURNAL_KEY + padId)
+    return text ? fromB64url(text) : null
+  } catch {
+    return null
+  }
+}
+
+export function clearPadJournal(padId: string) {
+  try {
+    localStorage.removeItem(JOURNAL_KEY + padId)
+  } catch {
+    // As above.
+  }
 }
 
 /** A Yjs update with nothing in it: what `Y.encodeStateAsUpdate(new Y.Doc())` gives. */

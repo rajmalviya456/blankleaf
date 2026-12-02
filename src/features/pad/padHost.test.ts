@@ -438,6 +438,28 @@ describe('pad host', () => {
     await vi.waitFor(() => expect(localStorage.getItem(key)).toBeNull(), SLOW)
   })
 
+  it('page hide journals edits whose save is still under way', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const noteId = noteWith(owner, 'before')
+    const { padId } = await start(owner, noteId)
+    // The pad's saves hang, as a slow disk's would.
+    let release = () => {}
+    const real = owner.db.transaction.bind(owner.db) as (...a: unknown[]) => unknown
+    vi.spyOn(owner.db, 'transaction').mockImplementation(((...args: unknown[]) =>
+      args[1] === owner.db.pads
+        ? new Promise<void>((r) => (release = r)).then(() => real(...args))
+        : real(...args)) as unknown as typeof owner.db.transaction)
+    cleanups.push(() => release())
+    type(owner, noteId, 6, ' and after')
+    // The save started (a moment after the edit) and hasn't landed when the page hides.
+    await new Promise((r) => setTimeout(r, 400))
+    owner.target.dispatchEvent(new Event('pagehide'))
+    expect(localStorage.getItem(`blankleaf:pad-unsaved:${padId}`)).toBeTruthy()
+    release()
+    vi.restoreAllMocks()
+  })
+
   it('a pad already joined by another tab, not yet loaded here, is reopened, not dropped', async () => {
     const net = createMemoryTransport<Wire>()
     const owner = await openTab(browser(net))
@@ -758,6 +780,25 @@ describe('pad host', () => {
     })
     const guestNote = await joined(guest, second.link)
     expect(content(guest, guestNote)).toBe('second round')
+  })
+
+  it('a pad that expires marks the guest’s copy as expired, not closed by its owner', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const guest = await openTab(browser(net))
+    const noteId = noteWith(owner, 'brief')
+    const { link } = await owner.host.start(noteId, {
+      password: null,
+      expiresInMs: 2500,
+      name: 'Owner',
+    })
+    const guestNote = await joined(guest, link)
+    await vi.waitFor(
+      () =>
+        expect(guest.s().notes[guestNote].pad).toMatchObject({ state: 'closed', expired: true }),
+      SLOW,
+    )
+    expect(guest.host.status(guestNote)).toEqual({ s: 'expired' })
   })
 
   it('a wrong password is reported with no cool-down, and the right one then gets in', async () => {

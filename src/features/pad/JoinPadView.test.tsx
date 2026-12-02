@@ -266,9 +266,20 @@ describe('JoinPadView: a pad this browser already knows', () => {
       expect.objectContaining({ hasPassword: true }),
       null,
       'Ada',
+      expect.any(AbortSignal),
     )
     expect(store.getState().session.activeTabId).toBe(padNote)
     expect(screen.queryByLabelText(/^password$/i)).toBeNull()
+  })
+
+  it('leaving the view while a pad it is in reopens stops that too', async () => {
+    const host = fakeHost(keepsTrying({ s: 'connecting' }), 'Ada', 'live')
+    const t = setup(parts(true))
+    await waitFor(() => expect(host.join).toHaveBeenCalled())
+    const signal = host.join.mock.calls[0][3]!
+    expect(signal.aborted).toBe(false)
+    t.view.unmount()
+    expect(signal.aborted).toBe(true)
   })
 
   it('a pad it left asks again, the password too, as an ordinary join', async () => {
@@ -303,7 +314,10 @@ describe('JoinPadView: a pad this browser already knows', () => {
     const d = await dialog()
     expect(within(d).getByRole('status')).toHaveTextContent(/expired/i)
     expect(within(d).queryByRole('button', { name: 'Join' })).toBeNull()
-    expect(within(d).getByRole('button', { name: 'Go to my notes' })).toBeInTheDocument()
+    // The only way on has focus, not the name field of a join that can't happen.
+    await waitFor(() =>
+      expect(within(d).getByRole('button', { name: 'Go to my notes' })).toHaveFocus(),
+    )
     expect(host.join).not.toHaveBeenCalled()
   })
 })

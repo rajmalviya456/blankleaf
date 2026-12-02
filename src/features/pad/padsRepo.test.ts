@@ -5,13 +5,16 @@ import { __setPbkdf2Iterations } from '../share/crypto'
 import { derivePadSecrets, open, seal, type CloseMsg } from './crypto'
 import type { PadLinkParts } from './link'
 import {
+  clearPadJournal,
   deletePad,
   getPad,
   listPads,
   padForNote,
   putPad,
+  readPadJournal,
   tombstoneExpired,
   updatePad,
+  writePadJournal,
 } from './padsRepo'
 
 const DAY = 86_400_000
@@ -92,6 +95,17 @@ describe('padsRepo', () => {
     expect(await getPad(db, 'a')).toMatchObject({ state: 'left', updatedAt: 5, name: 'Ada' })
     await deletePad(db, 'a')
     expect(await getPad(db, 'a')).toBeUndefined()
+  })
+
+  it('deleting a row drops its page-hide journal too', async () => {
+    await putPad(db, await makeRow({ id: 'a' }))
+    writePadJournal('a', new Uint8Array([1, 2, 3]))
+    writePadJournal('b', new Uint8Array([4]))
+    expect(readPadJournal('a')).toEqual(new Uint8Array([1, 2, 3]))
+    await deletePad(db, 'a')
+    expect(readPadJournal('a')).toBeNull()
+    expect(readPadJournal('b')).toEqual(new Uint8Array([4]))
+    clearPadJournal('b')
   })
 
   it('tombstones end 30 days after close, or at expiry if sooner', async () => {

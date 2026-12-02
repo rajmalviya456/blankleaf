@@ -200,7 +200,8 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
       if (k !== 'live') return
       setPhase({ p: 'joining', status: 'live' })
       try {
-        const r = await host.join(parts, null, host.getName())
+        // Stopped as any join is, when the view goes.
+        const r = await host.join(parts, null, host.getName(), whileOpen.current?.signal)
         if (!alive) return
         if (r.ok) {
           getStore().getState().openNote(r.noteId)
@@ -282,7 +283,8 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
           </label>
           <input
             id={`${ids}-name`}
-            data-autofocus
+            // A link that's over from the start leaves nothing to fill in: focus goes to the way out.
+            data-autofocus={!final || undefined}
             value={name}
             maxLength={MAX_NAME_CHARS}
             onChange={(e) => setName(e.target.value)}
@@ -347,7 +349,13 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
         )}
 
         <div className="flex justify-end gap-2">
-          <button type="button" ref={closeButton} onClick={cancel} className={secondary}>
+          <button
+            type="button"
+            ref={closeButton}
+            data-autofocus={final || undefined}
+            onClick={cancel}
+            className={secondary}
+          >
             {final ? 'Go to my notes' : 'Cancel'}
           </button>
           {!final && (

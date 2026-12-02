@@ -304,13 +304,17 @@ describe('StartPadDialog', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/locked note/i)
   })
 
-  it('Stop explains that people keep the copy they have and a modified browser could ignore it', async () => {
+  it('Stop explains that people keep the copy they have, a modified browser could ignore it, and what to do about someone unwanted', async () => {
     const t = setup('stop', { id: 'p1', role: 'owner', state: 'live' })
     const host = fakeHost(t.store)
     t.open()
     const dialog = await screen.findByRole('dialog', { name: /stop live pad/i })
     expect(screen.getByText(/keep the copy they already have/i)).toBeInTheDocument()
     expect(within(dialog).getByText(/modified browser could ignore/i)).toBeInTheDocument()
+    // The one remedy for someone blocking the pad, or who shouldn't be in it (spec §7.3).
+    expect(dialog).toHaveTextContent(
+      'If someone is blocking the pad or shouldn’t be in it, stop it and start a new pad: it gets a new link to send only to the people you want.',
+    )
     // The safe choice has focus: Enter doesn't end the pad by accident.
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
     await t.user.click(within(dialog).getByRole('button', { name: /^stop live pad$/i }))

@@ -58,6 +58,8 @@ export interface NotePad {
   role: 'owner' | 'guest'
   state: 'live' | 'closed' | 'left'
   endedAt?: number
+  /** A closed pad that reached its expiry, rather than one its owner stopped. */
+  expired?: true
 }
 
 export interface Note {
