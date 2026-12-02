@@ -16,6 +16,7 @@ import { PanelHeader } from './panelParts'
 import { rowClass } from './rowClass'
 import { useIsTouch } from '../../lib/media'
 import { keepFocusOnTab } from '../editor/activeView'
+import { NoteRowContextMenu } from './NoteRowContextMenu'
 import { NoteRowMenu } from './NoteRowMenu'
 import { SortMenu } from './SortMenu'
 import { trashWithUndo } from './trashWithUndo'
@@ -195,7 +196,7 @@ const NoteRow = memo(function NoteRow({
 }) {
   const title = displayTitle(n)
   const sub = preview(n)
-  return (
+  const row = (
     <li data-note={n.id} aria-setsize={setSize} aria-posinset={position} className="group relative">
       <button
         type="button"
@@ -222,7 +223,12 @@ const NoteRow = memo(function NoteRow({
           }
         }}
         aria-current={active ? 'true' : undefined}
-        className={rowClass(active) + (touch ? ' min-h-12 pr-12' : '')}
+        className={
+          rowClass(active) +
+          // Its menu is open: which note the menu is about shows.
+          (active ? '' : ' group-data-[state=open]:bg-bg-hover') +
+          (touch ? ' min-h-12 pr-12' : '')
+        }
       >
         <span className="flex items-center gap-1.5">
           {n.pinned && <Pin size={10} className="shrink-0 text-warn" aria-label="Pinned" />}
@@ -289,6 +295,12 @@ const NoteRow = memo(function NoteRow({
         </button>
       )}
     </li>
+  )
+  if (touch) return row
+  return (
+    <NoteRowContextMenu note={n} focusAfterTrash={() => act.nextFocus(n.id)}>
+      {row}
+    </NoteRowContextMenu>
   )
 })
 
