@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.26.0](https://github.com/rajmalviya456/blankleaf/compare/v1.25.12...v1.26.0) (2026-12-02)
+
+
+### Features
+
+* live pads — edit a note together in real time, peer to peer ([#169](https://github.com/rajmalviya456/blankleaf/issues/169)) ([a6c3e74](https://github.com/rajmalviya456/blankleaf/commit/a6c3e743e0fb92c60e8373670e1038087408c166))
+
+
+### Bug Fixes
+
+* **deps:** update Mermaid to 12 and KaTeX to 0.19, fix deprecated APIs ([#167](https://github.com/rajmalviya456/blankleaf/issues/167)) ([be72a03](https://github.com/rajmalviya456/blankleaf/commit/be72a030f1b5c1b1cecb2ea76d751f2720d1cf56))
+
 ## [1.25.12](https://github.com/rajmalviya456/blankleaf/compare/v1.25.11...v1.25.12) (2026-12-01)
 
 
