@@ -14,7 +14,7 @@ import { editorRedo, editorRedoDepth, editorUndo, editorUndoDepth } from '../edi
 import { PAD_COLORS } from './colors'
 import { createPadDoc, loadPadDoc, padText } from './doc'
 import { LOAD_RETRY_MS, setPadCollabLoader } from './padCollab'
-import { createPadCollab, padExtension } from './padEditor'
+import { createPadCollab } from './padEditor'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -100,7 +100,14 @@ async function twoEditors(content: string) {
 const undoKey = (view: EditorView) =>
   runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }), 'editor')
 
-describe('padExtension', () => {
+/** The pad binding for one editor, let go of when the test ends (as the editor does). */
+function padExtension(doc: Y.Doc, awareness: Awareness): Extension {
+  const collab = createPadCollab(doc, awareness)
+  cleanups.push(() => collab.destroy())
+  return collab.extension
+}
+
+describe('createPadCollab', () => {
   it('typing in one editor appears in the other', async () => {
     const { local, remote, b } = await twoEditors('hello')
     local.dispatch({ changes: { from: 5, insert: ' world' }, userEvent: 'input.type' })

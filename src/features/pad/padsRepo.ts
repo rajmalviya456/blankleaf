@@ -30,14 +30,9 @@ export async function updatePad(
   })
 }
 
-/** Every pad, or only those in the given states. */
-export function listPads(db: BlankleafDB, states?: PadRow['state'][]): Promise<PadRow[]> {
-  if (!states) return db.pads.toArray()
-  return db.pads.where('state').anyOf(states).toArray()
-}
-
-export function padForNote(db: BlankleafDB, noteId: string): Promise<PadRow | undefined> {
-  return db.pads.where('noteId').equals(noteId).first()
+/** Every pad this browser has: live, closed or left. */
+export function listPads(db: BlankleafDB): Promise<PadRow[]> {
+  return db.pads.toArray()
 }
 
 /** Deletes the pad's row, and with it any page-hide journal of its unsaved edits. */

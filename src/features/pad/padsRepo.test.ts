@@ -9,7 +9,6 @@ import {
   deletePad,
   getPad,
   listPads,
-  padForNote,
   putPad,
   readPadJournal,
   tombstoneExpired,
@@ -76,16 +75,13 @@ describe('padsRepo', () => {
     )
   })
 
-  it('finds the pad of a note and lists by state', async () => {
+  it('lists every pad, whatever its state', async () => {
+    expect(await listPads(db)).toEqual([])
     const a = await makeRow({ id: 'a', noteId: 'n1', state: 'live' })
     const b = await makeRow({ id: 'b', noteId: 'n2', state: 'closed' })
     const c = await makeRow({ id: 'c', noteId: 'n3', state: 'left' })
     for (const r of [a, b, c]) await putPad(db, r)
-    expect((await padForNote(db, 'n2'))?.id).toBe('b')
-    expect(await padForNote(db, 'nope')).toBeUndefined()
     expect((await listPads(db)).map((r) => r.id).sort()).toEqual(['a', 'b', 'c'])
-    expect((await listPads(db, ['live', 'closed'])).map((r) => r.id).sort()).toEqual(['a', 'b'])
-    expect(await listPads(db, [])).toEqual([])
   })
 
   it('updates and deletes a row', async () => {

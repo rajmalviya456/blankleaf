@@ -8,7 +8,7 @@ import { newNonce, signOwner, verifyOwner } from './crypto'
 import { encodedSize, wouldExceed } from './doc'
 import { MAX_PAD_BYTES } from './limits'
 import type { Priority } from './mesh'
-import { DEFAULT_PAD_NAME } from './padName'
+import { DEFAULT_PAD_NAME, MAX_PAD_NAME_CHARS } from './padName'
 import { MAX_SEALED_CHARS, PartCollector, type Wire } from './protocol'
 
 export interface PadPeer {
@@ -220,7 +220,6 @@ export function capAwareness(
   return encoding.toUint8Array(e)
 }
 
-const MAX_NAME_CHARS = 64
 const MAX_COLOR_CHARS = 32
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
 
@@ -238,7 +237,7 @@ export function peersFrom(awareness: Awareness, iAmOwner: boolean, owners: Set<n
     list.push({
       clientId,
       // A blank name shows as the default one, so there's always something to call them.
-      name: user.name.slice(0, MAX_NAME_CHARS).trim() || DEFAULT_PAD_NAME,
+      name: user.name.slice(0, MAX_PAD_NAME_CHARS).trim() || DEFAULT_PAD_NAME,
       color: user.color,
       owner: self ? iAmOwner : owners.has(clientId),
       self,

@@ -21,6 +21,7 @@ import { createPadDoc, loadPadDoc, snapshotOf } from './doc'
 import { buildPadLink, type PadLinkParts } from './link'
 import { fetchPad, type JoinFailure } from './padJoin'
 import { formatPadMessage } from './padMessage'
+import { DEFAULT_PAD_NAME, MAX_PAD_NAME_CHARS } from './padName'
 import { createPadRunner, type PadRunner } from './padRunner'
 import { deletePad, dropEndedPadDoc, getPad, listPads, putPad, tombstoneExpired } from './padsRepo'
 import type { Wire } from './protocol'
@@ -109,9 +110,7 @@ export interface PadHost {
 }
 
 const noLocks: LockManagerLike = { request: (_n, _o, cb) => cb() }
-export const DEFAULT_PAD_NAME = 'Guest'
 const NAME_KEY = 'padName' as const
-const MAX_NAME_CHARS = 64
 /** The longest start and join wait for this tab to take the pad (and save its note). */
 const HOLD_WAIT_MS = 2000
 
@@ -246,7 +245,7 @@ export function createPadHost(o: PadHostOptions): PadHost {
   })
 
   const setName = (next: string) => {
-    const v = next.trim().slice(0, MAX_NAME_CHARS) || DEFAULT_PAD_NAME
+    const v = next.trim().slice(0, MAX_PAD_NAME_CHARS) || DEFAULT_PAD_NAME
     nameSet = true
     if (v === name) return
     name = v

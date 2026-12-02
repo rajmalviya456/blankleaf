@@ -16,30 +16,12 @@ import type { StoreApi } from 'zustand'
 import type * as Y from 'yjs'
 import type { Note } from '../../domain/types'
 import type { AppStore } from '../../store/store'
-import { padMeta, padText, snapshotOf } from './doc'
+import { editInto, padMeta, padText, snapshotOf } from './doc'
 
 /** Marks the mirror's own Yjs transactions. */
 const ORIGIN = { mirror: true }
 
 const titleOf = (n: Note) => n.title?.trim() ?? ''
-
-/** Makes `text` read `next` by changing only what lies between their shared start and end. */
-function editInto(text: Y.Text, next: string) {
-  const cur = text.toString()
-  const most = Math.min(cur.length, next.length)
-  let start = 0
-  while (start < most && cur.charCodeAt(start) === next.charCodeAt(start)) start++
-  let end = 0
-  while (
-    end < most - start &&
-    cur.charCodeAt(cur.length - 1 - end) === next.charCodeAt(next.length - 1 - end)
-  )
-    end++
-  const removed = cur.length - start - end
-  if (removed > 0) text.delete(start, removed)
-  const added = next.slice(start, next.length - end)
-  if (added) text.insert(start, added)
-}
 
 export function mirrorPad(doc: Y.Doc, store: StoreApi<AppStore>, noteId: string): () => void {
   const text = padText(doc)

@@ -14,11 +14,9 @@ import { useCountdown } from '../share/countdown'
 import type { PadLinkParts } from './link'
 import type { JoinResult, PadPresence } from './padHost'
 import type { JoinFailure } from './padJoin'
+import { MAX_PAD_NAME_CHARS } from './padName'
 import type { PadStatus } from './session'
 import { usePadHost } from './usePadHost'
-
-/** As the pad host keeps it. */
-const MAX_NAME_CHARS = 64
 
 const primary =
   'flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-accent px-4 text-ui-12 font-medium text-accent-fg disabled:opacity-40 aria-disabled:opacity-40'
@@ -286,7 +284,7 @@ export function JoinPadView({ parts, onJoined, onCancel }: JoinPadViewProps) {
             // A link that's over from the start leaves nothing to fill in: focus goes to the way out.
             data-autofocus={!final || undefined}
             value={name}
-            maxLength={MAX_NAME_CHARS}
+            maxLength={MAX_PAD_NAME_CHARS}
             onChange={(e) => setName(e.target.value)}
             readOnly={joining}
             autoComplete="nickname"

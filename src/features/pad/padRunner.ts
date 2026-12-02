@@ -20,7 +20,7 @@ import type { ShareTransport } from '../share/transport'
 import type { SyncChannel } from '../sync/sync'
 import { colorFor } from './colors'
 import { restorePadSecrets, signClose, type CloseMsg } from './crypto'
-import { loadPadDoc, padText } from './doc'
+import { editInto, loadPadDoc, padText } from './doc'
 import type { PadLinkParts } from './link'
 import { mirrorPad } from './noteMirror'
 import {
@@ -128,24 +128,6 @@ const ownFields = (n: Note) =>
       .sort()
       .map((k) => [k, (n as unknown as Record<string, unknown>)[k] ?? null]),
   )
-
-/** Make `text` read `next` with the fewest changes: keep the common start and end. */
-function editInto(text: Y.Text, next: string) {
-  const cur = text.toString()
-  let start = 0
-  while (start < cur.length && start < next.length && cur[start] === next[start]) start++
-  let end = 0
-  while (
-    end < cur.length - start &&
-    end < next.length - start &&
-    cur[cur.length - 1 - end] === next[next.length - 1 - end]
-  )
-    end++
-  const removed = cur.length - start - end
-  if (removed > 0) text.delete(start, removed)
-  const added = next.slice(start, next.length - end)
-  if (added) text.insert(start, added)
-}
 
 export const lockName = (padId: string) => `blankleaf-pad-${padId}`
 

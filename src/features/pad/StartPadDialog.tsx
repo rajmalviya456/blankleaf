@@ -15,6 +15,7 @@ import { copiedSaid, copy, copyLater, field, ghost, type Said } from '../share/c
 import { CopyButton } from '../share/CopyButton'
 import { generatePassword, isPasswordValid } from '../share/password'
 import type { CreatedPad } from './padHost'
+import { MAX_PAD_NAME_CHARS } from './padName'
 import { loadPadHost, padActionFor, padStore, type PadDialogMode } from './padStore'
 import { usePadHost } from './usePadHost'
 
@@ -26,9 +27,6 @@ const EXPIRIES: { label: string; ms: number | null }[] = [
   { label: '1 day', ms: 24 * HOUR },
   { label: '1 week', ms: 7 * 24 * HOUR },
 ]
-
-/** As the pad host keeps it. */
-const MAX_NAME_CHARS = 64
 
 const primary =
   'flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-accent px-4 text-ui-12 font-medium text-accent-fg disabled:opacity-40 aria-disabled:opacity-40'
@@ -206,7 +204,7 @@ function StartForm({ noteId }: { noteId: string }) {
           id={`${nameHint}-name`}
           data-autofocus
           value={name}
-          maxLength={MAX_NAME_CHARS}
+          maxLength={MAX_PAD_NAME_CHARS}
           onChange={(e) => setName(e.target.value)}
           autoComplete="nickname"
           spellCheck={false}

@@ -1,5 +1,6 @@
 import * as Y from 'yjs'
 import { LANGUAGES } from '../../domain/languages'
+import { textEdit } from '../editor/smallestEdit'
 import type { LanguageId, NoteMode } from '../../domain/types'
 import { MAX_PAD_BYTES } from './limits'
 
@@ -71,4 +72,15 @@ export function wouldExceed(doc: Y.Doc, update: Uint8Array): boolean {
   } finally {
     clone.destroy()
   }
+}
+
+/**
+ * Makes `text` read `next` with the smallest edit (what lies between their shared start and end),
+ * so the rest of the text and everyone's cursors stay put.
+ */
+export function editInto(text: Y.Text, next: string): void {
+  const e = textEdit(text.toString(), next)
+  if (!e) return
+  if (e.to > e.from) text.delete(e.from, e.to - e.from)
+  if (e.insert) text.insert(e.from, e.insert)
 }
