@@ -1,0 +1,1 @@
+var e=`Guest`;export{e as t};

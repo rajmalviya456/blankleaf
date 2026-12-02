@@ -1,0 +1,1 @@
+var e=e=>crypto.getRandomValues(new Uint8Array(e));function t(t=e){let n=``;for(;n.length<12;)for(let e of t(24))if(!(e>=248)&&(n+=`abcdefghjkmnpqrstuvwxyz23456789`[e%31],n.length===12))break;return`${n.slice(0,4)}-${n.slice(4,8)}-${n.slice(8)}`}function n(e){return e.normalize(`NFC`).replace(/[\s-]+/g,``)}function r(e){return n(e).length>=8}export{r as n,n as r,t};

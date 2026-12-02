@@ -1,0 +1,1 @@
+var e=[`#dc2626`,`#c2410c`,`#a16207`,`#15803d`,`#0f766e`,`#0e7490`,`#2563eb`,`#7c3aed`,`#9333ea`,`#db2777`];function t(t){return e[Math.abs(Math.trunc(t))%e.length]}export{t as n,e as t};

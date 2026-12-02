@@ -1,0 +1,1 @@
+var e=e=>e.editedAt??e.updatedAt;export{e as t};
