@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ChannelHub, fakeLocks } from '../../../tests/tabs'
@@ -275,6 +275,20 @@ describe('StartPadDialog', () => {
     expect(said).toHaveClass('min-h-[1lh]')
     expect(await within(dialog).findByText(/message copied/i)).toBeVisible()
     expect(done).toBeInTheDocument()
+  })
+
+  it('a link copied straight away stays said: the first copy’s message doesn’t replace it', async () => {
+    const t = setup()
+    fakeHost(t.store)
+    t.open()
+    const dialog = await startDialog()
+    await t.user.click(within(dialog).getByRole('button', { name: /^start live pad$/i }))
+    // Within the moment before the first copy is said.
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Copy link' }))
+    const said = within(dialog).getByRole('status')
+    await vi.waitFor(() => expect(said).toHaveTextContent('Link copied'))
+    await new Promise((r) => setTimeout(r, 200))
+    expect(said).toHaveTextContent('Link copied')
   })
 
   it('says why a pad couldn’t start', async () => {

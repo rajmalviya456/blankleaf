@@ -58,14 +58,16 @@ function Started({
 }) {
   const [said, setSaid] = useState<Said | null>(null)
   // Said a moment after this view appears: screen readers read out what changes in a status
-  // line, not the text it starts with.
+  // line, not the text it starts with. A copy made with the buttons meanwhile is said instead.
   useEffect(() => {
     const t = setTimeout(
       () =>
         setSaid(
-          copied
-            ? { text: 'Message copied', ok: true }
-            : { text: 'Couldn’t copy automatically — use the buttons', ok: false },
+          (now) =>
+            now ??
+            (copied
+              ? { text: 'Message copied', ok: true }
+              : { text: 'Couldn’t copy automatically — use the buttons', ok: false }),
         ),
       100,
     )
