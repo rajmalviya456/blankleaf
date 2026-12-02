@@ -1,5 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, type Page } from '@playwright/test'
+import {
+  expect,
+  test as base,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 
 const isFirefox = (page: Page) => page.context().browser()?.browserType().name() === 'firefox'
 
@@ -124,3 +132,231 @@ export async function matchAndWidget(page: Page): Promise<{ match: Box; widget: 
 
 export const overlaps = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+/** What a page's bridge transport asks (as src/features/pad/bridgeTransport.ts sends it). */
+type BridgeCall =
+  | { op: 'register'; me: string; peerId: string }
+  | { op: 'unregister'; me: string; peerId: string }
+  | { op: 'connect'; me: string; connId: string; from: string | null; to: string }
+  | { op: 'send'; me: string; connId: string; payload: unknown }
+  | { op: 'close'; me: string; connId: string }
+
+type BridgeEvent =
+  | { k: 'open'; me: string; to: string; connId: string; from: string }
+  | { k: 'msg'; me: string; connId: string; payload: unknown }
+  | { k: 'close'; me: string; connId: string }
+
+/** One page's bridge transport: a reload makes a new one. */
+type End = { page: Page; me: string }
+
+/**
+ * Plays PeerJS's signaling server for live pads across browser contexts (each one a separate
+ * person, with storage of its own), which a BroadcastChannel can't reach. Each page's pad
+ * transport (the 'bridge' flag, see src/features/pad/bridgeTransport.ts) registers ids and
+ * dials through here; the relay vouches for who dialed, as the signaling server does.
+ */
+export class PadBridge {
+  private hosts = new Map<string, End>()
+  private conns = new Map<string, { a: End; b: End }>()
+  /** The transport now running in each page. */
+  private current = new Map<Page, string>()
+  private queues = new Map<Page, { events: BridgeEvent[]; flushing: boolean }>()
+
+  /** A new person: a browser context of their own, its pads relayed through this bridge. */
+  async person(browser: Browser, options: BrowserContextOptions = {}) {
+    const context = await browser.newContext(options)
+    await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'bridge'))
+    await context.exposeBinding('__blankleafBridge', ({ page }, call: BridgeCall) =>
+      this.handle(page, call),
+    )
+    context.on('page', (page) => page.on('close', () => this.drop(page)))
+    return context
+  }
+
+  private handle(page: Page, call: BridgeCall): string | null {
+    const end: End = { page, me: call.me }
+    // A page that reloaded: whatever its last transport held is gone.
+    const was = this.current.get(page)
+    if (was !== call.me) {
+      if (was !== undefined) this.drop(page, was)
+      this.current.set(page, call.me)
+    }
+    const same = (x: End | undefined) => !!x && x.page === page && x.me === call.me
+    switch (call.op) {
+      case 'register':
+        if (this.hosts.has(call.peerId)) return 'taken'
+        this.hosts.set(call.peerId, end)
+        return 'ok'
+      case 'unregister':
+        if (same(this.hosts.get(call.peerId))) this.hosts.delete(call.peerId)
+        return null
+      case 'connect': {
+        if (call.from !== null && !same(this.hosts.get(call.from))) return 'unavailable'
+        const target = this.hosts.get(call.to)
+        if (!target) return 'offline'
+        this.conns.set(call.connId, { a: end, b: target })
+        const from = call.from ?? `anon-${crypto.randomUUID()}`
+        this.push(target, { k: 'open', me: target.me, to: call.to, connId: call.connId, from })
+        return 'ok'
+      }
+      case 'send': {
+        const other = this.otherEnd(call.connId, end)
+        if (other)
+          this.push(other, {
+            k: 'msg',
+            me: other.me,
+            connId: call.connId,
+            payload: call.payload,
+          })
+        return null
+      }
+      case 'close': {
+        const other = this.otherEnd(call.connId, end)
+        this.conns.delete(call.connId)
+        if (other) this.push(other, { k: 'close', me: other.me, connId: call.connId })
+        return null
+      }
+    }
+  }
+
+  private otherEnd(connId: string, end: End): End | null {
+    const c = this.conns.get(connId)
+    if (!c) return null
+    const isA = c.a.page === end.page && c.a.me === end.me
+    const isB = c.b.page === end.page && c.b.me === end.me
+    return isA ? c.b : isB ? c.a : null
+  }
+
+  /** A page closed (or reloaded): its ids are free again and its connections close. */
+  private drop(page: Page, me?: string) {
+    const gone = (x: End) => x.page === page && (me === undefined || x.me === me)
+    for (const [id, end] of this.hosts) if (gone(end)) this.hosts.delete(id)
+    for (const [connId, { a, b }] of this.conns) {
+      if (!gone(a) && !gone(b)) continue
+      this.conns.delete(connId)
+      const other = gone(a) ? b : a
+      if (!gone(other)) this.push(other, { k: 'close', me: other.me, connId })
+    }
+    if (me === undefined) {
+      this.current.delete(page)
+      this.queues.delete(page)
+    }
+  }
+
+  /** Hands events to a page in order, in batches. */
+  private push(end: End, event: BridgeEvent) {
+    if (end.page.isClosed()) return
+    let q = this.queues.get(end.page)
+    if (!q) this.queues.set(end.page, (q = { events: [], flushing: false }))
+    q.events.push(event)
+    if (!q.flushing) void this.flush(end.page, q)
+  }
+
+  private async flush(page: Page, q: { events: BridgeEvent[]; flushing: boolean }) {
+    q.flushing = true
+    while (q.events.length) {
+      const batch = q.events.splice(0)
+      await page
+        .evaluate((events) => {
+          const w = window as { __blankleafBridgeDeliver?: (e: unknown[]) => void }
+          w.__blankleafBridgeDeliver?.(events)
+        }, batch)
+        .catch(() => {}) // closed or navigating: nobody to tell
+    }
+    q.flushing = false
+  }
+}
+
+/**
+ * Tests with people: `person()` opens a page for someone new (a browser context of their own),
+ * whose live pads reach the others through one relay per test. Their contexts close after it.
+ */
+export const padTest = base.extend<{ person: () => Promise<Page> }>({
+  person: async ({ browser, browserName, baseURL, viewport }, provide) => {
+    const bridge = new PadBridge()
+    const contexts: BrowserContext[] = []
+    await provide(async () => {
+      const context = await bridge.person(browser, {
+        baseURL,
+        viewport,
+        serviceWorkers: 'block',
+        // So "Copy link" can be checked; the other engines allow it as it is.
+        permissions: browserName === 'chromium' ? ['clipboard-read', 'clipboard-write'] : [],
+      })
+      contexts.push(context)
+      return context.newPage()
+    })
+    await Promise.all(contexts.map((c) => c.close()))
+  },
+})
+
+/** Runs a command from the palette, by its title. */
+export async function runCommand(page: Page, title: string) {
+  await page.keyboard.press('ControlOrMeta+k')
+  await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
+  await page.keyboard.type(title)
+  await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
+    startingWith(title),
+  )
+  await page.keyboard.press('Enter')
+}
+
+/** The active note's pad status in the status bar ("Live · 2 here"), which opens the people list. */
+export const peopleButton = (page: Page) =>
+  statusBar(page).getByRole('button', { name: /^(Live · \d+ here|Waiting for someone…|Offline)/ })
+
+/**
+ * Fills in a pad dialog's name field. The remembered name ("Guest" at first) shows once live
+ * pads' code has loaded: filled before that, it would land in front of what was typed.
+ */
+export async function nameAs(field: Locator, name: string) {
+  await expect(field).not.toHaveValue('')
+  await field.fill(name)
+}
+
+/** The active note becomes a live pad, started as `name`: its link, and password if it has one. */
+export async function startPad(page: Page, o: { name: string; password?: boolean }) {
+  await runCommand(page, 'Start live pad…')
+  const dialog = page.getByRole('dialog', { name: /^Start live pad/ })
+  await nameAs(dialog.getByRole('textbox', { name: 'Your name' }), o.name)
+  if (o.password) await dialog.getByRole('switch', { name: 'Protect with password' }).click()
+  const password = o.password
+    ? await dialog.getByRole('textbox', { name: 'Password' }).inputValue()
+    : null
+  const start = dialog.getByRole('button', { name: 'Start live pad' })
+  // Live pads' code downloads first.
+  await expect(start).not.toHaveAttribute('aria-disabled')
+  await start.click()
+  const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toBeHidden()
+  return { link, password }
+}
+
+/** Opens a pad's link and joins it as `name`, until the pad is open. */
+export async function joinPad(page: Page, link: string, o: { name: string; password?: string }) {
+  await page.goto(link)
+  const dialog = page.getByRole('dialog', { name: 'Join live pad' })
+  await nameAs(dialog.getByRole('textbox', { name: 'Your name' }), o.name)
+  if (o.password) await dialog.getByLabel('Password').fill(o.password)
+  const join = dialog.getByRole('button', { name: 'Join' })
+  await expect(join).not.toHaveAttribute('aria-disabled')
+  await join.click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('.cm-editor')).toBeVisible()
+}
+
+/** Types at the end of the active note. */
+export async function addToPad(page: Page, text: string) {
+  await editor(page).click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(text)
+}
+
+/** The owner stops the active note's pad. */
+export async function stopPad(page: Page) {
+  await runCommand(page, 'Stop live pad…')
+  const dialog = page.getByRole('dialog', { name: /^Stop live pad/ })
+  await dialog.getByRole('button', { name: 'Stop live pad' }).click()
+  await expect(dialog).toBeHidden()
+}
