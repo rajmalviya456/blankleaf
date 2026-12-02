@@ -34,6 +34,7 @@ import { createMesh, type Priority } from './mesh'
 import { isInner, isWire, splitWire, type Inner, type Wire } from './protocol'
 import {
   createSizeGuard,
+  createWrongProofCounter,
   checkPadUpdate,
   hasMore,
   holdsOwnerKey,
@@ -115,6 +116,7 @@ export function createPadSession(o: SessionOptions): PadSession {
   /** Our nonces on open connections: a `hi` carrying one of them is a reflection. */
   const outstanding = new Set<string>()
   const backoff = new Map<string, { until: number; ms: number }>()
+  const wrongProof = createWrongProofCounter(now)
   const cancels: (() => void)[] = []
 
   let started = false
@@ -234,11 +236,12 @@ export function createPadSession(o: SessionOptions): PadSession {
   }
 
   /**
-   * Hang up on `l` now; `bad` (a failed handshake or a broken protocol) backs its slot off, so a
-   * misbehaving browser can't reconnect and repeat at once.
+   * Hang up on `l` now. A broken protocol (`bad`) backs its slot off at once, so a misbehaving
+   * browser can't reconnect and repeat; a wrong join proof (a wrong password, `'proof'`) only
+   * every fifth time, as a share allows five tries before its cool-down.
    */
-  const drop = (l: Link, bad = false) => {
-    if (bad) {
+  const drop = (l: Link, bad: boolean | 'proof' = false) => {
+    if (bad === true || (bad === 'proof' && wrongProof(l.c.remoteId))) {
       backoff.set(l.c.remoteId, nextBackoff(backoff.get(l.c.remoteId), now()))
     }
     l.dropped = true
@@ -320,7 +323,7 @@ export function createPadSession(o: SessionOptions): PadSession {
     if (l.theirNonce === null || l.proven) return drop(l, true)
     const ok = await checkProof(secrets, proof, proofParams(l))
     if (l.dropped || !running) return
-    if (!ok) return drop(l, true)
+    if (!ok) return drop(l, 'proof')
     l.proven = true
     let ownerSig: string | undefined
     if (!held && o.ownerKey && iAmOwner) {

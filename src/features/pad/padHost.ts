@@ -25,7 +25,7 @@ import { createPadRunner, type PadRunner } from './padRunner'
 import { deletePad, dropEndedPadDoc, getPad, listPads, putPad, tombstoneExpired } from './padsRepo'
 import type { Wire } from './protocol'
 import type { PadPeer, PadSession, PadStatus } from './session'
-import { nextBackoff, sameJson, type Backoff } from './sessionParts'
+import { MAX_WRONG_PASSWORDS, nextBackoff, sameJson, type Backoff } from './sessionParts'
 
 export interface StartOptions {
   password: string | null
@@ -134,7 +134,9 @@ export function createPadHost(o: PadHostOptions): PadHost {
 
   const runners = new Map<string, PadRunner>()
   const subs = new Set<() => void>()
+  /** Per link key: the cool-down after too many wrong passwords, and the wrong ones since. */
   const cooldowns = new Map<string, Backoff>()
+  const wrongTries = new Map<string, number>()
   let disposed = false
   let resumed = false
   let name = DEFAULT_PAD_NAME
@@ -347,10 +349,6 @@ export function createPadHost(o: PadHostOptions): PadHost {
   const join: PadHost['join'] = async (parts, password, joinName, signal, onStatus) => {
     setName(joinName)
     if (parts.exp > 0 && now() >= parts.exp * 1000) return { ok: false, reason: 'expired' }
-    const cdKey = toB64url(parts.key)
-    const cd = cooldowns.get(cdKey)
-    if (cd && now() < cd.until) return { ok: false, reason: 'cooldown', retryAt: cd.until }
-
     // Already in this browser: reopen it (no password needed, the keys are stored).
     const padId = await derivePadId(parts)
     const existingRow = await getPad(db, padId)
@@ -376,6 +374,11 @@ export function createPadHost(o: PadHostOptions): PadHost {
       runners.get(existingRow.id)?.dispose()
       await deletePad(db, existingRow.id)
     }
+
+    // Only a join that needs the password waits out a cool-down: one this browser is in reopens.
+    const cdKey = toB64url(parts.key)
+    const cd = cooldowns.get(cdKey)
+    if (cd && now() < cd.until) return { ok: false, reason: 'cooldown', retryAt: cd.until }
 
     let secrets
     try {
@@ -403,12 +406,20 @@ export function createPadHost(o: PadHostOptions): PadHost {
     if (signal?.aborted) throw signal.reason ?? gone()
     if (!got.ok) {
       if (got.reason === 'wrong-password') {
+        // Five tries, then a cool-down, as for a share.
+        const tries = (wrongTries.get(cdKey) ?? 0) + 1
+        if (tries < MAX_WRONG_PASSWORDS) {
+          wrongTries.set(cdKey, tries)
+          return { ok: false, reason: 'wrong-password' }
+        }
+        wrongTries.delete(cdKey)
         const b = nextBackoff(cooldowns.get(cdKey), now())
         cooldowns.set(cdKey, b)
         return { ok: false, reason: 'wrong-password', retryAt: b.until }
       }
       return got
     }
+    wrongTries.delete(cdKey)
 
     let snapshot
     try {

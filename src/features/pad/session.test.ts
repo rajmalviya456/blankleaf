@@ -332,7 +332,7 @@ describe('pad session', () => {
     expect(late.session.status()).toEqual({ s: 'live', peers: 1 })
   })
 
-  it('a wrong password never receives pad data and is backed off per connection', async () => {
+  it('a wrong password never receives pad data, and a right one still gets in', async () => {
     const net = network()
     const PW: PadLinkParts = { ...P, hasPassword: true }
     const right = await derivePadSecrets(PW, 'correct horse')
@@ -348,25 +348,85 @@ describe('pad session', () => {
     await settle()
     expect(w.session.status().s).not.toBe('live')
 
-    // Someone with the right password still gets in while w is backed off.
+    // Someone with the right password still gets in while w keeps trying.
     await advance(5_000)
     const r = await peer(net, 'r', { parts: PW, secrets: right })
     await until(() => r.text() === 'secret', 'right password synced')
 
     await advance(6 * 60_000)
-    const times = proofsToW().map((e) => e.t)
-    expect(times.length).toBeGreaterThanOrEqual(3)
-    // Waits double from 30 s: no new attempt until each back-off has passed.
-    expect(times[1] - times[0]).toBeGreaterThanOrEqual(30_000)
-    expect(times[2] - times[1]).toBeGreaterThanOrEqual(60_000)
-    if (times.length > 3) expect(times[3] - times[2]).toBeGreaterThanOrEqual(120_000)
-
+    expect(proofsToW().length).toBeGreaterThanOrEqual(2)
     expect(w.text()).toBe('')
     const sealedToW = net.log.filter(
       (e) => e.who === 'w' && e.dir === 'in' && (e.type === 'sealed' || e.type === 'part'),
     )
     expect(sealedToW).toEqual([])
     expect(r.session.status()).toEqual({ s: 'live', peers: 1 })
+  })
+
+  it('four wrong proofs in a row are only hung up on; the fifth backs that slot off', async () => {
+    const net = network()
+    await peer(net, 'a', { doc: ownerDoc('secret') })
+    const guess = await derivePadSecrets({ ...P, hasPassword: true }, 'a guess')
+    // It only calls: a's own calls to it (a's rescans) are hung up on, so they can't stand in.
+    const h = await net.base.host(S.slotIds[5], (c) => c.close())
+    cleanups.push(() => h.stop())
+    /** One connection that answers a's hi with a proof made under the wrong password. */
+    const attempt = async () => {
+      const c = await h.connect(S.slotIds[0])
+      const got: Wire[] = []
+      let closed = false
+      c.onMessage((m) => got.push(m as Wire))
+      c.onClose(() => (closed = true))
+      const mine = newNonce()
+      c.send({ type: 'hi', v: 1, nonce: mine })
+      await until(() => closed || got.some((m) => m.type === 'hi'), 'their hi or a hang-up')
+      if (closed) return got
+      const theirs = (got.find((m) => m.type === 'hi') as { nonce: string }).nonce
+      const params = { dialer: true, myId: S.slotIds[5], theirId: S.slotIds[0], mine, theirs }
+      c.send({ type: 'proof', proof: await makeProof(guess, params) })
+      await until(() => closed, 'hung up on')
+      return got
+    }
+    for (let i = 0; i < 5; i++) {
+      // Each guess is heard out: a's hi comes, and nothing sealed.
+      const got = await attempt()
+      expect(got.map((m) => m.type)).toContain('hi')
+      expect(got.some((m) => m.type === 'sealed' || m.type === 'part')).toBe(false)
+      await advance(1_000)
+    }
+    // After the fifth, calling back from that slot gets nothing until the cool-down ends.
+    expect(await attempt()).toEqual([])
+    await advance(31_000)
+    expect((await attempt()).map((m) => m.type)).toContain('hi')
+  })
+
+  it('wrong proofs spread out over more than ten minutes never add up to a cool-down', async () => {
+    const net = network()
+    await peer(net, 'a', { doc: ownerDoc('secret') })
+    const guess = await derivePadSecrets({ ...P, hasPassword: true }, 'a guess')
+    // It only calls: a's own calls to it (a's rescans) are hung up on, so they can't stand in.
+    const h = await net.base.host(S.slotIds[5], (c) => c.close())
+    cleanups.push(() => h.stop())
+    const attempt = async () => {
+      const c = await h.connect(S.slotIds[0])
+      const got: Wire[] = []
+      let closed = false
+      c.onMessage((m) => got.push(m as Wire))
+      c.onClose(() => (closed = true))
+      const mine = newNonce()
+      c.send({ type: 'hi', v: 1, nonce: mine })
+      await until(() => closed || got.some((m) => m.type === 'hi'), 'their hi or a hang-up')
+      if (closed) return got
+      const theirs = (got.find((m) => m.type === 'hi') as { nonce: string }).nonce
+      const params = { dialer: true, myId: S.slotIds[5], theirId: S.slotIds[0], mine, theirs }
+      c.send({ type: 'proof', proof: await makeProof(guess, params) })
+      await until(() => closed, 'hung up on')
+      return got
+    }
+    for (let i = 0; i < 8; i++) {
+      expect((await attempt()).map((m) => m.type)).toContain('hi')
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+    }
   })
 
   it('a valid close stops every peer and reaches one that was offline', async () => {
@@ -873,7 +933,7 @@ describe('pad session', () => {
     expect(live(p, 1) && live(q, 1)).toBe(true)
   })
 
-  it('a member that breaks the protocol is backed off', async () => {
+  it('a member that breaks the protocol is backed off at once', async () => {
     const net = network()
     const a = await peer(net, 'a', { doc: ownerDoc('secret') })
     const r = await rogueJoin(net, 5)

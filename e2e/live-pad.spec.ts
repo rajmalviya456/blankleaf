@@ -56,36 +56,67 @@ test('owner starts a pad, a guest joins with the password, both type and see eac
   await expect(editor(guest)).toContainText('follow-up from Ana')
 })
 
-test('a wrong password is turned away, then the right one gets in', async ({ person }) => {
-  // A wrong guess waits out a 30 s cool-down before the next (sessionParts BACKOFF_FIRST_MS).
-  test.setTimeout(120_000)
+/** The guest's join dialog for `link`, named, with its password field and Join button. */
+async function joinDialog(guest: Page, link: string) {
+  await guest.goto(link)
+  const dialog = guest.getByRole('dialog', { name: 'Join live pad' })
+  await nameAs(dialog.getByRole('textbox', { name: 'Your name' }), 'Ben')
+  return {
+    dialog,
+    field: dialog.getByLabel('Password'),
+    join: dialog.getByRole('button', { name: 'Join' }),
+    status: dialog.getByRole('status'),
+  }
+}
+
+test('a wrong password is turned away, then the right one gets in at once', async ({ person }) => {
   const owner = await person()
   await openApp(owner)
   await newNote(owner, 'locked away')
   const { link, password } = await startPad(owner, { name: 'Ana', password: true })
 
   const guest = await person()
-  await guest.goto(link)
-  const dialog = guest.getByRole('dialog', { name: 'Join live pad' })
-  const field = dialog.getByLabel('Password')
-  const join = dialog.getByRole('button', { name: 'Join' })
-  await nameAs(dialog.getByRole('textbox', { name: 'Your name' }), 'Ben')
+  const { dialog, field, join, status } = await joinDialog(guest, link)
   await field.fill('not-the-password')
   await expect(join).not.toHaveAttribute('aria-disabled')
   await join.click()
-  // Read out with the field, which keeps focus; Join waits out the cool-down.
-  await expect(dialog.getByRole('status')).toHaveText(/^That password isn’t right\./)
+  // Read out with the field, which keeps focus; one wrong guess has no cool-down.
+  await expect(status).toHaveText('That password isn’t right. Try again.')
   await expect(field).toBeFocused()
   await expect(field).toHaveAttribute('aria-invalid', 'true')
-  await expect(dialog.getByText(/^Try again in \d+:\d\d\.$/)).toBeVisible()
+  await expect(dialog.getByText(/^Try again in/)).toHaveCount(0)
   await expect(editor(guest)).not.toContainText('locked away')
 
   await field.fill(password!)
-  await expect(join).toBeEnabled({ timeout: 45_000 })
-  await expect(dialog.getByRole('status')).toHaveText('That password isn’t right. Try again.')
+  await expect(join).not.toHaveAttribute('aria-disabled')
   await join.click()
-  await expect(dialog).toBeHidden({ timeout: 45_000 })
+  await expect(dialog).toBeHidden()
   await expect(editor(guest)).toContainText('locked away')
+})
+
+test('five wrong passwords start a cool-down that holds Join back', async ({ person }) => {
+  const owner = await person()
+  await openApp(owner)
+  await newNote(owner, 'locked away')
+  const { link } = await startPad(owner, { name: 'Ana', password: true })
+
+  const guest = await person()
+  const { dialog, field, join, status } = await joinDialog(guest, link)
+  for (let i = 1; i <= 5; i++) {
+    await field.fill(`wrong guess ${i}`)
+    await expect(join).toBeEnabled()
+    await expect(join).not.toHaveAttribute('aria-disabled')
+    await join.click()
+    if (i === 5) break
+    await expect(status).toHaveText('That password isn’t right. Try again.')
+    await expect(dialog.getByText(/^Try again in/)).toHaveCount(0)
+  }
+  // The fifth: a countdown, and Join unavailable until it ends (not waited out here).
+  await expect(status).toHaveText('That password isn’t right.')
+  await expect(dialog.getByText(/^Try again in \d+:\d\d\.$/)).toBeVisible()
+  await expect(join).toBeDisabled()
+  await expect(field).toBeFocused()
+  await expect(editor(guest)).not.toContainText('locked away')
 })
 
 test('the owner and a guest typing at once end with the same text', async ({ person }) => {

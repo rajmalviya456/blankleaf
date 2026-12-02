@@ -752,18 +752,62 @@ describe('pad host', () => {
     expect(content(guest, guestNote)).toBe('second round')
   })
 
-  it('a wrong password is reported, then a cool-down applies', async () => {
+  it('a wrong password is reported with no cool-down, and the right one then gets in', async () => {
     const net = createMemoryTransport<Wire>()
     const owner = await openTab(browser(net))
     const guest = await openTab(browser(net))
     const noteId = noteWith(owner, 'secret')
     const { link } = await start(owner, noteId, 'correct horse battery')
     const r = await guest.host.join(partsOf(link), 'wrong horse battery', 'G')
-    expect(r).toMatchObject({ ok: false, reason: 'wrong-password' })
+    expect(r).toEqual({ ok: false, reason: 'wrong-password' })
+    expect(Object.values(guest.s().notes)).toEqual([])
+    const noteHere = await joined(guest, link, 'correct horse battery')
+    expect(content(guest, noteHere)).toBe('secret')
+  })
+
+  it('four wrong passwords have no cool-down; the fifth starts one', async () => {
+    const net = createMemoryTransport<Wire>()
+    const owner = await openTab(browser(net))
+    const guest = await openTab(browser(net))
+    const noteId = noteWith(owner, 'secret')
+    const { link } = await start(owner, noteId, 'correct horse battery')
+    for (let i = 0; i < 4; i++) {
+      const r = await guest.host.join(partsOf(link), `wrong guess ${i}`, 'G')
+      expect(r).toEqual({ ok: false, reason: 'wrong-password' })
+    }
+    const fifth = await guest.host.join(partsOf(link), 'wrong guess 4', 'G')
+    expect(fifth).toMatchObject({ ok: false, reason: 'wrong-password' })
+    expect(fifth.ok === false && fifth.retryAt).toBeGreaterThan(Date.now())
     const again = await guest.host.join(partsOf(link), 'correct horse battery', 'G')
     expect(again).toMatchObject({ ok: false, reason: 'cooldown' })
     expect(again.ok === false && again.retryAt).toBeGreaterThan(Date.now())
     expect(Object.values(guest.s().notes)).toEqual([])
+  })
+
+  it('a pad joined meanwhile in another tab reopens during this tab’s cool-down', async () => {
+    const net = createMemoryTransport<Wire>()
+    // The owner's clock, moved past the 30 s it backs the guessing browser off for.
+    let later = 0
+    const owner = await openTab(browser(net, () => Date.now() + later))
+    const b = browser(net)
+    const guest = await openTab(b)
+    const noteId = noteWith(owner, 'secret')
+    const { link } = await start(owner, noteId, 'correct horse battery')
+    for (let i = 0; i < 5; i++) await guest.host.join(partsOf(link), `wrong guess ${i}`, 'G')
+    // The owner hears out the last guess a moment after the guest gives up on it.
+    await new Promise((r) => setTimeout(r, 500))
+    later = 31_000
+    expect(await guest.host.join(partsOf(link), 'correct horse battery', 'G')).toMatchObject({
+      reason: 'cooldown',
+    })
+    // Another tab of the same browser gets in; then this one needs no password, so no cool-down.
+    const other = await openTab(b)
+    const guestNote = await joined(other, link, 'correct horse battery')
+    await other.persistence.flush()
+    expect(await guest.host.join(partsOf(link), null, 'G')).toEqual({
+      ok: true,
+      noteId: guestNote,
+    })
   })
 
   it('keeps waiting while nobody is online, telling how it goes, until aborted', async () => {

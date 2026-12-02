@@ -96,7 +96,34 @@ export interface Backoff {
   ms: number
 }
 
-/** The back-off after a failed handshake or a broken protocol: 30 s, doubling up to 5 min. */
+/** Wrong passwords allowed before a cool-down, as for a share (share/host.ts MAX_FAILURES). */
+export const MAX_WRONG_PASSWORDS = 5
+/** Wrong join proofs from one slot count toward a cool-down while this close together. */
+const WRONG_PROOF_WINDOW_MS = 10 * 60_000
+
+/**
+ * Counts wrong join proofs (a wrong password) per remote slot. True when this one is the fifth
+ * within ten minutes of the first counted: that slot is backed off, and counting starts over.
+ */
+export function createWrongProofCounter(now: () => number) {
+  const seen = new Map<string, { n: number; since: number }>()
+  return (remoteId: string): boolean => {
+    const t = now()
+    const cur = seen.get(remoteId)
+    const fresh = !cur || t - cur.since >= WRONG_PROOF_WINDOW_MS
+    const n = fresh ? 1 : cur.n + 1
+    if (n >= MAX_WRONG_PASSWORDS) {
+      seen.delete(remoteId)
+      return true
+    }
+    seen.set(remoteId, { n, since: fresh ? t : cur.since })
+    return false
+  }
+}
+
+/**
+ * The back-off after a broken protocol, or the fifth wrong password: 30 s, doubling up to 5 min.
+ */
 export function nextBackoff(prev: Backoff | undefined, now: number): Backoff {
   const ms =
     !prev || now - prev.until > BACKOFF_FORGET_MS
