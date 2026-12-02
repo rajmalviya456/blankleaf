@@ -32,6 +32,7 @@ import {
   tombstoneExpired,
   updatePad,
 } from './padsRepo'
+import type { Priority } from './mesh'
 import type { Wire } from './protocol'
 import { createPadSession, type PadPeer, type PadSession, type PadStatus } from './session'
 import { timerAt } from './sessionParts'
@@ -240,6 +241,16 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
 
   let relay: TabRelay | null = null
   let stopMirror: (() => void) | null = null
+
+  /** Active while a tab of this browser shows the note; idle otherwise (it only serves the pad). */
+  const priority = (): Priority => (live && relay?.anyOpen() ? 'active' : 'idle')
+  let wasActive = false
+  /** Just turned active: an idle browser rescans rarely, so look for the others now. */
+  const checkPriority = () => {
+    const active = priority() === 'active'
+    if (active && !wasActive && holder) session?.rescan()
+    wasActive = active
+  }
   const post = (m: AppMsg) => relay?.post(m)
 
   const publish = () => {
@@ -306,6 +317,7 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
       onMessage: onApp,
       onChange: () => {
         setUser()
+        checkPriority()
         if (holder) publish()
         d.changed()
       },
@@ -319,6 +331,7 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
     if (!live) return
     relay?.setOpen(shown())
     setUser()
+    checkPriority()
     const n = next.notes[row.noteId]
     const before = prev.notes[row.noteId]
     if (!holder && n && before && n !== before && n.rev === before.rev)
@@ -471,7 +484,7 @@ export function createPadRunner(d: RunnerDeps, initial: PadRow): PadRunner {
       awareness,
       transport: d.transport,
       ownerKey: row.ownerKey,
-      priority: () => (live && relay?.anyOpen() ? 'active' : 'idle'),
+      priority,
       close: row.close,
       now: d.now,
       onClosed: (c) => void onClosed(c),

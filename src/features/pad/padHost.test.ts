@@ -644,6 +644,8 @@ describe('pad host', () => {
     const later = await openTab(ownerBrowser)
     await later.host.resume()
     expect(later.s().notes[noteId]).toBeUndefined()
+    // A browser holding a close never dials: the guest coming back online calls it.
+    await vi.waitFor(() => expect(ownerBrowser.hosted.size).toBe(1), SLOW)
     away = await openTab(guestBrowser)
     await away.host.resume()
     await vi.waitFor(() => expect(away.s().notes[awayNote].pad?.state).toBe('closed'), SLOW)
@@ -655,8 +657,9 @@ describe('pad host', () => {
   it('a pad whose note was deleted for good while its stop didn’t get through closes on restart', async () => {
     const net = createMemoryTransport<Wire>()
     const ownerBrowser = browser(net)
+    const guestBrowser = browser(net)
     const owner = await openTab(ownerBrowser)
-    const guest = await openTab(browser(net))
+    let guest = await openTab(guestBrowser)
     const noteId = noteWith(owner, 'pad')
     const { link, padId } = await start(owner, noteId)
     const guestNote = await joined(guest, link)
@@ -666,6 +669,7 @@ describe('pad host', () => {
     owner.s().purgeNote(noteId)
     expect((await getPad(owner.db, padId))?.state).toBe('live')
     await owner.close()
+    await guest.close()
 
     const later = await openTab(ownerBrowser)
     await later.host.resume()
@@ -675,6 +679,10 @@ describe('pad host', () => {
     )
     expect(later.host.active()).toEqual([])
     expect([...((await getPad(later.db, padId))?.ydoc ?? [])]).toEqual([0, 0])
+    // Holding the close, it only answers: the guest learns of it when it comes back and calls.
+    await vi.waitFor(() => expect(ownerBrowser.hosted.size).toBe(1), SLOW)
+    guest = await openTab(guestBrowser)
+    await guest.host.resume()
     await vi.waitFor(() => expect(guest.s().notes[guestNote].pad?.state).toBe('closed'), SLOW)
   })
 

@@ -4,6 +4,10 @@
  * browsers from slot 0 up, idle ones from the top down), then dials every other slot and accepts
  * calls from them. Who may stay connected, and the handshake, are the session's business: the
  * mesh only hands over connections whose far end holds one of this pad's slots.
+ *
+ * Each dial to an empty slot costs a peer connection, ICE gathering on the free TURN service and a
+ * signaling message, so the rescans that look again are rare: a newcomer dials everyone as it
+ * registers, and rescans only heal what that missed.
  */
 import { TransportError, type Conn, type Host, type ShareTransport } from '../share/transport'
 import type { Wire } from './protocol'
@@ -21,8 +25,13 @@ export interface MeshOptions {
    * slot's id. It may be closed again soon after if the other browser dialed at the same time.
    */
   onConn: (c: Conn<Wire>, dialer: boolean) => void
-  /** How often to look for slots not yet connected; backs off to a minute while alone. */
+  /** The first wait between rescans while alone, growing to MAX_RESCAN_MS. */
   rescanMs?: number
+  /**
+   * False while this browser only answers (it holds a pad's close): it takes a slot and accepts
+   * calls but never dials. True if left out.
+   */
+  dials?: () => boolean
   now?: () => number
 }
 
@@ -46,12 +55,15 @@ export interface Mesh {
   subscribe(cb: () => void): () => void
 }
 
-/** The longest wait between rescans while alone. */
+/** The wait between rescans once connected, and the longest while alone. */
 const MAX_RESCAN_MS = 60_000
+/** The same for a browser that only serves the pad (it isn't open in any tab here). */
+const MAX_IDLE_RESCAN_MS = 5 * 60_000
 
 export function createMesh(o: MeshOptions): Mesh {
   const rescanMs = o.rescanMs ?? 10_000
   const now = o.now ?? Date.now
+  const dials = o.dials ?? (() => true)
   const n = o.slotIds.length
   const subs = new Set<() => void>()
   const notify = () => subs.forEach((cb) => cb())
@@ -218,7 +230,7 @@ export function createMesh(o: MeshOptions): Mesh {
       else if (got === null) takenAs = 'active'
     }
     const held = mine
-    if (held === null) return
+    if (held === null || !dials()) return
     await Promise.all(range(0, n).map((s) => (s === held ? null : dial(s))))
   }
 
@@ -242,14 +254,19 @@ export function createMesh(o: MeshOptions): Mesh {
     return scanning
   }
 
-  /** Next rescan: every rescanMs when connected; while alone, waits as long as it's been alone. */
+  /**
+   * Next rescan: a minute (five, idle) when connected; while alone, it waits as long as it's been
+   * alone, up to that. None while a slot is held and nothing is dialed: a lost slot is taken again
+   * at once (see hold).
+   */
   const schedule = () => {
     clearTimeout(timer)
-    if (!running) return
-    let delay = rescanMs
+    if (!running || (mine !== null && !dials())) return
+    const most = o.priority() === 'idle' ? MAX_IDLE_RESCAN_MS : MAX_RESCAN_MS
+    let delay = most
     if (conns.size === 0) {
       aloneSince ??= now()
-      delay = Math.min(MAX_RESCAN_MS, Math.max(rescanMs, now() - aloneSince))
+      delay = Math.min(most, Math.max(rescanMs, now() - aloneSince))
     } else aloneSince = null
     timer = setTimeout(() => void scan().catch(() => {}), delay)
   }

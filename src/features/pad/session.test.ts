@@ -497,6 +497,48 @@ describe('pad session', () => {
     expect(h.closed).toEqual([])
   })
 
+  it('a browser holding a close never dials, from the start or once it takes one', async () => {
+    const net = network()
+    /** Dials made by browser `who`, counted on a transport of its own. */
+    const counting = (on: Net, who: string) => {
+      const v = on.view(who)
+      const dials: string[] = []
+      const t: ShareTransport<Wire> = {
+        connect: v.t.connect,
+        async host(id, onConn) {
+          const h = await v.t.host(id, onConn)
+          return {
+            stop: h.stop,
+            onLost: h.onLost,
+            connect: (to, ms) => (dials.push(to), h.connect(to, ms)),
+          }
+        },
+      }
+      return { t, dials }
+    }
+    const msg = await signClose(owner.privateKey, S.padId, 1234)
+    const held = counting(net, 'h')
+    await peer(net, 'h', { doc: ownerDoc('old text'), close: msg, transport: held.t })
+    expect(held.dials).toEqual([])
+    const n = await peer(net, 'n')
+    await until(() => n.closed.length === 1, 'newcomer told')
+    await advance(60 * 60_000)
+    expect(held.dials).toEqual([])
+
+    // A live browser that takes a close stops dialing too.
+    const net2 = network()
+    const o = await peer(net2, 'o', { doc: ownerDoc('pad'), ownerKey: owner.privateKey })
+    const late = counting(net2, 'g')
+    const g = await peer(net2, 'g', { transport: late.t })
+    await until(() => live(g, 1), 'g live')
+    o.session.close(msg)
+    await until(() => g.closed.length === 1, 'g closed')
+    o.session.stop()
+    late.dials.length = 0
+    await advance(60 * 60_000)
+    expect(late.dials).toEqual([])
+  })
+
   it('the pad expires at its expiry time', async () => {
     vi.setSystemTime(new Date('2027-01-01T00:00:00Z'))
     const net = network()

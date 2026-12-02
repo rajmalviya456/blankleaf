@@ -92,6 +92,8 @@ export interface PadSession {
   subscribe(cb: () => void): () => void
   /** The owner closes the pad: spread the signed close to everyone and stop syncing. */
   close(msg: CloseMsg): void
+  /** Look for the others now rather than at the next rescan (this browser just turned active). */
+  rescan(): void
 }
 
 /** Each browser keeps at most 7 connections, so at most 8 browsers are connected at once. */
@@ -139,6 +141,8 @@ export function createPadSession(o: SessionOptions): PadSession {
     transport: o.transport,
     slotIds: secrets.slotIds,
     priority: o.priority,
+    // Holding a close (a tombstone), it only answers: whoever still has the pad calls it.
+    dials: () => !held && !expired,
     onConn: (c, dialer) => accept(c, dialer),
     now: o.now,
   })
@@ -648,6 +652,9 @@ export function createPadSession(o: SessionOptions): PadSession {
     close(msg) {
       if (held) return
       takeClose(msg, null)
+    },
+    rescan() {
+      if (running && !held && !expired) mesh.rescan()
     },
   }
 }

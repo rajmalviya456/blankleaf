@@ -9,12 +9,17 @@ const SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => `bpad-slot${i}`)
 const HI: Wire = { type: 'hi', v: 1, nonce: 'n' }
 
 /** What one browser's mesh handed over, and which of those connections are still open. */
-function browser(t: ShareTransport<Wire>, priority: () => Priority = () => 'active') {
+function browser(
+  t: ShareTransport<Wire>,
+  priority: () => Priority = () => 'active',
+  dials?: () => boolean,
+) {
   const seen: { c: Conn<Wire>; dialer: boolean; open: boolean }[] = []
   const mesh = createMesh({
     transport: t,
     slotIds: SLOTS,
     priority,
+    dials,
     onConn: (c, dialer) => {
       const entry = { c, dialer, open: true }
       seen.push(entry)
@@ -158,7 +163,7 @@ describe('pad mesh', () => {
     b.seen[0].c.close()
     await settle()
     expect(a.open()).toEqual([])
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(60_000)
     expect(a.open().length).toBe(1)
     expect(b.open().length).toBe(1)
   })
@@ -358,7 +363,8 @@ describe('pad mesh', () => {
     expect(a.open().length).toBe(before)
   })
 
-  it('backs off while alone, up to a minute, and rescans every 10 s once connected', async () => {
+  /** A transport that notes when each dial to `slot` (left empty) starts. */
+  function dialsTo(slot: number) {
     const plain = createMemoryTransport<Wire>()
     const dials: number[] = []
     const t: ShareTransport<Wire> = {
@@ -369,12 +375,17 @@ describe('pad mesh', () => {
           stop: h.stop,
           onLost: h.onLost,
           connect: (to, ms) => {
-            if (to === SLOTS[15]) dials.push(Date.now())
+            if (to === SLOTS[slot]) dials.push(Date.now())
             return h.connect(to, ms)
           },
         }
       },
     }
+    return { t, dials }
+  }
+
+  it('backs off while alone, up to a minute, and rescans every minute once connected', async () => {
+    const { t, dials } = dialsTo(15)
     const t0 = Date.now()
     const a = browser(t)
     await a.mesh.start()
@@ -384,12 +395,74 @@ describe('pad mesh', () => {
     expect(gaps[1]).toBe(10_000)
     for (let i = 2; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThanOrEqual(gaps[i - 1])
     expect(Math.max(...gaps)).toBe(60_000)
-    // Once someone is there, back to every 10 s.
+    // Once someone is there, every minute: a newcomer dials everyone, so rescans only heal.
     await squat(t, 4)
     await vi.advanceTimersByTimeAsync(60_000)
     dials.length = 0
-    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.advanceTimersByTimeAsync(180_000)
     expect(dials.length).toBe(3)
+  })
+
+  it('an idle browser backs off to five minutes, alone or connected', async () => {
+    const { t, dials } = dialsTo(0)
+    const t0 = Date.now()
+    const a = browser(t, () => 'idle')
+    await a.mesh.start()
+    expect(a.mesh.slot()).toBe(15)
+    await vi.advanceTimersByTimeAsync(30 * 60_000)
+    const gaps = dials.map((d, i) => d - (i ? dials[i - 1] : t0))
+    expect(Math.max(...gaps)).toBe(5 * 60_000)
+    await squat(t, 4)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    dials.length = 0
+    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    expect(dials.length).toBe(3)
+  })
+
+  it('turning active, a browser waiting at the idle pace looks again when asked', async () => {
+    const t = createMemoryTransport<Wire>()
+    let priority: Priority = 'idle'
+    const a = browser(t, () => priority)
+    await a.mesh.start()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    await squat(t, 3)
+    priority = 'active'
+    a.mesh.rescan()
+    await settle()
+    expect(a.open().map((s) => s.c.remoteId)).toEqual([SLOTS[3]])
+  })
+
+  it('a browser that only answers takes a slot and accepts calls, but never dials', async () => {
+    const plain = createMemoryTransport<Wire>()
+    let dialed = 0
+    const t: ShareTransport<Wire> = {
+      connect: plain.connect,
+      host: async (id, onConn) => {
+        const h = await plain.host(id, onConn)
+        return {
+          stop: h.stop,
+          onLost: h.onLost,
+          connect: (to, ms) => (dialed++, h.connect(to, ms)),
+        }
+      },
+    }
+    await squat(t, 0)
+    const quiet = browser(
+      t,
+      () => 'idle',
+      () => false,
+    )
+    await quiet.mesh.start()
+    expect(quiet.mesh.slot()).toBe(15)
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(dialed).toBe(0)
+    expect(quiet.seen).toEqual([])
+    // A newcomer (on a transport of its own, so its dials aren't counted) dials it; it answers.
+    const newcomer = browser(plain)
+    await newcomer.mesh.start()
+    await settle()
+    expect(quiet.open().map((s) => [s.c.remoteId, s.dialer])).toEqual([[SLOTS[1], false]])
+    expect(dialed).toBe(0)
   })
 
   it('tells subscribers when its slot changes', async () => {
