@@ -1,4 +1,6 @@
 /** Pieces of the pad session (session.ts) that don't need its state. */
+import * as decoding from 'lib0/decoding'
+import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
 import type { Awareness } from 'y-protocols/awareness'
 import { TransportError, type Conn } from '../share/transport'
@@ -174,6 +176,48 @@ export function hasMore(doc: Y.Doc, theirs: Map<number, number>): boolean {
   const ours = Y.decodeStateVector(Y.encodeStateVector(doc))
   for (const [client, clock] of theirs) if (clock > (ours.get(client) ?? 0)) return true
   return false
+}
+
+/**
+ * The most awareness clients (people) taken from one connection. A browser sends its own: one
+ * presence, two for a moment while tabs hand over; the rest would only fill memory and the list.
+ */
+export const MAX_CLIENTS_PER_CONN = 4
+
+/**
+ * An awareness update with only what may come over a connection that brought `known` already:
+ * changes to those, ones about `self`, and new clients while fewer than MAX_CLIENTS_PER_CONN are
+ * known. Null if nothing is left. Throws on a malformed update, as applying it would.
+ */
+export function capAwareness(
+  update: Uint8Array,
+  known: ReadonlySet<number>,
+  self: number,
+): Uint8Array | null {
+  const d = decoding.createDecoder(update)
+  const n = decoding.readVarUint(d)
+  const kept: [number, number, string][] = []
+  let count = known.size
+  for (let i = 0; i < n; i++) {
+    const id = decoding.readVarUint(d)
+    const clock = decoding.readVarUint(d)
+    const state = decoding.readVarString(d)
+    if (id === self || known.has(id)) kept.push([id, clock, state])
+    else if (state !== 'null' && count < MAX_CLIENTS_PER_CONN) {
+      count++
+      kept.push([id, clock, state])
+    }
+  }
+  if (!kept.length) return null
+  if (kept.length === n) return update
+  const e = encoding.createEncoder()
+  encoding.writeVarUint(e, kept.length)
+  for (const [id, clock, state] of kept) {
+    encoding.writeVarUint(e, id)
+    encoding.writeVarUint(e, clock)
+    encoding.writeVarString(e, state)
+  }
+  return encoding.toUint8Array(e)
 }
 
 const MAX_NAME_CHARS = 64

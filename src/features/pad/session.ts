@@ -33,6 +33,7 @@ import type { PadLinkParts } from './link'
 import { createMesh, type Priority } from './mesh'
 import { isInner, isWire, splitWire, type Inner, type Wire } from './protocol'
 import {
+  capAwareness,
   createSizeGuard,
   createWrongProofCounter,
   checkPadUpdate,
@@ -569,7 +570,7 @@ export function createPadSession(o: SessionOptions): PadSession {
   }
 
   const onAware = (l: Link, text: string) => {
-    let update: Uint8Array
+    let update: Uint8Array | null
     try {
       update = fromB64url(text)
     } catch {
@@ -577,7 +578,9 @@ export function createPadSession(o: SessionOptions): PadSession {
     }
     if (update.byteLength > MAX_AWARE_BYTES) return
     try {
-      applyAwarenessUpdate(awareness, update, l)
+      // A few people per connection; any more are left out.
+      update = capAwareness(update, l.clients, awareness.clientID)
+      if (update) applyAwarenessUpdate(awareness, update, l)
     } catch {
       drop(l, true)
     }

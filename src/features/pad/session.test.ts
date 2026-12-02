@@ -717,6 +717,37 @@ describe('pad session', () => {
     expect(a.session.peers().filter((p) => p.owner)).toEqual([])
   })
 
+  it('takes at most four people from one connection', async () => {
+    const net = network()
+    const a = await peer(net, 'a', { doc: ownerDoc('p') })
+    const r = await rogueJoin(net, 5)
+    await until(() => live(a, 1), 'joined')
+    /** An awareness update for clients `ids`, each with a state (null: gone). */
+    const aware = (entries: [id: number, clock: number, state: unknown][]) => {
+      const e = E.createEncoder()
+      E.writeVarUint(e, entries.length)
+      for (const [id, clock, state] of entries) {
+        E.writeVarUint(e, id)
+        E.writeVarUint(e, clock)
+        E.writeVarString(e, JSON.stringify(state))
+      }
+      return sealedWire(S, { type: 'aware', update: toB64url(E.toUint8Array(e)) })
+    }
+    const user = (i: number) => ({ user: { name: `p${i}`, color: '#000000' } })
+    const ids = Array.from({ length: 10 }, (_, i) => 9000 + i)
+    r.c.send(await aware(ids.map((id, i) => [id, 1, user(i)])))
+    await until(() => a.session.peers().length > 1, 'listed')
+    await settle()
+    expect(a.session.peers().map((p) => p.name)).toEqual(['a', 'p0', 'p1', 'p2', 'p3'])
+    expect(a.awareness.getStates().size).toBe(5)
+    // The ones it took can still change and go; a gone one makes room for another.
+    r.c.send(await aware([[9001, 2, { user: { name: 'renamed', color: '#000000' } }]]))
+    r.c.send(await aware([[9000, 2, null]]))
+    r.c.send(await aware([[9007, 1, user(7)]]))
+    await until(() => a.session.peers().some((p) => p.name === 'p7'), 'room for another')
+    expect(a.session.peers().map((p) => p.name)).toEqual(['a', 'p2', 'p3', 'p7', 'renamed'])
+  })
+
   it('a nonce reflected across two connections, or a reflected proof, gets nothing', async () => {
     const net = network()
     await peer(net, 'a', { doc: ownerDoc('secret') })
