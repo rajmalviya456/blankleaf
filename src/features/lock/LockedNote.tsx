@@ -16,7 +16,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type FormEvent,
+  type SubmitEvent,
 } from 'react'
 import { editorFontStack } from '../../domain/defaults'
 import { textStats, WORD_COUNT_LIMIT, type SelectionStats } from '../../lib/textStats'
@@ -336,7 +336,7 @@ export function LockedNote({ noteId }: { noteId: string }) {
       />
     )
 
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: SubmitEvent) => {
     e.preventDefault()
     const locked = getStore().getState().notes[noteId]?.locked
     if (!locked || !password || busy) return

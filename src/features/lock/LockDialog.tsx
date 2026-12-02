@@ -1,7 +1,7 @@
 /** Choose a password for a note. A centred dialog on laptops, a bottom sheet on phones. */
 import * as Dialog from '@radix-ui/react-dialog'
 import { LockKeyhole, TriangleAlert } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState, type SubmitEvent } from 'react'
 import { useStore } from 'zustand'
 import { displayTitle } from '../../domain/title'
 import { useAppStore } from '../../store/store'
@@ -37,7 +37,7 @@ function Form({ noteId }: { noteId: string }) {
   const mismatch = repeat.length > 0 && repeat !== password
   const ready = password.length >= PASSWORD_MIN && repeat === password && understood
 
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: SubmitEvent) => {
     e.preventDefault()
     if (!ready || busy) return
     setBusy(true)
