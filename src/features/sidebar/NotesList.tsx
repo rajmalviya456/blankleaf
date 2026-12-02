@@ -233,6 +233,17 @@ const NoteRow = memo(function NoteRow({
           <span dir="auto" title={title} className="min-w-0 flex-1 truncate text-fg">
             {title}
           </span>
+          {n.pad?.state === 'live' && (
+            <>
+              <span className="sr-only">, live pad</span>
+              <span
+                aria-hidden
+                className="shrink-0 rounded border border-accent px-1 text-ui-10.5 font-medium leading-[14px] text-accent forced-colors:border-current"
+              >
+                Live
+              </span>
+            </>
+          )}
           {inTab && (
             <span
               className="size-1.5 shrink-0 rounded-full bg-accent forced-color-adjust-none forced-colors:bg-current group-focus-within:invisible group-hover:invisible"

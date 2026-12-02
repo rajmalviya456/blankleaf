@@ -1,12 +1,23 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest'
 import { fillDisk } from '../../../tests/fullDisk'
 import { openDb } from '../../db/db'
 import { DEFAULT_SETTINGS } from '../../domain/defaults'
 import { registerStorage } from '../../store/dataReset'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
+import { __setLockIterations, LOCK_ITERATIONS, newLockKey, seal } from '../lock/lockCrypto'
 import { applyImport, exportAll, importFileList } from './actions'
-import { backupText, parseBackup, planImport } from './backup'
+import { backupText, buildBackup, parseBackup, planImport } from './backup'
 
 const messages = () => toastStore.getState().toasts.map((t) => t.msg)
 
@@ -164,5 +175,27 @@ describe('the words added to the spelling dictionary', () => {
       dictionary: ['ok', 5, 'a'.repeat(200), 'two words', ''],
     })
     expect(parseBackup(text).dictionary).toEqual(['ok'])
+  })
+})
+
+describe('a newer locked copy of a live pad note', () => {
+  beforeAll(() => __setLockIterations(1000))
+  afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+
+  it('is left out, so the pad keeps its text, and is counted as left out', async () => {
+    const store = initStore(createAppStore())
+    const s = store.getState
+    const id = s().newNote({ content: 'shared text' })
+    const pad = { id: 'p', role: 'owner', state: 'live' } as const
+    store.setState({ notes: { ...s().notes, [id]: { ...s().notes[id], pad } } })
+    const here = s().notes[id]
+    const locked = await seal(await newLockKey('pw', id), 'shared text')
+    const copy = { ...here, pad: undefined, content: '', locked, updatedAt: here.updatedAt + 1 }
+    const backup = parseBackup(JSON.stringify(buildBackup([copy], DEFAULT_SETTINGS, 1)))
+    const plan = planImport(s().notes, new Set(), backup)
+    expect(plan.update.map((n) => n.id)).toEqual([id])
+    expect(await applyImport(plan, false)).toEqual({ count: 0, livePadsKept: 1 })
+    expect(s().notes[id]).toMatchObject({ content: 'shared text', pad })
+    expect(s().notes[id].locked).toBeUndefined()
   })
 })

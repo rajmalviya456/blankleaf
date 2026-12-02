@@ -28,6 +28,13 @@ function importedMessage(
   return `Imported ${count} ${plural(count, 'note')}${where}.${restored}${tabs}`
 }
 
+/** Locked copies left out because the note is a live pad here: what to do to bring them in. */
+function livePadsKeptMessage(n: number): string {
+  return n === 1
+    ? '1 locked note wasn’t imported: it’s a live pad here. Stop the pad, then import again.'
+    : `${n} locked notes weren’t imported: they’re live pads here. Stop the pads, then import again.`
+}
+
 /** Whether a write failed because the disk is full: Dexie wraps the browser's own error. */
 function storageFull(e: unknown): boolean {
   for (let x = e, depth = 0; x && typeof x === 'object' && depth < 5; depth++) {
@@ -110,10 +117,12 @@ function Contents() {
       return importedMessage(count, trashed.length, closed.length, settingsToo)
     }
     try {
-      const count = await applyImport(plan, restoreDeleted, settingsToo)
+      const { count, livePadsKept } = await applyImport(plan, restoreDeleted, settingsToo)
       // Closed while it ran, the next backup may be showing now: that one stays open.
       if (importStore.getState().plan === plan) close()
-      toast(imported(count))
+      if (livePadsKept)
+        toast(`${imported(count)} ${livePadsKeptMessage(livePadsKept)}`, { tone: 'warn' })
+      else toast(imported(count))
     } catch (e) {
       // The notes come in first, then the backup's earlier versions are saved: that's what a
       // full disk stops. The notes are here, so it closes, saying what wasn't kept.

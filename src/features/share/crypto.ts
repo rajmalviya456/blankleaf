@@ -45,7 +45,7 @@ const subtle = () => globalThis.crypto.subtle
 /** Copy into a fresh ArrayBuffer-backed view (WebCrypto rejects views from other realms). */
 const buf = (b: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(b)
 
-function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+export function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
   let o = 0
   for (const p of parts) {
@@ -56,7 +56,7 @@ function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
 }
 
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
-function base32(bytes: Uint8Array): string {
+export function base32(bytes: Uint8Array): string {
   let bits = 0
   let value = 0
   let out = ''
@@ -72,7 +72,7 @@ function base32(bytes: Uint8Array): string {
   return out
 }
 
-async function hkdf(
+export async function hkdf(
   ikm: Uint8Array,
   info: string,
   bytes: number,
@@ -86,7 +86,7 @@ async function hkdf(
   return new Uint8Array(bits)
 }
 
-async function pbkdf2(password: string, salt: Uint8Array): Promise<Uint8Array> {
+export async function pbkdf2(password: string, salt: Uint8Array): Promise<Uint8Array> {
   const base = await subtle().importKey('raw', enc.encode(password), 'PBKDF2', false, [
     'deriveBits',
   ])

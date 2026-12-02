@@ -21,6 +21,7 @@ import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
 import { taskLabelAt } from '../checklist/taskToggle'
+import { TaskHint } from './taskHint'
 import { NOTE_HREF, remarkNoteLinks } from '../links/remarkNoteLinks'
 import { Diagram } from './Diagram'
 import { PreviewBoundary } from './PreviewBoundary'
@@ -130,6 +131,7 @@ const FENCE_LANGUAGES = { ...common, dockerfile, nginx, powershell }
 function TaskBox({ node: _node, ...props }: ComponentProps<'input'> & ExtraProps) {
   const offset = useContext(TaskItem)
   const tasks = useContext(Tasks)
+  const hint = useContext(TaskHint)
   // Show a tick at once: the rendered text catches up a moment later. Only until the text
   // changes (caught up, undone, a line gone above): from then on the box follows the text.
   const [ticked, setTicked] = useState<{ source: string; to: boolean } | null>(null)
@@ -139,7 +141,13 @@ function TaskBox({ node: _node, ...props }: ComponentProps<'input'> & ExtraProps
   const { source, onToggleTask } = tasks
   // Read-only (shared, printed and exported notes): still named by its item for screen readers.
   if (!onToggleTask)
-    return <input {...props} aria-label={taskLabelAt(source, offset) || 'Empty task'} />
+    return (
+      <input
+        {...props}
+        aria-label={taskLabelAt(source, offset) || 'Empty task'}
+        aria-describedby={hint ?? undefined}
+      />
+    )
   const checked = pending ? pending.to : !!props.checked
   return (
     <input

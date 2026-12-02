@@ -210,6 +210,7 @@ describe('big notes', () => {
       let closed = false
       c.onClose(() => (closed = true))
       return {
+        remoteId: c.remoteId,
         send(m) {
           freeAt = Math.max(freeAt, performance.now()) + JSON.stringify(m).length / bytesPerMs
           setTimeout(() => !closed && c.send(m), freeAt - performance.now())

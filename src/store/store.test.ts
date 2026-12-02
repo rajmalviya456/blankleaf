@@ -245,6 +245,28 @@ describe('app store: notes', () => {
     expect(s().session.openTabIds).toEqual([a, copy, b])
   })
 
+  it('duplicateNote makes a plain note, not a second member of the pad', () => {
+    const { store, s } = setup()
+    const a = filled(store, 'hello')
+    store.setState((st) => ({
+      notes: {
+        ...st.notes,
+        [a]: { ...st.notes[a], pad: { id: 'bpad-x', role: 'owner', state: 'live' } },
+      },
+    }))
+    const copy = s().duplicateNote(a)
+    expect(s().notes[a].pad).toBeDefined()
+    expect(s().notes[copy]).not.toHaveProperty('pad')
+  })
+
+  it('importNotes never adds a pad link to a note', () => {
+    const { store, s } = setup()
+    const pad = { id: 'bpad-x', role: 'guest', state: 'live' } as const
+    const src = filled(store)
+    s().importNotes([{ ...s().notes[src], id: 'imp', pad }])
+    expect(s().notes.imp).not.toHaveProperty('pad')
+  })
+
   it('liveNotesSorted puts pinned first, then most recently edited', () => {
     const { store, s } = setup()
     const a = filled(store, 'a')

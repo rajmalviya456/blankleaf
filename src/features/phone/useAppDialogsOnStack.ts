@@ -9,6 +9,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { getStore, useAppStore } from '../../store/store'
 import { importStore } from '../backup/importStore'
 import { shareStore } from '../share/shareStore'
+import { padStore } from '../pad/padStore'
 import { historyStore } from '../history/historyStore'
 import { tagsStore } from '../tags/tagsStore'
 import { lockStore } from '../lock/lockStore'
@@ -24,6 +25,8 @@ const CLOSE: Record<AppDialog, () => void> = {
   palette: () => getStore().getState().setUi({ paletteOpen: false }),
   unpin: () => getStore().getState().setUi({ unpinPromptId: null }),
   share: () => shareStore.getState().close(),
+  // Not while a pad is starting or stopping: it stays open (see padStore.close).
+  pad: () => padStore.getState().close(),
   import: () => importStore.getState().close(),
   history: () => historyStore.getState().close(),
   compare: () => compareStore.getState().close(),
@@ -50,6 +53,7 @@ export function useAppDialogsOnStack(): void {
     })),
   )
   const share = useStore(shareStore, (s) => s.dialogNoteId !== null)
+  const pad = useStore(padStore, (s) => s.dialog !== null)
   const importing = useStore(importStore, (s) => s.open)
   const history = useStore(historyStore, (s) => s.noteId !== null)
   const compare = useStore(compareStore, (s) => s.noteId !== null)
@@ -64,6 +68,7 @@ export function useAppDialogsOnStack(): void {
     palette: ui.paletteOpen,
     unpin: ui.unpinPromptId !== null,
     share,
+    pad,
     import: importing,
     history,
     compare,
@@ -94,7 +99,11 @@ export function useAppDialogsOnStack(): void {
   useEffect(() => {
     const unsubscribe = phoneStore.subscribe((s, prev) => {
       for (const o of prev.stack)
-        if (typeof o === 'object' && o.kind === 'app' && !onStack(s.stack, o.id)) CLOSE[o.id]()
+        if (typeof o === 'object' && o.kind === 'app' && !onStack(s.stack, o.id)) {
+          CLOSE[o.id]()
+          // A pad dialog busy starting or stopping didn't close: it keeps its place for Back.
+          if (o.id === 'pad' && padStore.getState().dialog) phoneStore.getState().open(entry('pad'))
+        }
     })
     // Turning the phone (to the laptop layout): the dialogs stay open there; only their entries
     // come off, once nothing here closes a dialog for it.

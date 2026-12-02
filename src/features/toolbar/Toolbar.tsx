@@ -1,13 +1,5 @@
 import type { StateCommand } from '@codemirror/state'
-import {
-  indentLess,
-  indentMore,
-  redo,
-  redoDepth,
-  toggleComment,
-  undo,
-  undoDepth,
-} from '@codemirror/commands'
+import { indentLess, indentMore, toggleComment } from '@codemirror/commands'
 import { openSearchPanel } from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
@@ -42,6 +34,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  Users,
   WrapText,
   type LucideIcon,
 } from 'lucide-react'
@@ -52,6 +45,8 @@ import { EDITOR_FONT_MAX, EDITOR_FONT_MIN } from '../../domain/defaults'
 import { exportNote } from '../backup/backupActions'
 import { exportNoteAs } from '../export/exportNote'
 import { getActiveView, noteForView, useActiveView, useActiveViewValue } from '../editor/activeView'
+import { editorRedo, editorRedoDepth, editorUndo, editorUndoDepth } from '../editor/undoCommands'
+import { PAD_ACTION_LABELS, padActionFor, padStore } from '../pad/padStore'
 import { printStore } from '../print/printStore'
 import { shareStore } from '../share/shareStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
@@ -225,9 +220,10 @@ function formatAsMarkdown(noteId: string, view: EditorView, format: (v: EditorVi
     action: {
       label: 'Undo',
       run: () => {
-        // The editor may have been recreated for the new format; its history carries over.
+        // The editor may have been recreated for the new format; its history carries over (a
+        // live pad's undo is the pad's own, which takes back only this person's edit).
         const v = getActiveView()
-        if (v && v.state.doc.eq(after) && undoDepth(v.state) > 0) undo(v)
+        if (v && v.state.doc.eq(after) && editorUndoDepth(v) > 0) editorUndo(v)
         if (was === 'auto') getStore().getState().setNoteMode(noteId, 'plain')
         else getStore().getState().setLanguage(noteId, was)
       },
@@ -407,12 +403,19 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
   const setSize = (n: number) => s().setNoteFontSize(noteId, n, false)
   const off = !view
   const listening = useStore(voiceStore, (v) => v.listening)
-  const canUndo = useActiveViewValue((v) => !!v && undoDepth(v.state) > 0) && !!view
-  const canRedo = useActiveViewValue((v) => !!v && redoDepth(v.state) > 0) && !!view
+  // A live pad note's undo is the pad's (only one's own edits), else CodeMirror's history.
+  const canUndo = useActiveViewValue((v) => !!v && editorUndoDepth(v) > 0) && !!view
+  const canRedo = useActiveViewValue((v) => !!v && editorRedoDepth(v) > 0) && !!view
   const language = useAppStore((s) => s.notes[noteId]?.language ?? 'auto')
+  // Start, stop or leave a live pad, by what this note is.
+  const padAction = useAppStore((s) => padActionFor(s.notes[noteId]))
   const bar = useRef<HTMLDivElement>(null)
   // Phones scroll their toolbar instead; on laptops the least used tools fold into More tools.
-  const fold = useFold(bar, compact ? 0 : 3, `${noteId} ${markdown} ${prose} ${language}`)
+  const fold = useFold(
+    bar,
+    compact ? 0 : 3,
+    `${noteId} ${markdown} ${prose} ${language} ${padAction}`,
+  )
 
   const tools = (
     <>
@@ -421,14 +424,14 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
         label="Undo"
         disabled={!canUndo}
         focusableWhenDisabled
-        onClick={() => view && undo(view)}
+        onClick={() => view && editorUndo(view)}
       />
       <Btn
         icon={Redo2}
         label="Redo"
         disabled={!canRedo}
         focusableWhenDisabled
-        onClick={() => view && redo(view)}
+        onClick={() => view && editorRedo(view)}
       />
       <Sep />
       {(markdown || prose) && <MarkdownGroup view={view} noteId={noteId} />}
@@ -511,6 +514,13 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
             label="Share via link…"
             onClick={() => shareStore.getState().open(noteId)}
           />
+          {padAction && (
+            <Btn
+              icon={Users}
+              label={PAD_ACTION_LABELS[padAction]}
+              onClick={() => padStore.getState().open(noteId, padAction)}
+            />
+          )}
           <Sep />
           <Btn icon={Trash2} label="Move to Trash" danger onClick={() => trashWithUndo(noteId)} />
         </>

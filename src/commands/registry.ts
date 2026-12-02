@@ -5,6 +5,12 @@
 import type { StoreApi } from 'zustand'
 import { exportAll, pickFilesToImport, saveNoteAsFile } from '../features/backup/backupActions'
 import { shareStore } from '../features/share/shareStore'
+import {
+  PAD_ACTION_LABELS,
+  padActionFor,
+  padStore,
+  type PadDialogMode,
+} from '../features/pad/padStore'
 import { trashWithUndo } from '../features/sidebar/trashWithUndo'
 import { exportNoteAs } from '../features/export/exportNote'
 import { downloadNotesZip } from '../features/export/downloadNotesZip'
@@ -244,6 +250,22 @@ export const COMMANDS: Command[] = [
       st(ctx).setUi({ paletteOpen: false })
     },
   },
+  ...(['start', 'stop', 'leave'] as const).map((mode: PadDialogMode): Command => ({
+    id: `pad.${mode}`,
+    title: PAD_ACTION_LABELS[mode],
+    section: 'Note',
+    keywords: ['live', 'pad', 'collaborate', 'together', 'interview', 'real-time'],
+    shortcuts: [],
+    when: (s) => {
+      const n = editingNote(s)
+      return !!n && padActionFor(n) === mode
+    },
+    run: (ctx) => {
+      const id = noteId(ctx)
+      if (id) padStore.getState().open(id, mode)
+      st(ctx).setUi({ paletteOpen: false })
+    },
+  })),
   {
     id: 'voice.toggle',
     title: 'Voice typing',

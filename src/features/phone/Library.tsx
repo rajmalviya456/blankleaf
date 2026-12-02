@@ -6,8 +6,10 @@ import {
   Settings as SettingsIcon,
   Share2,
   Sparkles,
+  Users,
 } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
+import { useOwnedPads } from '../pad/useOwnedPads'
 import { useCountdown } from '../share/countdown'
 import { useActiveShares } from '../share/useActiveShares'
 import { NotesList } from '../sidebar/NotesList'
@@ -40,15 +42,25 @@ function FooterRow({ icon, label, onClick }: { icon: ReactNode; label: string; o
 
 function SharingRow() {
   const shares = useActiveShares()
+  const pads = useOwnedPads()
   const { label } = useCountdown(shares[0]?.expiresAt ?? 0)
-  if (!shares.length) return null
-  const text =
-    shares.length === 1
+  if (!shares.length && !pads.length) return null
+  const sharing = !shares.length
+    ? null
+    : shares.length === 1
       ? `Sharing 1 note · ${label} left`
       : `Sharing ${shares.length} notes · next ends in ${label}`
+  const live = pads.length ? `${pads.length} live pad${pads.length === 1 ? '' : 's'}` : null
+  const text = [sharing, live].filter(Boolean).join(' · ')
   return (
     <FooterRow
-      icon={<Share2 size={18} className="text-accent" />}
+      icon={
+        shares.length ? (
+          <Share2 size={18} className="text-accent" />
+        ) : (
+          <Users size={18} className="text-accent" />
+        )
+      }
       label={text}
       onClick={() => phoneStore.getState().open('shares')}
     />

@@ -75,6 +75,8 @@ a link to a note that doesn't exist yet creates it, and each note shows which no
 ### Share and export
 
 - **Encrypted share links** that expire, with an optional password ([how it works](#sharing-a-note))
+- **Live pads**: write a note together in real time, browser to browser, with everyone's cursor
+  in view ([how it works](#live-pads))
 - **Export** to Markdown, HTML or Word, or print and save as PDF
 - **Download every note as files** in one .zip (.md, .txt, .py, …), to open in any app
 - **Send to Blankleaf** from the Android Share menu once installed, and open text and code files on a computer
@@ -107,8 +109,14 @@ Compare any version, or any two notes, side by side with every change marked:
 ## Privacy
 
 There is no backend. Notes are stored in your browser's IndexedDB and never leave your machine
-unless you export them or share one. Clearing site data for the page deletes them, so export a
-backup now and then.
+unless you export them, share one, make one a live pad or join someone else's. Clearing site data
+for the page deletes them, so export a backup now and then.
+
+A shared note or live pad goes straight from browser to browser, encrypted in the browser. A free
+public PeerJS server introduces the browsers to each other: it sees their peer ids and IP
+addresses, never a note, key or password. When two browsers can't connect directly, PeerJS's
+relay (TURN) may carry their traffic, still encrypted end to end. See
+[Sharing a note](#sharing-a-note) and [Live pads](#live-pads).
 
 ## Keyboard shortcuts
 
@@ -171,6 +179,48 @@ How it works, and what to know:
   data — still encrypted end to end, so the relay can't read it. If even that fails, the
   recipient is told to try another network.
 
+## Live pads
+
+A live pad is a note several people write in at once, each in their own Blankleaf: for an
+interview, a meeting's notes or a draft written together. Choose **Start live pad…** in the
+toolbar, a tab's or note's menu, or the palette:
+
+1. Pick when the link ends — **Never** (default), 1 hour, 2 hours, 1 day or 1 week.
+2. Add a password if you like (off by default; switched on, a random one is filled in).
+3. **Start live pad** — a ready-to-send message with the link (and the password, if set) is
+   copied.
+
+Whoever opens the link picks a name, types the password if there is one, and **Join**s: the pad
+becomes one of their notes, marked live. Everyone sees each other's text and cursors as they type,
+and the status bar says who's here. Undo takes back only your own edits. Each person's copy is
+saved in their browser like any other note.
+
+How it works, and what to know:
+
+- **Who can read it**: everyone with the link, and its password if it has one. Anyone you send
+  the link to can pass it on. Someone with the link can keep guessing the password on their own
+  computer, with no limit on tries. Each guess is deliberately slow, but a short password of your
+  own can still be guessed; the generated one can't. (In the join dialog, five wrong tries start
+  a cool-down, as for a shared note.)
+- **No server holds the pad.** It lives only in the browsers of the people in it, encrypted
+  between them (AES-256-GCM, key in the link's `#fragment`). A free public PeerJS server
+  introduces the browsers: it sees their peer ids and IP addresses, not the text, key or password.
+  When two browsers can't connect directly, PeerJS's relay (TURN) may carry the traffic, still
+  encrypted.
+- **Someone has to be online.** A browser that opens the pad gets it from anyone else in it; when
+  none of them has Blankleaf open, the pad can't be reached until one comes back. Edits made
+  offline sync when you reconnect.
+- **Up to 8 browsers** at once, and up to 5 MB.
+- **Stopping is final, but not a recall.** **Stop live pad…** (or moving the note to Trash, once
+  its Undo is gone) ends the pad for everyone, and so does its expiry. Copies people already have
+  stay with them, read-only, and a modified browser could ignore the stop. A guest can **Leave
+  pad…**; their copy stays.
+- **Someone with the link could keep the pad from working**, for example by taking the ids its
+  browsers use to find each other. If that happens, stop the pad and start a new one: the new
+  link has a new key.
+- The status bar's sharing indicator lists the live pads you started, to copy the message again
+  (without the password, which Blankleaf doesn't keep) or stop one.
+
 ## Tech stack
 
 [Vite](https://vite.dev) · [React 19](https://react.dev) · TypeScript ·
@@ -178,6 +228,7 @@ How it works, and what to know:
 [CodeMirror 6](https://codemirror.net) (editor) · [Tailwind CSS v4](https://tailwindcss.com) ·
 [Radix UI](https://www.radix-ui.com) · [cmdk](https://cmdk.paco.me) ·
 [dnd-kit](https://dndkit.com) · [PeerJS](https://peerjs.com) (sharing) ·
+[Yjs](https://yjs.dev) (live pads) ·
 [vite-plugin-pwa](https://vite-pwa-org.netlify.app). Tests: Vitest, Testing Library,
 Playwright + axe.
 
@@ -255,6 +306,7 @@ Icons are generated from `public/logo.svg` with `npm run icons`.
 - App design: [`docs/superpowers/specs/2026-11-16-blankleaf-design.md`](docs/superpowers/specs/2026-11-16-blankleaf-design.md)
 - Sharing design: [`docs/superpowers/specs/2026-11-17-share-by-link-design.md`](docs/superpowers/specs/2026-11-17-share-by-link-design.md)
 - Toolbar design: [`docs/superpowers/specs/2026-11-17-toolbar-design.md`](docs/superpowers/specs/2026-11-17-toolbar-design.md)
+- Live pads design: [`docs/superpowers/specs/2026-12-02-live-collaboration-design.md`](docs/superpowers/specs/2026-12-02-live-collaboration-design.md)
 - Implementation plans: [`docs/superpowers/plans/`](docs/superpowers/plans/)
 
 ## License

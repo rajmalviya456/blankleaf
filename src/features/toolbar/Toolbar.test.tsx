@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { EditorView } from '@codemirror/view'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
-import { createAppStore, initStore } from '../../store/store'
+import { createAppStore, getStore, initStore } from '../../store/store'
+import { padStore } from '../pad/padStore'
+import * as Y from 'yjs'
+import { servePad } from '../../../tests/pad'
+import { createPadDoc, padText } from '../pad/doc'
+import { setPadCollabLoader } from '../pad/padCollab'
 import { Editor } from '../editor/Editor'
 import { phoneStore } from '../phone/phoneStore'
 import { Toolbar } from './Toolbar'
@@ -27,6 +32,30 @@ function setup(content: string, markdown: boolean) {
 }
 
 describe('Toolbar', () => {
+  it('has a live pad button next to Share, naming what it does for this note', () => {
+    const { s, id } = setup('x', false)
+    const share = screen.getByRole('button', { name: 'Share via link…' })
+    const pad = screen.getByRole('button', { name: 'Start live pad…' })
+    expect(share.nextElementSibling).toBe(pad)
+    fireEvent.click(pad)
+    expect(padStore.getState().dialog).toEqual({ noteId: id, mode: 'start' })
+    act(() => {
+      padStore.getState().close()
+      const note = s().notes[id]
+      getStore().setState({
+        notes: { ...s().notes, [id]: { ...note, pad: { id: 'p', role: 'owner', state: 'live' } } },
+      })
+    })
+    expect(screen.getByRole('button', { name: 'Stop live pad…' })).toBeInTheDocument()
+    act(() => {
+      const note = s().notes[id]
+      getStore().setState({
+        notes: { ...s().notes, [id]: { ...note, pad: { id: 'p', role: 'guest', state: 'live' } } },
+      })
+    })
+    expect(screen.getByRole('button', { name: 'Leave pad…' })).toBeInTheDocument()
+  })
+
   it('keeps Move to Trash apart from the other note actions', () => {
     setup('x', false)
     const trash = screen.getByRole('button', { name: 'Move to Trash' })
@@ -184,6 +213,45 @@ describe('Toolbar', () => {
     await user.click(undoBtn())
     expect(undoBtn()).toHaveAttribute('aria-disabled', 'true')
     expect(redoBtn()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('on a live pad note, Undo takes back only my own edit and Redo comes back', async () => {
+    const user = userEvent.setup()
+    const store = initStore(createAppStore())
+    const id = store.getState().newNote({
+      content: 'middle',
+      pad: { id: 'p1', role: 'owner', state: 'live' },
+    })
+    const doc = createPadDoc({ content: 'middle', title: '', language: 'auto', mode: 'plain' })
+    const pad = servePad(store, id, doc)
+    try {
+      const utils = render(
+        <>
+          <Toolbar noteId={id} />
+          <Editor noteId={id} />
+        </>,
+      )
+      const view = EditorView.findFromDOM(
+        utils.container.querySelector('.cm-editor') as HTMLElement,
+      )!
+      await waitFor(() => expect(view.state.readOnly).toBe(false))
+      const undoBtn = () => screen.getByRole('button', { name: 'Undo' })
+      const redoBtn = () => screen.getByRole('button', { name: 'Redo' })
+      act(() => view.dispatch({ changes: { from: 0, insert: 'mine ' }, userEvent: 'input.type' }))
+      // Someone else's edit, arriving from the pad.
+      act(() => void Y.transact(doc, () => padText(doc).insert(11, ' theirs'), 'remote'))
+      expect(view.state.doc.toString()).toBe('mine middle theirs')
+      await waitFor(() => expect(undoBtn()).not.toHaveAttribute('aria-disabled'))
+      await user.click(undoBtn())
+      expect(view.state.doc.toString()).toBe('middle theirs')
+      // With nothing else typed, Redo is on at once.
+      await waitFor(() => expect(redoBtn()).not.toHaveAttribute('aria-disabled'))
+      await user.click(redoBtn())
+      expect(view.state.doc.toString()).toBe('mine middle theirs')
+    } finally {
+      pad.dispose()
+      setPadCollabLoader(null)
+    }
   })
 
   it('Undo and Redo keep keyboard focus once there’s nothing left to do', async () => {

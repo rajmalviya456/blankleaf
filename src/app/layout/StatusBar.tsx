@@ -27,6 +27,7 @@ import { LinkedFromMenu } from '../../features/links/LinkedFrom'
 import { shareStore } from '../../features/share/shareStore'
 import { historyStore } from '../../features/history/historyStore'
 import { SharesIndicator } from '../../features/share/SharesIndicator'
+import { PadStatusLoader } from '../../features/pad/PadUiLoader'
 import { isLargeDoc } from '../../domain/languages'
 import { toastUntilSaved } from '../../ui/toast'
 import { item as menuItem } from '../../features/toolbar/toolbarStyles'
@@ -414,6 +415,7 @@ export function StatusBar() {
     >
       {note && <NoteInfo note={note} />}
       <div className="ml-auto flex shrink-0 items-center gap-2 bg-bg-sunken pl-2">
+        {note && <PadStatusLoader key={note.id} noteId={note.id} />}
         <SharesIndicator />
         {note && <LinkedFromMenu noteId={note.id} />}
         {note && !note.locked && (

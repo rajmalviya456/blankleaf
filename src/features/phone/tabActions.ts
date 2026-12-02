@@ -11,9 +11,11 @@ import {
   Trash2,
   X,
   XCircle,
+  Users,
 } from 'lucide-react'
 import { exportNote } from '../backup/actions'
 import { shareStore } from '../share/shareStore'
+import { PAD_ACTION_LABELS, padActionFor, padStore, type PadDialogMode } from '../pad/padStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { requestCloseTab } from '../tabs/requestCloseTab'
 import { moveTabBy } from '../tabs/tabDragA11y'
@@ -21,6 +23,18 @@ import { canCloseOthers, canCloseToRight, tabMoveRange } from '../../store/selec
 import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
 import type { ActionItem } from './ActionSheet'
+
+/** Start, stop or leave the note's live pad, by what it is (nothing for a locked note). */
+function padItems(noteId: string, action: PadDialogMode | null): ActionItem[] {
+  if (!action) return []
+  return [
+    {
+      label: PAD_ACTION_LABELS[action],
+      icon: Users,
+      onSelect: () => padStore.getState().open(noteId, action),
+    },
+  ]
+}
 
 /** Everything the laptop's tab context menu offers, plus Move up/down for reordering by tap. */
 export function tabActionItems(noteId: string): ActionItem[] {
@@ -55,6 +69,7 @@ export function tabActionItems(noteId: string): ActionItem[] {
             onSelect: () => shareStore.getState().open(noteId),
           },
         ]),
+    ...padItems(noteId, padActionFor(note)),
     ...(note.locked
       ? []
       : [

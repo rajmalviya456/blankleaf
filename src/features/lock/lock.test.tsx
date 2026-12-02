@@ -26,13 +26,14 @@ import {
   type Persistence,
   type PersistenceOptions,
 } from '../../store/persistence'
-import { createAppStore, initStore } from '../../store/store'
+import { createAppStore, getStore, initStore } from '../../store/store'
 import { savingWorksAgain, toastStore } from '../../ui/toast'
 import { backupText, parseBackup } from '../backup/backup'
 import { searchNotes } from '../sidebar/search'
 import { phoneStore } from '../phone/phoneStore'
 import type { ShareHost } from '../share/host'
 import { setShareHost } from '../share/shareStore'
+import { padStore } from '../pad/padStore'
 import {
   __setLockIterations,
   LOCK_ITERATIONS,
@@ -475,7 +476,11 @@ describe('a storage problem while locking', () => {
   it('says so when a share link couldn’t be stopped, and stops it after a later save', async () => {
     const { s, id } = setup()
     const stop = vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(undefined)
-    setShareHost({ active: () => [{ id: 'link-1', noteId: id }], stop } as unknown as ShareHost)
+    setShareHost({
+      active: () => [{ id: 'link-1', noteId: id }],
+      refresh: async () => {},
+      stop,
+    } as unknown as ShareHost)
     try {
       render(<LockDialog />)
       await lockInDialog(id)
@@ -604,4 +609,71 @@ it('the lock dialog insists on a matching password and the warning', async () =>
   await user.click(button)
   await waitFor(() => expect(s().notes[id].locked).toBeDefined())
   vi.restoreAllMocks()
+})
+
+describe('a live pad note', () => {
+  const live = (role: 'owner' | 'guest') => ({ pad: { id: 'pad-1', role, state: 'live' as const } })
+  afterEach(() => padStore.setState({ dialog: null, busy: false }))
+
+  it('locking a live pad note asks to stop the pad first', async () => {
+    const { s, id } = setup(live('owner'))
+    const user = userEvent.setup()
+    render(<LockDialog />)
+    act(() => lockStore.getState().open(id))
+    const dialog = await screen.findByRole('dialog', { name: 'Lock with password' })
+    expect(dialog).toHaveAccessibleDescription(/^Stop the live pad first\./)
+    expect(within(dialog).queryByLabelText('Password')).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Lock note' })).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Stop live pad…' }))
+    expect(lockStore.getState().noteId).toBeNull()
+    expect(padStore.getState().dialog).toEqual({ noteId: id, mode: 'stop' })
+    expect(s().notes[id].locked).toBeUndefined()
+  })
+
+  it('a guest’s live copy asks to leave the pad first', async () => {
+    const { id } = setup(live('guest'))
+    const user = userEvent.setup()
+    render(<LockDialog />)
+    act(() => lockStore.getState().open(id))
+    const dialog = await screen.findByRole('dialog', { name: 'Lock with password' })
+    expect(dialog).toHaveAccessibleDescription(/^Leave the live pad first\./)
+    await user.click(within(dialog).getByRole('button', { name: 'Leave pad…' }))
+    expect(padStore.getState().dialog).toEqual({ noteId: id, mode: 'leave' })
+  })
+
+  it('the palette’s Lock asks the same, and the form comes back once the pad has stopped', async () => {
+    const { s, id } = setup(live('owner'))
+    render(<LockDialog />)
+    const lock = COMMANDS.find((c) => c.id === 'note.lock')!
+    act(() => lock.run({ store: getStore() }))
+    const dialog = await screen.findByRole('dialog', { name: 'Lock with password' })
+    expect(dialog).toHaveTextContent('Stop the live pad first.')
+    const ended = {
+      ...s().notes[id],
+      pad: { id: 'pad-1', role: 'owner' as const, state: 'closed' as const },
+    }
+    act(() => getStore().setState({ notes: { ...s().notes, [id]: ended } }))
+    expect(within(dialog).getByLabelText('Password')).toBeInTheDocument()
+  })
+
+  it('Stop takes you to the Stop live pad dialog, with focus in it', async () => {
+    const { id } = setup(live('owner'))
+    const user = userEvent.setup()
+    render(<App />)
+    act(() => lockStore.getState().open(id))
+    const dialog = await screen.findByRole('dialog', { name: 'Lock with password' })
+    await user.click(within(dialog).getByRole('button', { name: 'Stop live pad…' }))
+    const stop = await screen.findByRole('dialog', { name: /Stop/ })
+    await redrawn()
+    expect(screen.queryByRole('dialog', { name: 'Lock with password' })).toBeNull()
+    expect(stop).toContainElement(document.activeElement as HTMLElement)
+  })
+
+  it('lockNote refuses a live pad note, from anywhere', async () => {
+    const { s, id } = setup(live('owner'))
+    act(() => lockStore.getState().open(id))
+    await expect(lockNote(id, PASSWORD)).rejects.toThrow(/live pad/)
+    expect(s().notes[id].locked).toBeUndefined()
+    expect(s().notes[id].content).toBe(SECRET)
+  })
 })

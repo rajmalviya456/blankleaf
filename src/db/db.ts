@@ -5,6 +5,7 @@
  * `this.version(n).stores({...}).upgrade(tx => ...)` that transforms rows in place.
  */
 import Dexie, { type Table } from 'dexie'
+import type { CloseMsg } from '../features/pad/crypto'
 import type { Note, Session, Settings } from '../domain/types'
 
 export interface Meta {
@@ -23,6 +24,8 @@ export interface KvMap {
   backupKey: unknown
   /** This browser's id in the names of its files in the backup folder. */
   backupInstall: string
+  /** The name this browser shows in live pads (see features/pad). */
+  padName: string
 }
 
 export type KvKey = keyof KvMap
@@ -71,9 +74,37 @@ export interface VersionRow {
   content: string
 }
 
+/** A live pad this browser has joined or opened (see features/pad). */
+export interface PadRow {
+  /** The padId, derived from the link key. */
+  id: string
+  noteId: string
+  role: 'owner' | 'guest'
+  state: 'live' | 'closed' | 'left'
+  /** The link key, so the link can be shown again. */
+  key: Uint8Array
+  /** Expiry in epoch seconds, as carried in the link; 0 means never. */
+  exp: number
+  hasPassword: boolean
+  ownerPub: Uint8Array
+  /** Derived keys, so a rejoin needs no password. Non-extractable; stored by structured clone. */
+  roomKey: CryptoKey
+  proofKey: CryptoKey
+  /** The owner's signing key; only on the owner's browser. */
+  ownerKey?: CryptoKey
+  /** The owner's signed close, kept so this browser can keep answering with it. */
+  close?: CloseMsg
+  closedAt?: number
+  /** Encoded Yjs state. */
+  ydoc: Uint8Array
+  /** This browser's name in the pad. */
+  name: string
+  updatedAt: number
+}
+
 /** Kept from the app's former name (Notepadz): renaming it would orphan everyone's saved notes. */
 export const DB_NAME = 'notepadz'
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 export class BlankleafDB extends Dexie {
   notes!: Table<Note, string>
@@ -81,6 +112,7 @@ export class BlankleafDB extends Dexie {
   tombstones!: Table<Tombstone, string>
   shares!: Table<ShareRow, string>
   versions!: Table<VersionRow, number>
+  pads!: Table<PadRow, string>
 
   constructor(name: string) {
     super(name)
@@ -93,6 +125,8 @@ export class BlankleafDB extends Dexie {
     this.version(2).stores({ shares: '&id, expiresAt, noteId' })
     // v3 only adds version history; existing data is untouched.
     this.version(3).stores({ versions: '++id, noteId, [noteId+at]' })
+    // v4 only adds live pads; existing data is untouched.
+    this.version(4).stores({ pads: '&id, noteId, state' })
   }
 }
 

@@ -13,6 +13,7 @@ import { printStore } from '../print/printStore'
 import { tagsStore } from '../tags/tagsStore'
 import { lockStore } from '../lock/lockStore'
 import { shareStore } from '../share/shareStore'
+import { PAD_ACTION_LABELS, padActionFor, padStore } from '../pad/padStore'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { copyAllText, keepMovedFocus } from '../toolbar/toolbarStyles'
 import { refocus } from '../../ui/refocus'
@@ -34,6 +35,7 @@ export const STILL_PX = 5
 
 export function TabContextMenu({ note, onClose, children }: Props) {
   const wide = useIsWide()
+  const padAction = padActionFor(note)
   const [open, setOpen] = useState(false)
   // A hold that opened the menu and then moved picks the tab up: the menu goes as it lifts.
   useDndMonitor({
@@ -250,6 +252,14 @@ export function TabContextMenu({ note, onClose, children }: Props) {
           >
             Share via link…
           </ContextMenu.Item>
+          {padAction && (
+            <ContextMenu.Item
+              className={itemClass}
+              onSelect={() => padStore.getState().open(note.id, padAction)}
+            >
+              {PAD_ACTION_LABELS[padAction]}
+            </ContextMenu.Item>
+          )}
           <ContextMenu.Item
             className={itemClass}
             disabled={!!note.locked}

@@ -22,6 +22,9 @@ interface Before {
   sideLeft: string | null
 }
 
+/** The key of the toast with a trashed note's Undo: while it shows, the Undo window is open. */
+export const trashUndoKey = (id: string): string => `trash-undo:${id}`
+
 export function trashWithUndo(id: string): void {
   const s = getStore().getState()
   const note = s.notes[id]
@@ -38,6 +41,7 @@ export function trashWithUndo(id: string): void {
   }
   toast(`Moved “${displayTitle(note)}” to Trash`, {
     action: { label: 'Undo', run: () => undoTrash(id, before) },
+    key: trashUndoKey(id),
   })
 }
 

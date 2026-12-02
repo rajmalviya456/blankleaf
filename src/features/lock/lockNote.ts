@@ -58,6 +58,9 @@ export async function removeLeftovers(ids: string[]): Promise<Leftover[]> {
   if (db && todo.length) await deleteVersions(db, todo).catch((e) => failed('versions', e))
   const host = getShareHost()
   if (host) {
+    // Read from storage first: at start the host knows of no shares until its code has loaded
+    // and read them, and those would go on being served. Failing that, it's tried again later.
+    await host.refresh().catch((e: unknown) => failed('links', e))
     const stops = host
       .active()
       .filter((s) => todo.includes(s.noteId))
@@ -91,6 +94,11 @@ export async function lockNote(id: string, password: string): Promise<LockResult
     left: await removeLeftovers([id]),
   })
   if (current()?.locked) return already()
+  // Others edit a live pad note: it's stopped (or left) first, as the Lock dialog asks.
+  const refuseLivePad = () => {
+    if (current()?.pad?.state === 'live') throw new Error('A live pad note can’t be locked.')
+  }
+  refuseLivePad()
   const lock = await newLockKey(password, id)
   const note = current()
   if (note?.locked) return already()
@@ -103,6 +111,7 @@ export async function lockNote(id: string, password: string): Promise<LockResult
   const final = latest.content === note.content ? sealed : await seal(lock, latest.content)
   if (current()?.locked) return already()
   if (cancelled()) return nothing
+  refuseLivePad()
   // A title made from the text would give that text away, so only a typed one stays.
   getStore()
     .getState()

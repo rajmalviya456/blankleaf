@@ -242,6 +242,50 @@ describe('persistence', () => {
   })
 })
 
+describe('persistence write guard', () => {
+  it("doesn't save a note the guard holds back, nor count it as unsaved", async () => {
+    const { s, p } = setup()
+    const blocked = s().newNote()
+    const free = s().newNote()
+    p.setWriteGuard((id) => id !== blocked)
+    s().updateContent(blocked, 'not here')
+    s().updateContent(free, 'saved')
+    expect(p.hasPendingFor(blocked)).toBe(false)
+    await p.flush()
+    expect(await stored(blocked)).toBeUndefined()
+    expect(await stored(free)).toMatchObject({ content: 'saved' })
+  })
+
+  it('checks again when the write is due: a note held back by then is not written', async () => {
+    const { s, p } = setup({ contentDelay: 60_000 })
+    const id = s().newNote()
+    s().updateContent(id, 'queued')
+    let allow = true
+    p.setWriteGuard(() => allow)
+    allow = false
+    await p.flush()
+    expect(await stored(id)).toBeUndefined()
+    // Let go again, the next change is saved as usual.
+    allow = true
+    s().updateContent(id, 'now')
+    await p.flush()
+    expect(await stored(id)).toMatchObject({ content: 'now', rev: 1 })
+  })
+
+  it('still deletes a held-back note for good', async () => {
+    const { s, p } = setup()
+    const id = s().newNote()
+    s().updateContent(id, 'x')
+    await p.flush()
+    p.setWriteGuard(() => false)
+    s().trashNote(id)
+    s().purgeNote(id)
+    await p.flush()
+    expect(await stored(id)).toBeUndefined()
+    expect(await db.tombstones.get(id)).toBeTruthy()
+  })
+})
+
 describe('persistence journal', () => {
   beforeEach(() => localStorage.clear())
 

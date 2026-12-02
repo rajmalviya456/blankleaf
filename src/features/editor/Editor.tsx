@@ -1,6 +1,6 @@
 import CodeMirror, { ExternalChange, type ViewUpdate } from '@uiw/react-codemirror'
 import type { EditorView } from '@codemirror/view'
-import type { ChangeSpec, Extension } from '@codemirror/state'
+import { EditorState, type Extension, Transaction } from '@codemirror/state'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { isLargeDoc, languageMeta } from '../../domain/languages'
 import { detectStore } from './detectStore'
@@ -31,6 +31,17 @@ import {
 } from './activeView'
 import { rememberState, restoreHistory } from './historyCache'
 import { rememberRanges } from './selectedRanges'
+import { smallestEdit } from './smallestEdit'
+import { usePadCollab } from '../pad/padCollab'
+
+/**
+ * A read-only note takes no edits from the person: CodeMirror's read-only setting stops typing,
+ * but not commands that change the text themselves (ticking a box, a shortcut). Changes from
+ * outside (the note changed elsewhere, the pad's text arriving) carry no user event and go in.
+ */
+const refuseUserEdits = EditorState.transactionFilter.of((tr) =>
+  tr.docChanged && tr.annotation(Transaction.userEvent) !== undefined ? [] : tr,
+)
 
 /** Loads the CodeMirror language for a format (lazy). Null while loading or when large. */
 function useLanguageExtension(lang: LanguageId, large: boolean): Extension | null {
@@ -58,21 +69,6 @@ function useLiveMarkdown(enabled: boolean): Extension | null {
     }
   }, [enabled, ext])
   return enabled ? ext : null
-}
-
-/** The one edit from `before` to `after`: just what lies between their shared start and end. */
-function smallestEdit(before: string, after: string): ChangeSpec | null {
-  if (before === after) return null
-  const most = Math.min(before.length, after.length)
-  let start = 0
-  while (start < most && before.charCodeAt(start) === after.charCodeAt(start)) start++
-  let end = 0
-  while (
-    end < most - start &&
-    before.charCodeAt(before.length - 1 - end) === after.charCodeAt(after.length - 1 - end)
-  )
-    end++
-  return { from: start, to: before.length - end, insert: after.slice(start, after.length - end) }
 }
 
 /** While a note's format is 'auto', guess it from the content and save the guess. */
@@ -133,8 +129,16 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
   const large = isLargeDoc(content.length)
   const fontSize = useNoteFontSize(noteId)
   const font = useNoteFont(noteId)
+  // A live pad note is edited through its pad (features/pad): the pad's text, everyone's
+  // cursors, and an undo of one's own edits. Until the pad is running here it waits, read-only,
+  // so nothing typed meanwhile is lost. A guest's copy of a closed or left pad stays read-only.
+  const pad = useAppStore((s) => s.notes[noteId]?.pad)
+  const padLive = pad?.state === 'live'
+  const collab = usePadCollab(noteId, padLive)
+  const readOnly = (padLive && !collab) || (pad?.role === 'guest' && pad.state !== 'live')
   const base = useEditorExtensions({
     wrap,
+    collab,
     // Zen: just the words, no line numbers or highlighted line.
     settings: {
       ...settings,
@@ -163,13 +167,30 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
     if (live) ext.push(live)
     if (settings.typewriter) ext.push(typewriter)
     if (settings.focusMode) ext.push(focusMode)
+    if (readOnly) ext.push(refuseUserEdits)
     return langExt ? [...ext, langExt, calmSyntax] : ext
-  }, [base, links, spell, ruler, longOn, langExt, live, settings.typewriter, settings.focusMode])
+  }, [
+    base,
+    links,
+    spell,
+    ruler,
+    longOn,
+    langExt,
+    live,
+    settings.typewriter,
+    settings.focusMode,
+    readOnly,
+  ])
   useAutoDetect(noteId, lang, content)
   const scrollCleanup = useRef<() => void>(() => {})
   const viewRef = useRef<EditorView | null>(null)
-  // Undo history from this note's previous editor, if the text hasn't changed since.
-  const [initialState] = useState(() => restoreHistory(noteId, content))
+  // Undo history from this note's previous editor, if the text hasn't changed since. Not for a
+  // live pad, whose undo is the pad's.
+  const [initialState] = useState(() =>
+    getStore().getState().notes[noteId]?.pad?.state === 'live'
+      ? undefined
+      : restoreHistory(noteId, content),
+  )
   // CodeMirror would swap in the whole text whenever `value` changes, sending the cursor and
   // scroll back to the top: it gets the text it starts with, and later changes come in below.
   const [initialContent] = useState(content)
@@ -178,14 +199,15 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
   // A change made elsewhere (a box ticked in the preview, a version restored, another window)
   // goes in as just the part that changed, so the cursor, selection and scroll stay with the
   // words around them. The editor's own typing is in the store already: nothing to change.
+  // A live pad's text comes from the pad itself, through `collab`.
   useEffect(() => {
     const view = viewRef.current
     const next = getStore().getState().notes[noteId]?.content
-    if (!view || next === undefined) return
+    if (!view || next === undefined || collab) return
     const edit = smallestEdit(view.state.doc.toString(), next)
     // Marked as from outside, so it isn't saved back as typing.
     if (edit) view.dispatch({ changes: edit, annotations: ExternalChange.of(true) })
-  }, [noteId, content])
+  }, [noteId, content, collab])
 
   useEffect(() => {
     const view = viewRef.current
@@ -267,7 +289,17 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
     [side, noteId],
   )
 
-  const onChange = useCallback((value: string) => s().updateContent(noteId, value), [noteId])
+  // A live pad's text reaches the note from the pad (features/pad/noteMirror), never from here.
+  const bound = useRef(collab)
+  useEffect(() => {
+    bound.current = collab
+  }, [collab])
+  const onChange = useCallback(
+    (value: string) => {
+      if (!bound.current) s().updateContent(noteId, value)
+    },
+    [noteId],
+  )
 
   const onUpdate = useCallback(
     (u: ViewUpdate) => {
@@ -294,6 +326,7 @@ export function Editor({ noteId, side = false }: { noteId: string; side?: boolea
       onUpdate={onUpdate}
       onCreateEditor={onCreateEditor}
       extensions={extensions}
+      readOnly={readOnly}
       theme={calmEditorTheme}
       basicSetup={false}
       height="100%"

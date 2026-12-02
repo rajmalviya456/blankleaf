@@ -37,6 +37,11 @@ interface ToastState {
 
 let nextId = 1
 const MAX_TOASTS = 4
+/**
+ * How long a toast with an action shows: the Undo window after a move to Trash (a live pad
+ * trashed then closes when it ends, see closePadsOfTrashedNotes).
+ */
+export const TRASH_UNDO_MS = 8000
 
 export const toastStore = createStore<ToastState>()((set, get) => ({
   toasts: [],
@@ -75,7 +80,7 @@ export function toast(msg: string, opts: ToastOptions = {}): number {
     msg,
     tone: opts.tone ?? 'info',
     action: opts.action,
-    durationMs: opts.durationMs ?? (opts.action ? 8000 : 4000),
+    durationMs: opts.durationMs ?? (opts.action ? TRASH_UNDO_MS : 4000),
     key: opts.key,
   })
 }

@@ -55,18 +55,36 @@ test('startup code leaves out editor features the app doesn’t use', async ({ p
   expect(code).not.toContain('cm-lintRange')
 })
 
-test('the code needed to start stays small', () => {
-  // Everything index.html loads before the app can run, compressed as servers send it.
+/** Everything index.html loads before the app can run. */
+function startupFiles(): string[] {
   const html = readFileSync('dist/index.html', 'utf8')
-  const files = new Set(
-    [...html.matchAll(/(?:src|href)="\/blankleaf\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]),
-  )
-  const kb = [...files].reduce((n, f) => n + gzipSync(readFileSync(`dist/${f}`)).length, 0) / 1024
-  // About 330 KB now. Raise this only on purpose.
+  return [
+    ...new Set(
+      [...html.matchAll(/(?:src|href)="\/blankleaf\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]),
+    ),
+  ]
+}
+
+const startupCode = () => startupFiles().map((f) => readFileSync(`dist/${f}`, 'utf8'))
+
+test('the code needed to start stays small', () => {
+  // Compressed as servers send it.
+  const files = startupFiles()
+  const kb = files.reduce((n, f) => n + gzipSync(readFileSync(`dist/${f}`)).length, 0) / 1024
+  console.log(`Start-up code: ${kb.toFixed(2)} KB gzipped`)
+  // About 357 KB now. Raise this only on purpose.
   expect(kb).toBeLessThan(360)
   // Libraries come in their own files, so an update doesn't download them again.
-  for (const lib of ['react', 'dexie'])
-    expect([...files].some((f) => f.includes(`/${lib}-`))).toBe(true)
+  for (const lib of ['react', 'dexie']) expect(files.some((f) => f.includes(`/${lib}-`))).toBe(true)
+})
+
+test('live pad code is not part of start-up', () => {
+  // Yjs, its CodeMirror binding, the pad protocol and PeerJS load only for a pad or a share
+  // (live pads spec §7.6). Markers found in their built code: '0.peerjs.com' is PeerJS's server;
+  // 'y-codemirror' survives minification today, but a minifier could drop it.
+  const code = startupCode().join('\n')
+  for (const s of ['y-codemirror', 'yjs', 'bpad-', 'blankleaf-pad-v1', '0.peerjs.com'])
+    expect(code).not.toContain(s)
 })
 
 test('a first visit paints the welcome note’s opening at once; a returning one paints a blank page', async ({

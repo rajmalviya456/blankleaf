@@ -9,12 +9,14 @@ import {
   Share2,
   Tag,
   Trash2,
+  Users,
 } from 'lucide-react'
 import { useRef } from 'react'
 import type { Note } from '../../domain/types'
 import { exportNote } from '../backup/backupActions'
 import { tagsStore } from '../tags/tagsStore'
 import { shareStore } from '../share/shareStore'
+import { PAD_ACTION_LABELS, padActionFor, padStore } from '../pad/padStore'
 import { historyStore } from '../history/historyStore'
 import { useTapToOpen } from '../toolbar/toolbarStyles'
 import { getStore } from '../../store/store'
@@ -44,6 +46,7 @@ export function NoteRowMenu({
   onOpenChange(open: boolean): void
 }) {
   const afterTrash = useRef<HTMLElement | null>(null)
+  const padAction = padActionFor(note)
   // A finger opens it on a tap, so a scroll that starts on ⋯ just scrolls the list. On a phone,
   // Back closes the menu, not the Library under it, as Escape does.
   const { trigger } = useTapToOpen({ open, onOpenChange })
@@ -91,6 +94,14 @@ export function NoteRowMenu({
               >
                 <Share2 size={16} aria-hidden /> Share via link…
               </DropdownMenu.Item>
+              {padAction && (
+                <DropdownMenu.Item
+                  className={item}
+                  onSelect={() => padStore.getState().open(note.id, padAction)}
+                >
+                  <Users size={16} aria-hidden /> {PAD_ACTION_LABELS[padAction]}
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Item className={item} onSelect={() => exportNote(note.id)}>
                 <Download size={16} aria-hidden /> Download
               </DropdownMenu.Item>

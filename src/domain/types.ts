@@ -52,6 +52,16 @@ export interface LockedContent {
   origin: string
 }
 
+/** A note's link to a live pad (see features/pad). Absent on a plain note. */
+export interface NotePad {
+  id: string
+  role: 'owner' | 'guest'
+  state: 'live' | 'closed' | 'left'
+  endedAt?: number
+  /** A closed pad that reached its expiry, rather than one its owner stopped. */
+  expired?: true
+}
+
 export interface Note {
   id: string
   /** Explicit name; null means "derive from first line" (see displayTitle). */
@@ -81,6 +91,8 @@ export interface Note {
   phoneFontSize?: number
   /** This note's editor font, when it differs from Settings. */
   font?: EditorFont
+  /** Set when the note is a live pad. Never copied by a duplicate, and dropped on import. */
+  pad?: NotePad
   /** Set when the note is password-locked; `content` is then empty. */
   locked?: LockedContent
   pinned: boolean

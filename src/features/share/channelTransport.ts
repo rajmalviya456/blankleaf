@@ -1,9 +1,18 @@
-import { ConnHandlers, TransportError, type Conn, type ShareTransport } from './transport'
+import type { Message } from './protocol'
+import {
+  ConnHandlers,
+  TransportError,
+  anonymousId,
+  LostSignal,
+  type Conn,
+  type Host,
+  type TestTransport,
+} from './transport'
 
 type Envelope =
   | { k: 'probe'; peerId: string; probe: string }
   | { k: 'taken'; probe: string }
-  | { k: 'open'; peerId: string; connId: string }
+  | { k: 'open'; peerId: string; connId: string; from: string }
   | { k: 'accept'; connId: string }
   | { k: 'msg'; connId: string; to: 'host' | 'client'; payload: unknown }
   | { k: 'close'; connId: string }
@@ -11,15 +20,31 @@ type Envelope =
 /**
  * BroadcastChannel transport: lets two tabs of the same origin talk without a network.
  * Used for end-to-end tests (enabled with a localStorage flag, see pickTransport).
+ * Like BroadcastChannel itself, one instance can't reach ids it hosts itself.
  */
-export function createChannelTransport(name = 'blankleaf-share-test'): ShareTransport {
+export function createChannelTransport<Out = Message>(
+  name = 'blankleaf-share-test',
+): TestTransport<Out> {
+  type Hosted = {
+    lost: LostSignal
+    onConn: (c: Conn<Out>) => void
+    conns: Map<string, ConnHandlers>
+    /** Connections this host dialed, closed when it stops. */
+    dialed: Map<string, ConnHandlers>
+  }
   const ch = new BroadcastChannel(name)
-  const hosted = new Map<string, { onConn: (c: Conn) => void; conns: Map<string, ConnHandlers> }>()
+  const hosted = new Map<string, Hosted>()
   const clients = new Map<string, ConnHandlers>()
   const waiters = new Map<string, () => void>()
   const post = (e: Envelope) => ch.postMessage(e)
 
-  const makeConn = (connId: string, h: ConnHandlers, to: 'host' | 'client'): Conn => ({
+  const makeConn = (
+    connId: string,
+    h: ConnHandlers,
+    to: 'host' | 'client',
+    remoteId: string,
+  ): Conn<Out> => ({
+    remoteId,
     send: (payload) => {
       if (!h.closed) post({ k: 'msg', connId, to, payload })
     },
@@ -46,7 +71,7 @@ export function createChannelTransport(name = 'blankleaf-share-test'): ShareTran
         const h = new ConnHandlers()
         host.conns.set(e.connId, h)
         post({ k: 'accept', connId: e.connId })
-        host.onConn(makeConn(e.connId, h, 'client'))
+        host.onConn(makeConn(e.connId, h, 'client', e.from))
         break
       }
       case 'accept':
@@ -77,6 +102,33 @@ export function createChannelTransport(name = 'blankleaf-share-test'): ShareTran
       })
     })
 
+  /** Dial `peerId` as `from`; `owner` is the dialer's own host, if it hosts one. */
+  const dial = async (
+    from: string,
+    peerId: string,
+    timeoutMs: number,
+    owner?: Hosted,
+  ): Promise<Conn<Out>> => {
+    const connId = crypto.randomUUID()
+    const h = new ConnHandlers()
+    clients.set(connId, h)
+    const accepted = waitFor(connId, timeoutMs)
+    post({ k: 'open', peerId, connId, from })
+    if (!(await accepted)) {
+      clients.delete(connId)
+      throw new TransportError('offline')
+    }
+    const conn = makeConn(connId, h, 'host', peerId)
+    if (owner) {
+      if (hosted.get(from) !== owner) {
+        conn.close()
+        throw new TransportError('unavailable')
+      }
+      owner.dialed.set(connId, h)
+    }
+    return conn
+  }
+
   return {
     async host(peerId, onConn) {
       if (hosted.has(peerId)) throw new TransportError('taken')
@@ -84,30 +136,34 @@ export function createChannelTransport(name = 'blankleaf-share-test'): ShareTran
       const answered = waitFor(probe, 100)
       post({ k: 'probe', peerId, probe })
       if (await answered) throw new TransportError('taken')
-      const entry = { onConn, conns: new Map<string, ConnHandlers>() }
+      const entry: Hosted = { onConn, conns: new Map(), dialed: new Map(), lost: new LostSignal() }
       hosted.set(peerId, entry)
-      return {
+      let stopped = false
+      const host: Host<Out> = {
+        onLost: entry.lost.on,
         stop() {
-          if (hosted.get(peerId) !== entry) return
-          hosted.delete(peerId)
-          for (const [connId, h] of entry.conns) {
+          if (stopped) return
+          stopped = true
+          entry.lost.cancel()
+          if (hosted.get(peerId) === entry) hosted.delete(peerId)
+          for (const [connId, h] of [...entry.conns, ...entry.dialed]) {
             post({ k: 'close', connId })
             h.fireClose()
           }
         },
+        async connect(target, timeoutMs = 3000) {
+          if (hosted.get(peerId) !== entry) throw new TransportError('unavailable')
+          return dial(peerId, target, timeoutMs, entry)
+        },
       }
+      return host
     },
-    async connect(peerId, timeoutMs = 3000) {
-      const connId = crypto.randomUUID()
-      const h = new ConnHandlers()
-      clients.set(connId, h)
-      const accepted = waitFor(connId, timeoutMs)
-      post({ k: 'open', peerId, connId })
-      if (!(await accepted)) {
-        clients.delete(connId)
-        throw new TransportError('offline')
-      }
-      return makeConn(connId, h, 'host')
+    connect: (peerId, timeoutMs = 3000) => dial(anonymousId(), peerId, timeoutMs),
+    evict(peerId) {
+      const entry = hosted.get(peerId)
+      if (!entry) return
+      hosted.delete(peerId)
+      queueMicrotask(() => entry.lost.fire())
     },
   }
 }

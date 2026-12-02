@@ -1,7 +1,7 @@
 import { defaultKeymap, history, redo, undo } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { forceParsing } from '@codemirror/language'
-import { EditorSelection, EditorState } from '@codemirror/state'
+import { EditorSelection, EditorState, StateEffect } from '@codemirror/state'
 import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
 import { afterEach, describe, expect, it } from 'vitest'
 import { digitShortcut, MARKDOWN_SHORTCUTS, markdownKeys, shortcutText } from './markdownKeys'
@@ -143,6 +143,15 @@ describe('the digit keys on other keyboard layouts', () => {
 })
 
 describe('Mod-Enter ticks tasks', () => {
+  it('leaves the tasks of a read-only note as they are, by key or run from elsewhere', () => {
+    const v = editor('- [ ] milk', 8)
+    v.dispatch({ effects: StateEffect.appendConfig.of(EditorState.readOnly.of(true)) })
+    press(v, 'Enter')
+    // The command itself, as the toolbar or palette runs it.
+    expect(runKey(v, 'Mod-Enter')).toBe(false)
+    expect(v.state.doc.toString()).toBe('- [ ] milk')
+  })
+
   it('ticks the task on the cursor’s line, and again unticks it, one undo step each', () => {
     const v = editor('- [ ] milk\n- [ ] eggs', 8)
     expect(press(v, 'Enter')).toBe(true)
