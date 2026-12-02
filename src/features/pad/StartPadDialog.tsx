@@ -103,10 +103,11 @@ function Started({
           />
         </div>
       )}
-      {/* The same line all along, so each change in it is read out. */}
+      {/* The same line all along, so each change in it is read out. A line high while it's
+          empty: Done doesn't move down under the pointer when the copy is said. */}
       <div
         role="status"
-        className={`flex items-center gap-1 text-ui-12 ${said?.ok ? 'text-ok' : 'text-warn'}`}
+        className={`flex min-h-[1lh] items-center gap-1 text-ui-12 ${said?.ok ? 'text-ok' : 'text-warn'}`}
       >
         {said && (
           <>

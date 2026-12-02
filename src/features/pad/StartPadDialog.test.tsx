@@ -262,6 +262,21 @@ describe('StartPadDialog', () => {
     })
   }, 15_000)
 
+  it('keeps a line for what was copied, so Done doesn’t move when it’s said', async () => {
+    const t = setup()
+    fakeHost(t.store)
+    t.open()
+    const dialog = await startDialog()
+    await t.user.click(within(dialog).getByRole('button', { name: /^start live pad$/i }))
+    const done = await within(dialog).findByRole('button', { name: 'Done' })
+    const said = within(dialog).getByRole('status')
+    // Said a moment after the view appears: the line is there, one line high, before that.
+    expect(said).toBeEmptyDOMElement()
+    expect(said).toHaveClass('min-h-[1lh]')
+    expect(await within(dialog).findByText(/message copied/i)).toBeVisible()
+    expect(done).toBeInTheDocument()
+  })
+
   it('says why a pad couldn’t start', async () => {
     const t = setup()
     fakeHost(t.store, {
