@@ -8,7 +8,7 @@ import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions } from '../../db/versionsRepo'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import { registerStorage } from '../../store/dataReset'
-import { createAppStore, initStore } from '../../store/store'
+import { createAppStore, getStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import * as actions from './actions'
 import { exportAll, exportNote, importFileList } from './actions'
@@ -65,6 +65,33 @@ describe('importing files', () => {
     expect(s().notes[a].content).toBe('from backup')
     expect(s().notes[extra.id].content).toBe('brand new')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('leaves out a locked copy of a live pad note, and says why', async () => {
+    const { s, a, user } = setup()
+    const pad = { id: 'p', role: 'guest', state: 'live' } as const
+    getStore().setState({ notes: { ...s().notes, [a]: { ...s().notes[a], pad } } })
+    const locked = { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1000, origin: a } as const
+    const copy = {
+      ...s().notes[a],
+      pad: undefined,
+      content: '',
+      locked,
+      updatedAt: s().notes[a].updatedAt + 1000,
+    }
+    const extra = { ...newNoteDraft(5, DEFAULT_SETTINGS), content: 'brand new' }
+    const backup = buildBackup([copy, extra], DEFAULT_SETTINGS, 1)
+    await act(() => importFileList([file('blankleaf-backup.json', JSON.stringify(backup))]))
+    const dialog = await screen.findByRole('dialog', { name: /import/i })
+    await user.click(within(dialog).getByRole('button', { name: /^import$/i }))
+    expect(s().notes[a]).toMatchObject({ content: 'existing note', pad })
+    expect(s().notes[a].locked).toBeUndefined()
+    expect(toastStore.getState().toasts.map((t) => [t.msg, t.tone])).toEqual([
+      [
+        'Imported 1 note. 1 locked note wasn’t imported: it’s a live pad here. Stop the pad, then import again.',
+        'warn',
+      ],
+    ])
   })
 
   it('only restores notes deleted here when asked', async () => {

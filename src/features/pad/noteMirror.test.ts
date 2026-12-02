@@ -112,4 +112,18 @@ describe('mirrorPad', () => {
     padText(doc).insert(0, 'zzz')
     expect(store.getState().notes[id].content).toBe('b')
   })
+
+  it('a locked copy taking the note’s place (an import) never empties the pad', () => {
+    const { store, id, doc, note } = setup('shared text')
+    const n = note()
+    store.getState().importNotes([
+      {
+        ...n,
+        content: '',
+        locked: { v: 1, salt: 's', iv: 'i', data: 'd', iterations: 1, origin: id },
+        updatedAt: n.updatedAt + 1,
+      },
+    ])
+    expect(padText(doc).toString()).toBe('shared text')
+  })
 })

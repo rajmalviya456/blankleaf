@@ -2,6 +2,7 @@ import { OPENABLE_EXTENSIONS } from '../../domain/languages'
 /** User-facing backup actions: export all, export one note, import files. */
 import { deleteVersions, importVersions, keepVersion } from '../../db/versionsRepo'
 import { mergeSettings } from '../../domain/defaults'
+import type { Note } from '../../domain/types'
 import { lastEdited } from '../../domain/edited'
 import { scrubJournals } from '../../store/journal'
 import { forgetState } from '../editor/historyCache'
@@ -251,6 +252,13 @@ export async function unlockImport(password: string): Promise<boolean> {
 /** Tombstones handed to importFileList, kept for the backup shown waiting for its password. */
 let pendingTombstones: Set<string> | undefined
 
+export interface ImportResult {
+  /** Notes that came in. */
+  count: number
+  /** Locked copies left out because the note is a live pad here (see applyImport). */
+  livePadsKept: number
+}
+
 /**
  * Apply a confirmed import plan to the store; persistence writes it to IndexedDB. The backup's
  * settings replace the ones here only with `restoreSettings`.
@@ -259,11 +267,16 @@ export async function applyImport(
   plan: ImportPlan,
   restoreDeleted: boolean,
   restoreSettings = false,
-): Promise<number> {
+): Promise<ImportResult> {
   const planned = [...plan.add, ...plan.update, ...(restoreDeleted ? plan.deletedRestorable : [])]
   // The dialog may have stayed open while notes were edited: never replace newer text.
   const now = getStore().getState().notes
-  const incoming = planned.filter((n) => !now[n.id] || n.updatedAt > now[n.id].updatedAt)
+  const newer = planned.filter((n) => !now[n.id] || n.updatedAt > now[n.id].updatedAt)
+  // Others edit a live pad note, so it can't be locked (locking here asks to stop the pad first):
+  // a locked copy of one is left out, or its empty text would empty the pad for everyone.
+  const livePadLocked = (n: Note) => !!n.locked && now[n.id]?.pad?.state === 'live'
+  const incoming = newer.filter((n) => !livePadLocked(n))
+  const livePadsKept = newer.length - incoming.length
   // Notes this import locks: like locking one here, every readable copy kept of it must go.
   const newlyLocked = incoming.filter((n) => n.locked && now[n.id] && !now[n.id].locked)
   getStore().getState().importNotes(incoming)
@@ -319,7 +332,7 @@ export async function applyImport(
   }
   // Dated by when it was written, among the backup's own versions.
   if (db) for (const n of replaced) await keepVersion(db, n.id, n.content, lastEdited(n))
-  return incoming.length
+  return { count: incoming.length, livePadsKept }
 }
 
 /** Open the OS file picker for import. */

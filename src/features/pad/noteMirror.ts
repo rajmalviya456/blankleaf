@@ -66,6 +66,9 @@ export function mirrorPad(doc: Y.Doc, store: StoreApi<AppStore>, noteId: string)
   }
 
   const toPad = (n: Note, before: Note) => {
+    // A locked note's content is empty: never take that for its text (a live pad can't be
+    // locked; this guards anything that would lock it anyway, as an import could).
+    if (n.locked) return
     const snap = snapshotOf(doc)
     const title = titleOf(n)
     // Only text the note changed itself: one the pad wrote is equal already.
