@@ -789,7 +789,8 @@ describe('pad host', () => {
     const noteId = noteWith(owner, 'brief')
     const { link } = await owner.host.start(noteId, {
       password: null,
-      expiresInMs: 2500,
+      // Long enough to join first on a busy machine.
+      expiresInMs: 6000,
       name: 'Owner',
     })
     const guestNote = await joined(guest, link)

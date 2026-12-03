@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as E from 'lib0/encoding'
 import * as Y from 'yjs'
+import { cryptoPending } from '../../../tests/cryptoIdle'
 import { toB64url } from '../share/b64'
 import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from '../share/crypto'
 import { createMemoryTransport } from '../share/memoryTransport'
@@ -197,8 +198,18 @@ type TestPeer = Awaited<ReturnType<typeof peer>>
 const ownerDoc = (content: string) =>
   createPadDoc({ content, title: 'Pad', language: 'auto', mode: 'plain' })
 
-/** One real turn of the event loop, so WebCrypto work can finish while timers are fake. */
-const tick = () => new Promise<void>((resolve) => realSetImmediate(resolve))
+const turn = () => new Promise<void>((resolve) => realSetImmediate(resolve))
+
+/**
+ * A real turn of the event loop, and as many more as the WebCrypto calls under way need, while
+ * timers are fake. Returns whether there were any.
+ */
+async function tick(): Promise<boolean> {
+  await turn()
+  if (!cryptoPending()) return false
+  while (cryptoPending()) await turn()
+  return true
+}
 
 async function until(cond: () => boolean, what = 'condition') {
   for (let i = 0; i < 20_000; i++) {
@@ -211,9 +222,10 @@ async function until(cond: () => boolean, what = 'condition') {
 
 /** Let everything in flight land without moving the clock. */
 async function settle(rounds = 200) {
-  for (let i = 0; i < rounds; i++) {
+  // So many rounds in a row with nothing going on: one call's answer often leads to another.
+  for (let quiet = 0; quiet < rounds; quiet++) {
     await vi.advanceTimersByTimeAsync(0)
-    await tick()
+    if (await tick()) quiet = -1
   }
 }
 

@@ -12,10 +12,7 @@ import { voiceStore } from '../voice/voice'
 import { phoneStore } from './phoneStore'
 
 let media: ReturnType<typeof stubMedia>
-beforeEach(async () => {
-  // The last test's unmount pops its history entries a moment later: let that land first.
-  await new Promise((r) => setTimeout(r, 0))
-  await new Promise((r) => setTimeout(r, 0))
+beforeEach(() => {
   phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' })
 })
 afterEach(() => {
