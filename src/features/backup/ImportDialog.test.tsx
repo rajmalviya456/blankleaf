@@ -21,6 +21,11 @@ function setup() {
   const s = () => store.getState()
   const a = s().newNote()
   s().updateContent(a, 'existing note')
+  // Written a minute ago: a backup's times are never later than now, so one read in the same
+  // millisecond as the note was made couldn't be newer than it.
+  store.setState({
+    notes: { ...s().notes, [a]: { ...s().notes[a], updatedAt: Date.now() - 60_000 } },
+  })
   render(<ImportDialog />)
   return { s, a, user: userEvent.setup() }
 }

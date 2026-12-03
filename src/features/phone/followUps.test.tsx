@@ -12,7 +12,12 @@ beforeEach(() => phoneStore.setState({ stack: [], previewByTab: {}, librarySecti
 afterEach(() => media?.restore())
 const settle = () => act(() => new Promise((r) => setTimeout(r, 30)))
 const back = async () => {
-  await act(async () => history.back())
+  await act(async () => {
+    // The browser steps back a moment later.
+    const popped = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+    history.back()
+    await popped
+  })
   await settle()
 }
 

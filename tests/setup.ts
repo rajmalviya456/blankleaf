@@ -21,6 +21,12 @@ const emptyRects = () => Object.assign([], { item: () => null }) as unknown as D
 Range.prototype.getClientRects ??= emptyRects
 Range.prototype.getBoundingClientRect ??= () => new DOMRect()
 
-afterEach(() => {
+const realSetTimeout = globalThis.setTimeout
+
+afterEach(async () => {
   cleanup()
+  // Unmounting the phone layout steps back over its history entries, which lands a moment later:
+  // it must not land in the next test, where it would be a Back press.
+  for (let i = 0; i < 200 && globalThis.history?.state?.npOverlay; i++)
+    await new Promise((r) => realSetTimeout(r, 5))
 })
