@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.0](https://github.com/rajmalviya456/blankleaf/compare/v1.26.0...v1.27.0) (2026-12-03)
+
+
+### Features
+
+* right-click a note in the list for the menu its tab has ([#172](https://github.com/rajmalviya456/blankleaf/issues/172)) ([1cb45f5](https://github.com/rajmalviya456/blankleaf/commit/1cb45f51e87d35e833dce540b2d9b47b2bcae1ac))
+
 ## [1.26.0](https://github.com/rajmalviya456/blankleaf/compare/v1.25.12...v1.26.0) (2026-12-02)
 
 
