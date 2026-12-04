@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openApp, runCommand, statusBar, tabs } from './helpers'
+import { openApp, runCommand, settle, statusBar, tabs } from './helpers'
 
 const ITEMS = '[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option]'
 
@@ -31,19 +31,24 @@ const popup = (page: Page) =>
 async function everyItemReachable(page: Page, menu: Locator) {
   const SIZE = page.viewportSize()!
   await expect(menu).toBeVisible()
+  // Measured once it has finished opening (it grows in).
+  await settle(page)
   const box = (await menu.boundingBox())!
   expect(box.y, 'menu starts on screen').toBeGreaterThanOrEqual(-1)
   expect(box.y + box.height, 'menu ends on screen').toBeLessThanOrEqual(SIZE.height + 1)
   const last = menu.locator(ITEMS).last()
+  // The wheel, as a person would, until the last item shows (Linux WebKit can drop a wheel
+  // that comes the moment a menu appears).
   await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 40))
-  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 600)
   await expect
     .poll(
       async () => {
         const b = await last.boundingBox()
-        return !!b && b.y >= box.y - 1 && b.y + b.height <= box.y + box.height + 1
+        if (b && b.y >= box.y - 1 && b.y + b.height <= box.y + box.height + 1) return true
+        await page.mouse.wheel(0, 600)
+        return false
       },
-      { message: 'last item scrolled into view' },
+      { message: 'last item scrolled into view', timeout: 10_000 },
     )
     .toBe(true)
 }
