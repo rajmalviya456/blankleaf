@@ -19,6 +19,8 @@ jobs:
   static:
     name: lint and build
     runs-on: ubuntu-latest
+    # Usually about 1 minute: a hung step fails, rather than holding the merge for GitHub's 6 hours.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -34,6 +36,8 @@ jobs:
   unit:
     name: unit tests (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    # Usually about 2 minutes.
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -54,6 +58,8 @@ jobs:
     name: browser tests (${{ matrix.browser.name }} ${{ matrix.shard }}/4)
     if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
+    # Usually 2 to 4 minutes.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -70,7 +76,15 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.browser.install }}
+      # Usually under a minute, but a download can hang: one that takes 3 minutes is tried again.
+      - name: Install ${{ matrix.browser.name }}
+        timeout-minutes: 8
+        run: |
+          for attempt in 1 2; do
+            timeout 180 npx playwright install --with-deps ${{ matrix.browser.install }} && exit 0
+            echo "::warning::Installing ${{ matrix.browser.install }} didn't finish (attempt $attempt)."
+          done
+          exit 1
       - run: npm run e2e -- ${{ matrix.browser.projects }} --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -84,6 +98,7 @@ jobs:
     needs: [static, unit]
     if: ${{ always() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
       - env:
           RESULTS: ${{ needs.static.result }} ${{ needs.unit.result }}
@@ -96,6 +111,7 @@ jobs:
     needs: [e2e-shard]
     if: ${{ always() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
       - env:
           RESULT: ${{ needs.e2e-shard.result }}
