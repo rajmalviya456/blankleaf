@@ -46,7 +46,7 @@ export function FormatPicker({ noteId }: { noteId: string }) {
           side="top"
           align="start"
           sideOffset={6}
-          className="z-50 max-h-[70vh] w-60 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
+          className="z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-60 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
           <DropdownMenu.RadioGroup value={lang} onValueChange={choose}>
             <Item value="auto" label="Auto-detect" />

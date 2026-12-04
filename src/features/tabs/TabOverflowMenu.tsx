@@ -19,7 +19,7 @@ export function TabOverflowMenu({ tabs, activeId }: { tabs: Note[]; activeId: st
         <DropdownMenu.Content
           align="end"
           sideOffset={4}
-          className="z-50 max-h-[60vh] min-w-56 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
+          className="z-50 max-h-[min(60vh,var(--radix-dropdown-menu-content-available-height))] min-w-56 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
           {/* The current tab is the checked one: a tick shows it, not only its colour. */}
           <DropdownMenu.RadioGroup value={activeId ?? ''}>

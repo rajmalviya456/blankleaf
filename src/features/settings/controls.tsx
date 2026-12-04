@@ -163,7 +163,9 @@ export function SelectBox<T extends string | number>({
           side="bottom"
           align="end"
           sideOffset={4}
-          className="z-[60] w-[var(--radix-select-trigger-width)] overflow-hidden rounded-md border border-border bg-bg-elev p-1 shadow-lg"
+          collisionPadding={8}
+          // Fits the space it has and scrolls (a zoomed-in screen is short).
+          className="z-[60] max-h-[var(--radix-select-content-available-height)] w-[var(--radix-select-trigger-width)] overflow-hidden rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
           <Select.Viewport>
             {options.map((o) => (
