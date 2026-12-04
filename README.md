@@ -256,6 +256,7 @@ npm install
 npm run dev          # dev server at http://localhost:5173/
 npm test             # unit tests (Vitest)
 npm run e2e          # end-to-end + accessibility tests (Playwright)
+npm run e2e:fast     # the same, Chromium only: quick while working
 npm run lint         # ESLint
 npm run typecheck    # TypeScript
 npm run format       # Prettier

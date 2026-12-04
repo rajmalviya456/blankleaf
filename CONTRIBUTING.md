@@ -52,7 +52,24 @@ npm run dev                        # http://localhost:5173/
 2. **Write the test first.** Unit tests sit next to the code (`*.test.ts(x)`, Vitest + Testing
    Library); browser flows go in `e2e/` (Playwright). Watch the test fail, then make it pass.
 3. Keep the change focused — one fix or feature per pull request.
-4. Run the full check before pushing — it is what CI runs:
+4. While you work, run only part of the tests:
+
+   ```bash
+   npm run test:changed   # unit tests that import what you changed since main (about 20 s for one file)
+   npm run e2e:changed    # the browser-test files you added or edited, in Chromium (seconds)
+   npm run e2e:fast       # every browser test, Chromium only (about 1.5 min)
+   ```
+
+   `e2e:changed` can't tell which browser tests an app change affects (they drive the app through a
+   browser, not its code), so after changing the app run `e2e:fast`. Watch mode reruns unit tests as
+   you save:
+
+   ```bash
+   npm run test:watch
+   ```
+
+   Safari's and Firefox's engines catch bugs Chromium doesn't, so before pushing run the full check.
+   It is what CI runs (CI splits it across machines and takes about 5 minutes; a laptop about 6):
 
    ```bash
    npm run lint && npm run format:check && npm run typecheck && npm test && npm run e2e && npm run build
