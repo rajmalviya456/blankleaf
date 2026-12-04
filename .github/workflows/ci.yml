@@ -9,8 +9,15 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request makes its older run pointless: that one stops. Runs on main all
+# finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  static:
+    name: lint and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,12 +28,16 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
-      - run: npm test
       # Type-checks (tsc -b) before bundling, so no separate typecheck step.
       - run: npm run build
 
-  e2e:
+  unit:
+    name: unit tests (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -34,12 +45,63 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # WebKit too (Safari's engine, which every browser on an iPhone uses), and Firefox.
-      - run: npx playwright install --with-deps chromium webkit firefox
-      - run: npm run e2e
+      - run: npm test -- --shard=${{ matrix.shard }}/2
+
+  # The browser tests, split across machines that run at the same time: each browser on its own
+  # four, so each installs only that browser. A release pull request only changes the version and
+  # the changelog, on code these already passed on main: it skips them.
+  e2e-shard:
+    name: browser tests (${{ matrix.browser.name }} ${{ matrix.shard }}/4)
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # WebKit too (Safari's engine, which every browser on an iPhone uses), and Firefox.
+        browser:
+          - { name: Chromium, install: chromium, projects: --project=chromium --project=phone }
+          - { name: WebKit, install: webkit, projects: --project=webkit --project=phone-webkit }
+          - { name: Firefox, install: firefox, projects: --project=firefox }
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser.install }}
+      - run: npm run e2e -- ${{ matrix.browser.projects }} --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser.install }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
+
+  # The checks main requires, by these names: each passes only if every part did.
+  check:
+    needs: [static, unit]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ needs.static.result }} ${{ needs.unit.result }}
+        run: |
+          for r in $RESULTS; do
+            [ "$r" = success ] || { echo "::error::A part of the check didn't pass ($r)."; exit 1; }
+          done
+
+  e2e:
+    needs: [e2e-shard]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULT: ${{ needs.e2e-shard.result }}
+        run: |
+          # Skipped only on a release pull request (see e2e-shard).
+          [ "$RESULT" = success ] || [ "$RESULT" = skipped ] || {
+            echo "::error::A part of the browser tests didn't pass ($RESULT)."
+            exit 1
+          }
