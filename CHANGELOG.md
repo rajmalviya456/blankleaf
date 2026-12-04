@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.1](https://github.com/rajmalviya456/blankleaf/compare/v1.27.0...v1.27.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* menus fit the screen and scroll when it's zoomed in ([#175](https://github.com/rajmalviya456/blankleaf/issues/175)) ([8f95b1a](https://github.com/rajmalviya456/blankleaf/commit/8f95b1ac3a990d81529411ecc4f9d5c0a59c5cbe))
+
 ## [1.27.0](https://github.com/rajmalviya456/blankleaf/compare/v1.26.0...v1.27.0) (2026-12-03)
 
 
