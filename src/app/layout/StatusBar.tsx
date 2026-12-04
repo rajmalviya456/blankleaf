@@ -238,7 +238,8 @@ function MoreSettings({
           side="top"
           align="start"
           sideOffset={4}
-          className="z-50 min-w-48 rounded-md border border-border bg-bg-elev p-1 shadow-lg"
+          // Fits the space above the status bar and scrolls (a zoomed-in screen is short).
+          className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-48 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
           {position && (
             <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint md:hidden">

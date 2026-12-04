@@ -127,7 +127,7 @@ export function PadStatus({
           align="end"
           sideOffset={6}
           aria-label="People here"
-          className="z-50 w-64 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-border bg-bg-elev shadow-xl outline-none"
+          className="z-50 max-h-[var(--radix-popover-content-available-height)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-border bg-bg-elev shadow-xl outline-none"
         >
           <div className="border-b border-border px-3 py-2 text-ui-11 font-semibold uppercase tracking-wider text-fg-faint">
             People here

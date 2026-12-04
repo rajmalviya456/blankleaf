@@ -26,7 +26,7 @@ export function LinkedFromMenu({ noteId }: { noteId: string }) {
           side="top"
           align="end"
           sideOffset={4}
-          className="z-50 max-h-80 min-w-48 max-w-80 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
+          className="z-50 max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] min-w-48 max-w-80 overflow-y-auto rounded-md border border-border bg-bg-elev p-1 shadow-lg"
         >
           <DropdownMenu.Label className="px-2 py-1 text-ui-11 text-fg-faint">
             Linked from
