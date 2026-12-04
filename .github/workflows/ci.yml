@@ -51,23 +51,43 @@ jobs:
       - run: npm ci
       - run: npm test -- --shard=${{ matrix.shard }}/2
 
-  # The browser tests, split across machines that run at the same time: each browser on its own
-  # four, so each installs only that browser. A release pull request only changes the version and
-  # the changelog, on code these already passed on main: it skips them.
+  # The Playwright version in package-lock.json: the browsers' image must match it exactly.
+  playwright:
+    name: Playwright version
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        run: |
+          v=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  # The browser tests, split across machines that run at the same time, each browser on its own
+  # four. They run in Playwright's own image, which has every browser and the libraries they need:
+  # nothing is installed (an install could hang). A release pull request only changes the version
+  # and the changelog, on code these already passed on main: it skips them.
   e2e-shard:
     name: browser tests (${{ matrix.browser.name }} ${{ matrix.shard }}/4)
-    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    needs: playwright
     runs-on: ubuntu-latest
     # Usually 2 to 4 minutes.
     timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright.outputs.version }}-noble
+      # The image's own user, as Playwright advises: Firefox won't run as root with another's home.
+      options: --user 1001
     strategy:
       fail-fast: false
       matrix:
         # WebKit too (Safari's engine, which every browser on an iPhone uses), and Firefox.
         browser:
-          - { name: Chromium, install: chromium, projects: --project=chromium --project=phone }
-          - { name: WebKit, install: webkit, projects: --project=webkit --project=phone-webkit }
-          - { name: Firefox, install: firefox, projects: --project=firefox }
+          - { name: Chromium, id: chromium, projects: --project=chromium --project=phone }
+          - { name: WebKit, id: webkit, projects: --project=webkit --project=phone-webkit }
+          - { name: Firefox, id: firefox, projects: --project=firefox }
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
@@ -76,20 +96,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Usually under a minute, but a download can hang: one that takes 3 minutes is tried again.
-      - name: Install ${{ matrix.browser.name }}
-        timeout-minutes: 8
-        run: |
-          for attempt in 1 2; do
-            timeout 180 npx playwright install --with-deps ${{ matrix.browser.install }} && exit 0
-            echo "::warning::Installing ${{ matrix.browser.install }} didn't finish (attempt $attempt)."
-          done
-          exit 1
       - run: npm run e2e -- ${{ matrix.browser.projects }} --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report-${{ matrix.browser.install }}-${{ matrix.shard }}
+          name: playwright-report-${{ matrix.browser.id }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 
@@ -108,16 +119,17 @@ jobs:
           done
 
   e2e:
-    needs: [e2e-shard]
+    needs: [playwright, e2e-shard]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - env:
-          RESULT: ${{ needs.e2e-shard.result }}
+          VERSION: ${{ needs.playwright.result }}
+          TESTS: ${{ needs.e2e-shard.result }}
         run: |
-          # Skipped only on a release pull request (see e2e-shard).
-          [ "$RESULT" = success ] || [ "$RESULT" = skipped ] || {
-            echo "::error::A part of the browser tests didn't pass ($RESULT)."
+          # Both skipped only on a release pull request (see e2e-shard); otherwise both must pass.
+          [ "$VERSION/$TESTS" = success/success ] || [ "$VERSION/$TESTS" = skipped/skipped ] || {
+            echo "::error::The browser tests didn't all pass (version: $VERSION, tests: $TESTS)."
             exit 1
           }
