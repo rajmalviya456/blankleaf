@@ -46,14 +46,14 @@ describe('Toolbar', () => {
         notes: { ...s().notes, [id]: { ...note, pad: { id: 'p', role: 'owner', state: 'live' } } },
       })
     })
-    expect(screen.getByRole('button', { name: 'Stop live pad…' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Live: Stop live pad…' })).toBeInTheDocument()
     act(() => {
       const note = s().notes[id]
       getStore().setState({
         notes: { ...s().notes, [id]: { ...note, pad: { id: 'p', role: 'guest', state: 'live' } } },
       })
     })
-    expect(screen.getByRole('button', { name: 'Leave pad…' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Live: Leave pad…' })).toBeInTheDocument()
   })
 
   it('keeps Move to Trash apart from the other note actions', () => {
