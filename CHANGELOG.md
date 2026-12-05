@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.0](https://github.com/rajmalviya456/blankleaf/compare/v1.27.1...v1.28.0) (2026-12-05)
+
+
+### Features
+
+* show at a glance that a note is a live pad ([#181](https://github.com/rajmalviya456/blankleaf/issues/181)) ([4cb60a8](https://github.com/rajmalviya456/blankleaf/commit/4cb60a81f36786574bd7aa833c1db0f8da99f4c0))
+
 ## [1.27.1](https://github.com/rajmalviya456/blankleaf/compare/v1.27.0...v1.27.1) (2026-12-04)
 
 
