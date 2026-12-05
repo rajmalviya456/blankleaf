@@ -1,7 +1,7 @@
 import { useIsTouch } from '../../lib/media'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { LockKeyhole, Pin, X } from 'lucide-react'
+import { LockKeyhole, Pin, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react'
 import { displayTitle } from '../../domain/title'
 import type { Note } from '../../domain/types'
@@ -143,6 +143,16 @@ export function TabItem({ note, active, droppable = true, onRequestClose }: Prop
               size={11}
               strokeWidth={2}
               className="shrink-0 text-fg-muted"
+            />
+          )}
+          {note.pad?.state === 'live' && (
+            // Others can edit it: a mark of its own, not just a colour.
+            <Users
+              role="img"
+              aria-label="Live pad"
+              size={11}
+              strokeWidth={2}
+              className="shrink-0 text-accent"
             />
           )}
           <span dir="auto" className="min-w-0 flex-1 truncate">

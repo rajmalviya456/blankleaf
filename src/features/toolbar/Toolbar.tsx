@@ -145,6 +145,30 @@ function Btn({
   )
 }
 
+/**
+ * The live pad button while the note is live: "Live" in the accent colour, so it shows at a glance
+ * that others can edit this note. Its name starts with what it shows, then what it does.
+ */
+function LivePadBtn({ label, onClick }: { label: string; onClick(): void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Live: ${label}`}
+      title={label}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={`${btn.replace('grid ', 'flex ')} gap-1 bg-accent-soft px-1.5 text-ui-11.5 font-medium !text-accent ring-1 ring-accent`}
+    >
+      <span
+        aria-hidden
+        className="size-1.5 rounded-full bg-current forced-colors:bg-[CanvasText]"
+      />
+      <Users size={14} strokeWidth={1.75} aria-hidden />
+      Live
+    </button>
+  )
+}
+
 function Menu({
   icon: Icon,
   label,
@@ -514,9 +538,15 @@ export function Toolbar({ noteId, compact = false }: { noteId: string; compact?:
             label="Share via link…"
             onClick={() => shareStore.getState().open(noteId)}
           />
-          {padAction && (
+          {padAction === 'start' && (
             <Btn
               icon={Users}
+              label={PAD_ACTION_LABELS[padAction]}
+              onClick={() => padStore.getState().open(noteId, padAction)}
+            />
+          )}
+          {padAction && padAction !== 'start' && (
+            <LivePadBtn
               label={PAD_ACTION_LABELS[padAction]}
               onClick={() => padStore.getState().open(noteId, padAction)}
             />
