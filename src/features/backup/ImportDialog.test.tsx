@@ -4,10 +4,8 @@ import { onTestFinished } from 'vitest'
 import { fillDisk } from '../../../tests/fullDisk'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
-import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions } from '../../db/versionsRepo'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
-import { registerStorage } from '../../store/dataReset'
 import { createAppStore, getStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import * as actions from './actions'
@@ -15,6 +13,7 @@ import { exportAll, exportNote, importFileList } from './actions'
 import { buildBackup, planImport } from './backup'
 import { ImportDialog } from './ImportDialog'
 import { importStore } from './importStore'
+import { withTestDb } from '../../../tests/db'
 
 function setup() {
   const store = initStore(createAppStore())
@@ -470,17 +469,12 @@ describe('the Import button', () => {
 })
 
 describe('importing with the disk full', () => {
-  let db: BlankleafDB
+  const db = withTestDb('import-full', { register: true })
   beforeEach(() => {
     toastStore.getState().clear()
-    db = openDb(`import-full-${Math.random()}`)
-    registerStorage(db, null)
   })
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks()
-    registerStorage(null, null)
-    db.close()
-    await db.delete()
   })
 
   it('closes once the notes are in, and says their earlier versions couldn’t be kept', async () => {
@@ -498,7 +492,7 @@ describe('importing with the disk full', () => {
     await user.click(within(dialog).getByRole('button', { name: /^import$/i }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(s().notes[extra.id].content).toBe('brand new')
-    expect(await listVersions(db, extra.id)).toEqual([])
+    expect(await listVersions(db(), extra.id)).toEqual([])
     expect(toastStore.getState().toasts.at(-1)).toMatchObject({
       msg: 'Imported 1 note. Earlier versions from the backup weren’t kept: this browser’s storage is full.',
       tone: 'warn',

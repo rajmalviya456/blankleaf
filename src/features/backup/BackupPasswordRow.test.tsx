@@ -3,24 +3,16 @@ import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
-import { openDb, type BlankleafDB } from '../../db/db'
-import { registerStorage } from '../../store/dataReset'
 import { createAppStore, getStore, initStore } from '../../store/store'
 import { __setLockIterations, LOCK_ITERATIONS } from '../lock/lockCrypto'
 import { __forgetBackupKey, getBackupKey, setBackupPassword } from './backupKey'
+import { withTestDb } from '../../../tests/db'
 
 beforeAll(() => __setLockIterations(1000))
 afterAll(() => __setLockIterations(LOCK_ITERATIONS))
-let db: BlankleafDB
-beforeEach(() => {
-  db = openDb(`bpr-${Math.random()}`)
-  registerStorage(db, null)
-})
-afterEach(async () => {
+withTestDb('bpr', { register: true })
+afterEach(() => {
   __forgetBackupKey()
-  registerStorage(null, null)
-  db.close()
-  await db.delete()
 })
 
 async function openSettings() {

@@ -2,13 +2,11 @@ import { EditorView } from '@codemirror/view'
 import { setSpellServiceForTests } from '../spell/spellService'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
-import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions } from '../../db/versionsRepo'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
-import { registerStorage } from '../../store/dataReset'
 import { createAppStore, initStore } from '../../store/store'
 import { applyImport } from '../backup/actions'
 import { buildBackup, parseBackup, planImport } from '../backup/backup'
@@ -18,18 +16,15 @@ import { tagsStore } from '../tags/tagsStore'
 import { __setLockIterations, LOCK_ITERATIONS, newLockKey, seal, unseal } from './lockCrypto'
 import { lockNote } from './lockNote'
 import { lockStore } from './lockStore'
+import { withTestDb } from '../../../tests/db'
 
 const PASSWORD = 'correct horse'
 beforeAll(() => __setLockIterations(1000))
 afterAll(() => __setLockIterations(LOCK_ITERATIONS))
 
-let db: BlankleafDB
+const db = withTestDb('review', { register: true })
 let media: ReturnType<typeof stubMedia> | undefined
-beforeEach(() => {
-  db = openDb(`review-${Math.random()}`)
-  registerStorage(db, null)
-})
-afterEach(async () => {
+afterEach(() => {
   media?.restore()
   media = undefined
   act(() => {
@@ -37,9 +32,6 @@ afterEach(async () => {
     tagsStore.getState().close()
   })
   phoneStore.setState({ stack: [] })
-  registerStorage(null, null)
-  db.close()
-  await db.delete()
 })
 
 function setup() {
@@ -184,7 +176,7 @@ describe('locked data', () => {
       ),
     )
     await applyImport(planImport(s().notes, new Set(), backup), false)
-    expect(await listVersions(db, id)).toEqual([])
+    expect(await listVersions(db(), id)).toEqual([])
   })
 
   it('Cancel really cancels locking', async () => {

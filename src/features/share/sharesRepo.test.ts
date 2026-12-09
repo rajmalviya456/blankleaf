@@ -1,4 +1,3 @@
-import { openDb, type BlankleafDB } from '../../db/db'
 import {
   deleteShare,
   getShare,
@@ -8,15 +7,9 @@ import {
   updateShare,
   type ShareRow,
 } from './sharesRepo'
+import { withTestDb } from '../../../tests/db'
 
-let db: BlankleafDB
-beforeEach(() => {
-  db = openDb(`shares-${Math.random()}`)
-})
-afterEach(async () => {
-  db.close()
-  await db.delete()
-})
+const db = withTestDb('shares')
 
 const row = (patch: Partial<ShareRow> = {}): ShareRow => ({
   id: crypto.randomUUID(),
@@ -43,29 +36,29 @@ const row = (patch: Partial<ShareRow> = {}): ShareRow => ({
 describe('shares repo', () => {
   it('stores and updates a share', async () => {
     const r = row()
-    await putShare(db, r)
-    await updateShare(db, r.id, { opens: 2 })
-    expect((await getShare(db, r.id))?.opens).toBe(2)
-    expect((await getShare(db, r.id))?.ciphertext).toBe('Y3Q')
-    await deleteShare(db, r.id)
-    expect(await getShare(db, r.id)).toBeUndefined()
+    await putShare(db(), r)
+    await updateShare(db(), r.id, { opens: 2 })
+    expect((await getShare(db(), r.id))?.opens).toBe(2)
+    expect((await getShare(db(), r.id))?.ciphertext).toBe('Y3Q')
+    await deleteShare(db(), r.id)
+    expect(await getShare(db(), r.id)).toBeUndefined()
   })
 
   it('listActiveShares orders by expiry and hides stopped/expired', async () => {
     const late = row({ expiresAt: 900 })
     const soon = row({ expiresAt: 600 })
     await Promise.all(
-      [late, soon, row({ expiresAt: 400 }), row({ stopped: true })].map((r) => putShare(db, r)),
+      [late, soon, row({ expiresAt: 400 }), row({ stopped: true })].map((r) => putShare(db(), r)),
     )
-    expect((await listActiveShares(db, 500)).map((r) => r.id)).toEqual([soon.id, late.id])
+    expect((await listActiveShares(db(), 500)).map((r) => r.id)).toEqual([soon.id, late.id])
   })
 
   it('purgeEndedShares removes stopped and expired rows only', async () => {
     const live = row({ expiresAt: 900 })
     const expired = row({ expiresAt: 400 })
     const stopped = row({ stopped: true })
-    await Promise.all([live, expired, stopped].map((r) => putShare(db, r)))
-    expect((await purgeEndedShares(db, 500)).sort()).toEqual([expired.id, stopped.id].sort())
-    expect(await db.shares.count()).toBe(1)
+    await Promise.all([live, expired, stopped].map((r) => putShare(db(), r)))
+    expect((await purgeEndedShares(db(), 500)).sort()).toEqual([expired.id, stopped.id].sort())
+    expect(await db().shares.count()).toBe(1)
   })
 })

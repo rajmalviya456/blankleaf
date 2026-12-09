@@ -1,6 +1,6 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
-import { openDb, type BlankleafDB, type PadRow } from '../../db/db'
+import { openDb, type PadRow } from '../../db/db'
 import { __setPbkdf2Iterations } from '../share/crypto'
 import { derivePadSecrets, open, seal, type CloseMsg } from './crypto'
 import type { PadLinkParts } from './link'
@@ -15,6 +15,7 @@ import {
   updatePad,
   writePadJournal,
 } from './padsRepo'
+import { withTestDb } from '../../../tests/db'
 
 const DAY = 86_400_000
 const bytes = (n: number, fill: number) => new Uint8Array(n).fill(fill)
@@ -27,14 +28,7 @@ const PARTS: PadLinkParts = {
 
 beforeAll(() => __setPbkdf2Iterations(1000))
 
-let db: BlankleafDB
-beforeEach(() => {
-  db = openDb(`pads-${Math.random()}`)
-})
-afterEach(async () => {
-  db.close()
-  await db.delete()
-})
+const db = withTestDb('pads')
 
 async function makeRow(patch: Partial<PadRow> = {}): Promise<PadRow> {
   const s = await derivePadSecrets(PARTS, 'correct horse')
@@ -59,8 +53,8 @@ async function makeRow(patch: Partial<PadRow> = {}): Promise<PadRow> {
 describe('padsRepo', () => {
   it('stores a pad row with its CryptoKeys and reads it back', async () => {
     const row = await makeRow()
-    await putPad(db, row)
-    const back = await getPad(db, row.id)
+    await putPad(db(), row)
+    const back = await getPad(db(), row.id)
     expect(back).toBeDefined()
     // fake-indexeddb returns arrays from another realm, so compare the numbers.
     expect([...back!.ydoc]).toEqual([...row.ydoc])
@@ -76,29 +70,29 @@ describe('padsRepo', () => {
   })
 
   it('lists every pad, whatever its state', async () => {
-    expect(await listPads(db)).toEqual([])
+    expect(await listPads(db())).toEqual([])
     const a = await makeRow({ id: 'a', noteId: 'n1', state: 'live' })
     const b = await makeRow({ id: 'b', noteId: 'n2', state: 'closed' })
     const c = await makeRow({ id: 'c', noteId: 'n3', state: 'left' })
-    for (const r of [a, b, c]) await putPad(db, r)
-    expect((await listPads(db)).map((r) => r.id).sort()).toEqual(['a', 'b', 'c'])
+    for (const r of [a, b, c]) await putPad(db(), r)
+    expect((await listPads(db())).map((r) => r.id).sort()).toEqual(['a', 'b', 'c'])
   })
 
   it('updates and deletes a row', async () => {
     const r = await makeRow({ id: 'a' })
-    await putPad(db, r)
-    await updatePad(db, 'a', { state: 'left', updatedAt: 5 })
-    expect(await getPad(db, 'a')).toMatchObject({ state: 'left', updatedAt: 5, name: 'Ada' })
-    await deletePad(db, 'a')
-    expect(await getPad(db, 'a')).toBeUndefined()
+    await putPad(db(), r)
+    await updatePad(db(), 'a', { state: 'left', updatedAt: 5 })
+    expect(await getPad(db(), 'a')).toMatchObject({ state: 'left', updatedAt: 5, name: 'Ada' })
+    await deletePad(db(), 'a')
+    expect(await getPad(db(), 'a')).toBeUndefined()
   })
 
   it('deleting a row drops its page-hide journal too', async () => {
-    await putPad(db, await makeRow({ id: 'a' }))
+    await putPad(db(), await makeRow({ id: 'a' }))
     writePadJournal('a', new Uint8Array([1, 2, 3]))
     writePadJournal('b', new Uint8Array([4]))
     expect(readPadJournal('a')).toEqual(new Uint8Array([1, 2, 3]))
-    await deletePad(db, 'a')
+    await deletePad(db(), 'a')
     expect(readPadJournal('a')).toBeNull()
     expect(readPadJournal('b')).toEqual(new Uint8Array([4]))
     clearPadJournal('b')

@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { openDb, type BlankleafDB } from '../../db/db'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { listVersions, saveVersion, VERSIONS_KEPT } from '../../db/versionsRepo'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import { registerStorage } from '../../store/dataReset'
@@ -19,17 +18,11 @@ import * as backup from './backup'
 import { backupText, buildBackup, parseBackup, planImport, type BackupVersion } from './backup'
 import * as download from './download'
 import { rememberWords } from '../spell/personalDictionary'
+import { withTestDb } from '../../../tests/db'
 
-let db: BlankleafDB
-beforeEach(() => {
-  db = openDb(`backup-versions-${Math.random()}`)
-  registerStorage(db, null)
-})
-afterEach(async () => {
+const db = withTestDb('backup-versions', { register: true })
+afterEach(() => {
   vi.restoreAllMocks()
-  registerStorage(null, null)
-  db.close()
-  await db.delete()
 })
 
 const note = (id: string) => ({ ...newNoteDraft(1, DEFAULT_SETTINGS, id), content: 'now' })
@@ -49,7 +42,7 @@ describe('version history in backups', () => {
   it('a full backup includes every note’s versions', async () => {
     const store = initStore(createAppStore())
     const id = store.getState().newNote({ content: 'now' })
-    await saveVersion(db, id, 'earlier', 100)
+    await saveVersion(db(), id, 'earlier', 100)
     const save = vi.spyOn(download, 'downloadText').mockImplementation(() => {})
     await exportAll(1000, 'plain')
     const backup = parseBackup(save.mock.calls[0][2])
@@ -81,12 +74,12 @@ describe('version history in backups', () => {
 
   it('importing restores versions and doesn’t duplicate ones already here', async () => {
     initStore(createAppStore())
-    await saveVersion(db, 'a', 'v5', 5)
+    await saveVersion(db(), 'a', 'v5', 5)
     const backup = parseBackup(
       JSON.stringify(buildBackup([note('a')], DEFAULT_SETTINGS, 1, [v('a', 5), v('a', 9)])),
     )
     await applyImport(planImport({}, new Set(), backup), false)
-    expect((await listVersions(db, 'a')).map((x) => x.at)).toEqual([9, 5])
+    expect((await listVersions(db(), 'a')).map((x) => x.at)).toEqual([9, 5])
   })
 
   it('doesn’t restore versions of a deleted note that isn’t being restored', async () => {
@@ -95,7 +88,7 @@ describe('version history in backups', () => {
       JSON.stringify(buildBackup([note('a')], DEFAULT_SETTINGS, 1, [v('a', 5)])),
     )
     await applyImport(planImport({}, new Set(['a']), backup), false)
-    expect(await listVersions(db, 'a')).toEqual([])
+    expect(await listVersions(db(), 'a')).toEqual([])
   })
 
   it('leaves versions out rather than make a backup too big to import', () => {
@@ -175,7 +168,7 @@ describe('version history in backups', () => {
     const store = initStore(createAppStore())
     const id = store.getState().newNote({ content: 'now' })
     for (const at of [100, 200, 300])
-      await saveVersion(db, id, `draft ${at} `.repeat(40), at, { force: true })
+      await saveVersion(db(), id, `draft ${at} `.repeat(40), at, { force: true })
     roomForNewest(300)
     const save = vi.spyOn(download, 'downloadText').mockImplementation(() => {})
     await exportAll(1000, 'plain')
@@ -189,7 +182,7 @@ describe('version history in backups', () => {
   it('still saves the backup if versions can’t be read', async () => {
     const store = initStore(createAppStore())
     store.getState().newNote({ content: 'now' })
-    vi.spyOn(db.versions, 'toArray').mockRejectedValue(new Error('nope'))
+    vi.spyOn(db().versions, 'toArray').mockRejectedValue(new Error('nope'))
     const save = vi.spyOn(download, 'downloadText').mockImplementation(() => {})
     await exportAll(1000, 'plain')
     expect(save).toHaveBeenCalledOnce()
@@ -220,8 +213,8 @@ describe('applying an import later', () => {
     const MIN = 60_000
     let t = 1000
     const store = initStore(createAppStore(undefined, () => t))
-    const persistence = startPersistence(store, db, { now: () => t })
-    registerStorage(db, persistence)
+    const persistence = startPersistence(store, db(), { now: () => t })
+    registerStorage(db(), persistence)
     try {
       const id = store.getState().newNote({ content: 'first words' })
       await persistence.flush()
@@ -243,7 +236,7 @@ describe('applying an import later', () => {
       await applyImport(planImport(store.getState().notes, new Set(), backup), false)
       await persistence.flush()
       expect(store.getState().notes[id].content).toBe('from the backup')
-      expect((await listVersions(db, id)).map((x) => x.content)).toContain(
+      expect((await listVersions(db(), id)).map((x) => x.content)).toContain(
         'typed here, never backed up',
       )
     } finally {
@@ -256,7 +249,7 @@ describe('importing a locked copy of a note', () => {
   it('removes the readable versions this browser kept of it', async () => {
     const store = initStore(createAppStore())
     const id = store.getState().newNote({ content: 'secret plans' })
-    await saveVersion(db, id, 'secret plans', 100)
+    await saveVersion(db(), id, 'secret plans', 100)
     const lockedCopy = {
       ...store.getState().notes[id],
       content: '',
@@ -271,7 +264,7 @@ describe('importing a locked copy of a note', () => {
     } as never)
     await applyImport(plan, false)
     expect(store.getState().notes[id].locked).toBeTruthy()
-    expect(await listVersions(db, id)).toEqual([])
+    expect(await listVersions(db(), id)).toEqual([])
   })
 
   it('stops its shares, and their stored copies go, as locking it here does', async () => {
@@ -279,7 +272,7 @@ describe('importing a locked copy of a note', () => {
     const id = store.getState().newNote({ content: 'secret plans' })
     const t = createMemoryTransport()
     const host = createShareHost({
-      db,
+      db: db(),
       transport: t,
       appUrl: 'https://x.dev/blankleaf/',
       channel: null,
@@ -305,7 +298,7 @@ describe('importing a locked copy of a note', () => {
       } as never)
       await applyImport(plan, false)
       expect(host.active()).toEqual([])
-      expect(await db.shares.get(shared.id)).toBeUndefined()
+      expect(await db().shares.get(shared.id)).toBeUndefined()
       expect(await ask(t, shared.link)).toEqual({ type: 'stopped' })
     } finally {
       host.dispose()

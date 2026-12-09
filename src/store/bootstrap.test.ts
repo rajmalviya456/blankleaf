@@ -14,18 +14,11 @@ import { startPersistence } from './persistence'
 import { createAppStore, initStore } from './store'
 import { toastStore } from '../ui/toast'
 import { JOURNAL_PREFIX, readAllJournals, readJournal, writeJournal } from './journal'
+import { withTestDb } from '../../tests/db'
 
 const DAY = 86_400_000
 const NOW = 100 * DAY
-let db: BlankleafDB
-
-beforeEach(() => {
-  db = openDb(`boot-${Math.random()}`)
-})
-afterEach(async () => {
-  db.close()
-  await db.delete()
-})
+const db = withTestDb('boot')
 
 const note = (patch: Partial<Note> = {}): Note => ({
   ...newNoteDraft(NOW - DAY, DEFAULT_SETTINGS),
@@ -43,20 +36,20 @@ function fake(): Window {
 
 describe('loadInitialState', () => {
   it('first run creates Welcome note and marks welcomeShown', async () => {
-    const { state } = await loadInitialState(db, NOW)
+    const { state } = await loadInitialState(db(), NOW)
     const [welcome] = Object.values(state.notes!)
     expect(welcome.title).toBe('Welcome')
     expect(welcome.content).toMatch(/Welcome to Blankleaf/)
     expect(state.session!.openTabIds).toEqual([welcome.id])
     expect(state.session!.activeTabId).toBe(welcome.id)
-    const all = await loadAll(db)
+    const all = await loadAll(db())
     expect(all.meta?.welcomeShown).toBe(true)
     expect(all.notes.map((n) => n.id)).toEqual([welcome.id])
     expect(welcome.rev).toBe(1)
   })
 
   it('the first note is the Markdown sample, beside its preview', async () => {
-    const { state } = await loadInitialState(db, NOW)
+    const { state } = await loadInitialState(db(), NOW)
     const [welcome] = Object.values(state.notes!)
     expect(welcome).toMatchObject({ mode: 'markdown', language: 'markdown' })
     expect(welcome.content).toContain('```mermaid')
@@ -64,23 +57,23 @@ describe('loadInitialState', () => {
   })
 
   it('someone who already has notes (saved before the welcome flag) never gets Welcome', async () => {
-    await insertNote(db, note({ content: 'my old note' }))
-    await putKv(db, 'meta', { schemaVersion: 1, lastBackupAt: null } as unknown as Meta)
-    const { state } = await loadInitialState(db, NOW)
+    await insertNote(db(), note({ content: 'my old note' }))
+    await putKv(db(), 'meta', { schemaVersion: 1, lastBackupAt: null } as unknown as Meta)
+    const { state } = await loadInitialState(db(), NOW)
     expect(Object.values(state.notes!).some((n) => n.title === 'Welcome')).toBe(false)
-    expect((await loadAll(db)).meta?.welcomeShown).toBe(true)
+    expect((await loadAll(db())).meta?.welcomeShown).toBe(true)
   })
 
   it('reads notes saved with Windows line endings with plain line breaks', async () => {
     const n = note({ content: 'one\r\ntwo' })
-    await insertNote(db, n)
-    const { state } = await loadInitialState(db, NOW)
+    await insertNote(db(), n)
+    const { state } = await loadInitialState(db(), NOW)
     expect(state.notes![n.id].content).toBe('one\ntwo')
   })
 
   it('later runs with no tabs open an empty note instead of Welcome', async () => {
-    await putKv(db, 'meta', { schemaVersion: 1, lastBackupAt: null, welcomeShown: true })
-    const { state } = await loadInitialState(db, NOW)
+    await putKv(db(), 'meta', { schemaVersion: 1, lastBackupAt: null, welcomeShown: true })
+    const { state } = await loadInitialState(db(), NOW)
     const notes = Object.values(state.notes!)
     expect(notes).toHaveLength(1)
     expect(notes[0]).toMatchObject({ title: null, content: '', rev: 0 })
@@ -90,16 +83,16 @@ describe('loadInitialState', () => {
   it('restores openTabIds, activeTabId and perTab', async () => {
     const a = note()
     const b = note()
-    await insertNote(db, a)
-    await insertNote(db, b)
+    await insertNote(db(), a)
+    await insertNote(db(), b)
     const perTab = { [b.id]: { anchor: 1, head: 2, scrollTop: 30, previewMode: 'edit' as const } }
-    await putKv(db, 'session', {
+    await putKv(db(), 'session', {
       ...emptySession(),
       openTabIds: [a.id, b.id],
       activeTabId: b.id,
       perTab,
     })
-    const { state } = await loadInitialState(db, NOW)
+    const { state } = await loadInitialState(db(), NOW)
     expect(state.session).toMatchObject({ openTabIds: [a.id, b.id], activeTabId: b.id, perTab })
   })
 
@@ -107,17 +100,17 @@ describe('loadInitialState', () => {
     const a = note()
     const closed = note()
     const trashed = note({ deletedAt: NOW - DAY })
-    await insertNote(db, a)
-    await insertNote(db, closed)
-    await insertNote(db, trashed)
-    await putKv(db, 'session', {
+    await insertNote(db(), a)
+    await insertNote(db(), closed)
+    await insertNote(db(), trashed)
+    await putKv(db(), 'session', {
       ...emptySession(),
       openTabIds: ['ghost', trashed.id, a.id],
       activeTabId: 'ghost',
       closedStack: ['ghost', trashed.id, closed.id],
       perTab: { ghost: { anchor: 0, head: 0, scrollTop: 0, previewMode: 'edit' } },
     })
-    const { state } = await loadInitialState(db, NOW)
+    const { state } = await loadInitialState(db(), NOW)
     expect(state.session).toMatchObject({
       openTabIds: [a.id],
       activeTabId: a.id,
@@ -129,10 +122,10 @@ describe('loadInitialState', () => {
   it('adds pinned notes to open tabs, pinned first', async () => {
     const a = note()
     const p = note({ pinned: true })
-    await insertNote(db, a)
-    await insertNote(db, p)
-    await putKv(db, 'session', { ...emptySession(), openTabIds: [a.id], activeTabId: a.id })
-    const { state } = await loadInitialState(db, NOW)
+    await insertNote(db(), a)
+    await insertNote(db(), p)
+    await putKv(db(), 'session', { ...emptySession(), openTabIds: [a.id], activeTabId: a.id })
+    const { state } = await loadInitialState(db(), NOW)
     expect(state.session!.openTabIds).toEqual([p.id, a.id])
     expect(state.session!.activeTabId).toBe(a.id)
   })
@@ -149,26 +142,26 @@ describe('loadInitialState', () => {
     const leaked = note({ content: '', locked, title: 'my bank pin is 4921 (copy)' })
     const typed = note({ content: '', locked, title: 'Bank (copy)', titleFromText: false })
     const chosen = note({ content: '', locked, title: 'Bank details' })
-    for (const n of [leaked, typed, chosen]) await insertNote(db, n)
-    const { state } = await loadInitialState(db, NOW)
+    for (const n of [leaked, typed, chosen]) await insertNote(db(), n)
+    const { state } = await loadInitialState(db(), NOW)
     expect(state.notes![leaked.id].title).toBe(LOCKED_TITLE)
     // Not left readable in storage either.
-    expect((await db.notes.get(leaked.id))?.title).toBe(LOCKED_TITLE)
+    expect((await db().notes.get(leaked.id))?.title).toBe(LOCKED_TITLE)
     expect(state.notes![typed.id].title).toBe('Bank (copy)')
     expect(state.notes![chosen.id].title).toBe('Bank details')
   })
 
   it('purges trash older than 30 days', async () => {
     const old = note({ deletedAt: NOW - 31 * DAY })
-    await insertNote(db, old)
-    const { state, tombstoneIds } = await loadInitialState(db, NOW)
+    await insertNote(db(), old)
+    const { state, tombstoneIds } = await loadInitialState(db(), NOW)
     expect(state.notes![old.id]).toBeUndefined()
     expect(tombstoneIds).toContain(old.id)
   })
 
   it('merges stored settings over defaults', async () => {
-    await putKv(db, 'settings', { tabSize: 4 })
-    const { state } = await loadInitialState(db, NOW)
+    await putKv(db(), 'settings', { tabSize: 4 })
+    const { state } = await loadInitialState(db(), NOW)
     expect(state.settings).toEqual({ ...DEFAULT_SETTINGS, tabSize: 4 })
   })
 })
@@ -186,8 +179,8 @@ describe('bootstrap', () => {
   })
 
   it('opens the database and loads state on success', async () => {
-    const result = await bootstrap(NOW, () => db)
-    expect(result.db).toBe(db)
+    const result = await bootstrap(NOW, () => db())
+    expect(result.db).toBe(db())
     expect(result.error).toBeUndefined()
   })
 })
@@ -208,7 +201,7 @@ describe('journal replay', () => {
 
   it('applies newer journaled notes and session, then clears the journal', async () => {
     const stale = note({ content: 'old', updatedAt: NOW - 2 * DAY })
-    await insertNote(db, stale)
+    await insertNote(db(), stale)
     const fresh = { ...newNoteDraft(NOW - 10, DEFAULT_SETTINGS), content: 'brand new' }
     writeJournal({
       at: NOW - 5,
@@ -216,27 +209,27 @@ describe('journal replay', () => {
       session: { ...emptySession(), openTabIds: [stale.id, fresh.id], activeTabId: fresh.id },
       settings: { ...DEFAULT_SETTINGS, tabSize: 8 },
     })
-    const { state } = await loadInitialState(db, NOW)
+    const { state } = await loadInitialState(db(), NOW)
     expect(state.notes![stale.id].content).toBe('edited')
     expect(state.notes![fresh.id].content).toBe('brand new')
     expect(state.session!.openTabIds).toEqual([stale.id, fresh.id])
     expect(state.session!.activeTabId).toBe(fresh.id)
     expect(state.settings!.tabSize).toBe(8)
-    const stored = await loadAll(db)
+    const stored = await loadAll(db())
     expect(stored.notes.find((n) => n.id === stale.id)).toMatchObject({ content: 'edited', rev: 2 })
     expect(readJournal()).toBeNull()
   })
 
   it('does not overwrite a newer stored note with an older journal copy', async () => {
     const current = note({ content: 'newest', updatedAt: NOW - 10 })
-    await insertNote(db, current)
+    await insertNote(db(), current)
     writeJournal({
       at: NOW - 100,
       notes: [{ ...current, content: 'older', updatedAt: NOW - 100 }],
       session: emptySession(),
       settings: DEFAULT_SETTINGS,
     })
-    const { state } = await loadInitialState(db, NOW)
+    const { state } = await loadInitialState(db(), NOW)
     expect(state.notes![current.id].content).toBe('newest')
   })
 
@@ -247,7 +240,7 @@ describe('journal replay', () => {
     'keeps words journaled on a copy that another window then %s',
     async (_change, patch: Partial<Note>) => {
       const saved = note({ content: 'v1', updatedAt: NOW - 100 })
-      await insertNote(db, saved)
+      await insertNote(db(), saved)
       // Typed in window A, which closed at once: the words are only in its journal.
       writeJournal(
         {
@@ -259,11 +252,11 @@ describe('journal replay', () => {
         `${JOURNAL_PREFIX}A`,
       )
       // Window B, still showing v1, changes the note after that.
-      expect(await saveNote(db, { ...saved, ...patch, updatedAt: NOW - 40 }, saved.rev)).toEqual({
+      expect(await saveNote(db(), { ...saved, ...patch, updatedAt: NOW - 40 }, saved.rev)).toEqual({
         ok: true,
         rev: 2,
       })
-      const { state, replayed } = await loadInitialState(db, NOW)
+      const { state, replayed } = await loadInitialState(db(), NOW)
       expect(state.notes[saved.id]).toMatchObject({ ...patch, rev: 2 })
       const copy = Object.values(state.notes).find((n) => n.content === 'v1 and words from A')
       expect(copy?.title).toBe('v1 (conflict copy)')
@@ -275,14 +268,14 @@ describe('journal replay', () => {
   it('a journaled edit saved before the window closed isn’t copied again', async () => {
     const saved = note({ content: 'v1', updatedAt: NOW - 100 })
     const edited = { ...saved, content: 'v1 and more', updatedAt: NOW - 60 }
-    await insertNote(db, saved)
+    await insertNote(db(), saved)
     writeJournal(
       { at: NOW - 50, notes: [edited], settings: DEFAULT_SETTINGS, settingsAt: 0 },
       `${JOURNAL_PREFIX}A`,
     )
-    await saveNote(db, edited, saved.rev)
-    await saveNote(db, { ...edited, pinned: true, updatedAt: NOW - 40 }, 2)
-    const { state, replayed } = await loadInitialState(db, NOW)
+    await saveNote(db(), edited, saved.rev)
+    await saveNote(db(), { ...edited, pinned: true, updatedAt: NOW - 40 }, 2)
+    const { state, replayed } = await loadInitialState(db(), NOW)
     expect(Object.values(state.notes)).toHaveLength(1)
     expect(state.notes[saved.id]).toMatchObject({ content: 'v1 and more', pinned: true, rev: 3 })
     expect(replayed).toEqual([])
@@ -292,7 +285,7 @@ describe('journal replay', () => {
     // Window A closes with a note not yet saved; its journal stays (the page is gone).
     const A = createAppStore()
     const target = fake()
-    const pa = startPersistence(A, db, { contentDelay: 60_000, sessionDelay: 60_000, target })
+    const pa = startPersistence(A, db(), { contentDelay: 60_000, sessionDelay: 60_000, target })
     const a = A.getState().newNote({ content: 'from A' })
     target.dispatchEvent(new Event('pagehide'))
     writeJournal(readJournal()!, `${JOURNAL_PREFIX}A`)
@@ -300,13 +293,13 @@ describe('journal replay', () => {
     pa.stop()
     // Then in window B: dark, and a note of its own.
     const B = createAppStore()
-    const pb = startPersistence(B, db, { target: fake() })
+    const pb = startPersistence(B, db(), { target: fake() })
     B.getState().updateSettings({ theme: 'dark' })
     const b = B.getState().newNote({ content: 'from B' })
     await pb.flush()
     pb.stop()
 
-    const { state } = await loadInitialState(db, Date.now())
+    const { state } = await loadInitialState(db(), Date.now())
     expect(state.settings.theme).toBe('dark')
     expect(state.session.openTabIds).toEqual([b])
     expect(state.notes[a].content).toBe('from A')
@@ -314,7 +307,7 @@ describe('journal replay', () => {
 
   it('a window that ran without IndexedDB never puts default settings over saved ones', async () => {
     const B = createAppStore()
-    const pb = startPersistence(B, db, { target: fake() })
+    const pb = startPersistence(B, db(), { target: fake() })
     B.getState().updateSettings({ theme: 'dark' })
     await pb.flush()
     pb.stop()
@@ -329,7 +322,7 @@ describe('journal replay', () => {
     target.dispatchEvent(new Event('pagehide'))
     stop()
 
-    const { state } = await loadInitialState(db, Date.now())
+    const { state } = await loadInitialState(db(), Date.now())
     expect(state.settings.theme).toBe('dark')
     expect(Object.values(state.notes).map((n) => n.content)).toContain('typed without storage')
   })
@@ -338,13 +331,13 @@ describe('journal replay', () => {
     const a = { ...newNoteDraft(NOW - 50, DEFAULT_SETTINGS), content: 'from window A' }
     const b = { ...newNoteDraft(NOW - 40, DEFAULT_SETTINGS), content: 'from window B' }
     const gone = { ...newNoteDraft(NOW - 30, DEFAULT_SETTINGS), content: 'purged elsewhere' }
-    await db.tombstones.put({ id: gone.id, purgedAt: NOW - 1 })
+    await db().tombstones.put({ id: gone.id, purgedAt: NOW - 1 })
     writeJournal({ at: NOW - 20, notes: [a], settings: DEFAULT_SETTINGS }, `${JOURNAL_PREFIX}A`)
     writeJournal(
       { at: NOW - 10, notes: [b, gone], settings: DEFAULT_SETTINGS },
       `${JOURNAL_PREFIX}B`,
     )
-    const { state } = await loadInitialState(db, NOW)
+    const { state } = await loadInitialState(db(), NOW)
     expect(state.notes![a.id].content).toBe('from window A')
     expect(state.notes![b.id].content).toBe('from window B')
     expect(state.notes![gone.id]).toBeUndefined()
@@ -360,9 +353,9 @@ describe('a full disk at start', () => {
 
   /** Boot as the app does: the window's persistence takes what couldn't be stored. */
   async function boot() {
-    const result = await bootstrap(NOW, () => db)
+    const result = await bootstrap(NOW, () => db())
     const store = createAppStore(result.state)
-    const p = startPersistence(store, db, {
+    const p = startPersistence(store, db(), {
       contentDelay: 0,
       sessionDelay: 0,
       retryBaseMs: 20,
@@ -376,7 +369,7 @@ describe('a full disk at start', () => {
   it('shows the words journaled at the last close, not saved, and stores them once it can', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const saved = note({ content: 'stored text', updatedAt: NOW - 100 })
-    await insertNote(db, saved)
+    await insertNote(db(), saved)
     // Typed, and the window closed before the words were saved: they're only in its journal.
     writeJournal(
       {
@@ -389,7 +382,7 @@ describe('a full disk at start', () => {
     )
     const free = fillDisk()
     const { result, s, p } = await boot()
-    expect(result.db).toBe(db)
+    expect(result.db).toBe(db())
     expect(result.state.notes[saved.id].content).toBe('journaled words')
     await p.flush()
     expect(s().ui.saveStatus).not.toBe('saved')
@@ -397,7 +390,7 @@ describe('a full disk at start', () => {
     expect(journaled()).toEqual(['journaled words'])
     free()
     await vi.waitFor(
-      async () => expect((await db.notes.get(saved.id))?.content).toBe('journaled words'),
+      async () => expect((await db().notes.get(saved.id))?.content).toBe('journaled words'),
       { timeout: 5000 },
     )
     await vi.waitFor(() => expect(s().ui.saveStatus).toBe('saved'))
@@ -407,7 +400,7 @@ describe('a full disk at start', () => {
   it('a new note, and words for a note changed elsewhere since, open too', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const saved = note({ content: 'v1', updatedAt: NOW - 100 })
-    await insertNote(db, saved)
+    await insertNote(db(), saved)
     const fresh = { ...newNoteDraft(NOW - 70, DEFAULT_SETTINGS), content: 'a new note' }
     writeJournal(
       {
@@ -421,7 +414,7 @@ describe('a full disk at start', () => {
       `${JOURNAL_PREFIX}A`,
     )
     // Changed in another window after that.
-    await saveNote(db, { ...saved, content: 'v1 from B', updatedAt: NOW - 40 }, saved.rev)
+    await saveNote(db(), { ...saved, content: 'v1 from B', updatedAt: NOW - 40 }, saved.rev)
     const free = fillDisk()
     const { result, s, p } = await boot()
     const contents = Object.values(result.state.notes).map((n) => n.content)
@@ -433,7 +426,7 @@ describe('a full disk at start', () => {
     expect(s().ui.saveStatus).toBe('error')
     free()
     await vi.waitFor(() => expect(s().ui.saveStatus).toBe('saved'), { timeout: 5000 })
-    const stored = await loadAll(db)
+    const stored = await loadAll(db())
     expect(stored.notes.map((n) => n.content).sort()).toEqual(
       ['a new note', 'v1 and words from A', 'v1 from B'].sort(),
     )
@@ -533,13 +526,13 @@ describe('startup resilience', () => {
 
   it('a failing trash purge does not hide notes', async () => {
     const a = note({ content: 'still here' })
-    await insertNote(db, a)
-    await putKv(db, 'session', { ...emptySession(), openTabIds: [a.id], activeTabId: a.id })
-    vi.spyOn(db.notes, 'where').mockImplementation(() => {
+    await insertNote(db(), a)
+    await putKv(db(), 'session', { ...emptySession(), openTabIds: [a.id], activeTabId: a.id })
+    vi.spyOn(db().notes, 'where').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
     })
-    const result = await bootstrap(NOW, () => db)
-    expect(result.db).toBe(db)
+    const result = await bootstrap(NOW, () => db())
+    expect(result.db).toBe(db())
     expect(result.state.notes[a.id].content).toBe('still here')
     vi.restoreAllMocks()
   })
@@ -550,16 +543,16 @@ describe('startup resilience', () => {
     const one = note({ content: 'readable one' })
     const damaged = note({ content: 'damaged' })
     const two = note({ content: 'readable two' })
-    for (const n of [one, damaged, two]) await insertNote(db, n)
+    for (const n of [one, damaged, two]) await insertNote(db(), n)
     // Chrome, when a large value's file is lost: reading them all fails, and so does that one.
     const unreadable = () =>
       new DOMException('Failed to read large IndexedDB value', 'UnknownError')
-    vi.spyOn(db.notes, 'toArray').mockRejectedValue(unreadable())
-    const get = db.notes.get.bind(db.notes)
-    vi.spyOn(db.notes, 'get').mockImplementation(((key: string) =>
+    vi.spyOn(db().notes, 'toArray').mockRejectedValue(unreadable())
+    const get = db().notes.get.bind(db().notes)
+    vi.spyOn(db().notes, 'get').mockImplementation(((key: string) =>
       key === damaged.id ? Promise.reject(unreadable()) : get(key)) as typeof get)
-    const result = await bootstrap(NOW, () => db)
-    expect(result.db).toBe(db)
+    const result = await bootstrap(NOW, () => db())
+    expect(result.db).toBe(db())
     expect(result.error).toBeUndefined()
     expect(result.state.notes[one.id].content).toBe('readable one')
     expect(result.state.notes[two.id].content).toBe('readable two')
@@ -569,13 +562,13 @@ describe('startup resilience', () => {
     ])
     // The others keep saving; that one is never written over or deleted.
     const store = createAppStore(result.state)
-    const p = startPersistence(store, db, { target: fake() })
+    const p = startPersistence(store, db(), { target: fake() })
     store.getState().updateContent(one.id, 'readable one, edited')
     await p.flush()
     p.stop()
     vi.restoreAllMocks()
-    expect((await db.notes.get(one.id))?.content).toBe('readable one, edited')
-    expect(await db.notes.get(damaged.id)).toMatchObject({ content: 'damaged', rev: 1 })
+    expect((await db().notes.get(one.id))?.content).toBe('readable one, edited')
+    expect(await db().notes.get(damaged.id)).toMatchObject({ content: 'damaged', rev: 1 })
   })
 
   it('restores journaled notes when IndexedDB is unavailable', async () => {

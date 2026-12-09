@@ -1,12 +1,12 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { openDb, type BlankleafDB } from '../../db/db'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from './crypto'
 import { createShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
 import { ShareView } from './ShareView'
+import { withTestDb } from '../../../tests/db'
 
 // The preview's code is a separate download; a deploy can delete it while the recipient waits.
 vi.mock('../editor/MarkdownPreview', () => {
@@ -16,20 +16,17 @@ vi.mock('../editor/MarkdownPreview', () => {
 beforeAll(() => __setPbkdf2Iterations(1000))
 afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
 
-let db: BlankleafDB
+const db = withTestDb('preview-fails')
 beforeEach(() => {
-  db = openDb(`preview-fails-${Math.random()}`)
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks()
-  db.close()
-  await db.delete()
 })
 
 it('a preview that fails to load leaves the note readable, saveable and downloadable', async () => {
   const t = createMemoryTransport()
-  const h = createShareHost({ db, transport: t, appUrl: 'https://x.dev/', channel: null })
+  const h = createShareHost({ db: db(), transport: t, appUrl: 'https://x.dev/', channel: null })
   onTestFinished(() => h.dispose())
   const content = '# Plan\n\nship the sidebar'
   const created = await h.create(
