@@ -8,7 +8,7 @@
 
 No sign-up. No server. Your notes stay in your browser.
 
-### [Open Blankleaf →](https://rajmalviya456.github.io/blankleaf/)
+### [Open Blankleaf →](https://notepadby.therjlabs.com/)
 
 [![CI](https://github.com/rajmalviya456/blankleaf/actions/workflows/ci.yml/badge.svg)](https://github.com/rajmalviya456/blankleaf/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/rajmalviya456/blankleaf?label=release)](https://github.com/rajmalviya456/blankleaf/releases/latest)
@@ -260,7 +260,7 @@ npm run e2e:fast     # the same, Chromium only: quick while working
 npm run lint         # ESLint
 npm run typecheck    # TypeScript
 npm run format       # Prettier
-npm run build        # production build (served from /blankleaf/)
+npm run build        # production build
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to propose changes.

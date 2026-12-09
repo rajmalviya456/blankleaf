@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import pkg from './package.json' with { type: 'json' }
-import { PAGES, renderPage, renderSitemap } from './site/pages.ts'
+import { BASE_PATH, PAGES, renderPage, renderSitemap } from './site/pages.ts'
 import { OPENABLE_EXTENSIONS } from './src/domain/fileExtensions.ts'
 
 /** Writes the static landing pages and the sitemap into the build. */
@@ -50,9 +50,9 @@ const DIAGRAM_MODULES =
 /** Code formatters (Prettier, sql-formatter): loaded only when someone formats code. */
 const FORMATTER_MODULES = /node_modules\/(prettier|sql-formatter)\//
 
-// GitHub Pages serves the app from /blankleaf/; dev server stays at /.
-export default defineConfig(({ command }) => ({
-  base: command === 'build' ? '/blankleaf/' : '/',
+// GitHub Pages serves the app from the root of its custom domain (see site/pages.ts).
+export default defineConfig(() => ({
+  base: BASE_PATH,
   resolve: {
     alias: {
       '@uiw/codemirror-extensions-basic-setup': CODEMIRROR_SETUP_STUB,

@@ -3,8 +3,9 @@
  * read. Generated at build time (see vite.config.ts) with no JavaScript, so they load instantly.
  * Keep every claim true to the app: these pages are promises.
  */
-export const BASE_PATH = '/blankleaf/'
-export const HOME_URL = `https://rajmalviya456.github.io${BASE_PATH}`
+/** The app lives at the root of its own domain (GitHub Pages, custom domain). */
+export const BASE_PATH = '/'
+export const HOME_URL = `https://notepadby.therjlabs.com${BASE_PATH}`
 
 export interface Section {
   heading: string

@@ -58,11 +58,7 @@ test('startup code leaves out editor features the app doesn’t use', async ({ p
 /** Everything index.html loads before the app can run. */
 function startupFiles(): string[] {
   const html = readFileSync('dist/index.html', 'utf8')
-  return [
-    ...new Set(
-      [...html.matchAll(/(?:src|href)="\/blankleaf\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]),
-    ),
-  ]
+  return [...new Set([...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]))]
 }
 
 const startupCode = () => startupFiles().map((f) => readFileSync(`dist/${f}`, 'utf8'))
