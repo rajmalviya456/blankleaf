@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { HOME_URL, PAGES, renderPage, renderSitemap } from './pages.ts'
+import { fillSiteUrl, HOME_URL, PAGES, renderPage, renderSitemap } from './pages.ts'
 
 const rendered = PAGES.map((page) => ({ page, html: renderPage(page) }))
 const attr = (html: string, re: RegExp) => re.exec(html)?.[1]
@@ -10,13 +10,16 @@ describe('site address', () => {
     expect(HOME_URL).toBe('https://notepadby.therjlabs.com/')
   })
 
-  it('is the only address the app page names for itself', () => {
-    const html = readFileSync('index.html', 'utf8')
-    const urls = [...html.matchAll(/https:\/\/[^"\s]*(?:github\.io|therjlabs\.com)[^"\s]*/g)].map(
-      (m) => m[0],
+  it('is written once: the app page uses a placeholder the build fills in', () => {
+    const source = readFileSync('index.html', 'utf8')
+    expect(source).not.toMatch(/https:\/\/[^"\s]*(?:github\.io|therjlabs\.com)/)
+    expect(source).toContain('%SITE_URL%')
+    const html = fillSiteUrl(source)
+    expect(html).not.toContain('%SITE_URL%')
+    expect(attr(html, /<link rel="canonical" href="([^"]+)"/)).toBe(HOME_URL)
+    expect(attr(html, /<meta property="og:image" content="([^"]+)"/)).toBe(
+      `${HOME_URL}og-image.png`,
     )
-    expect(urls.length).toBeGreaterThan(0)
-    for (const url of urls) expect(url.startsWith(HOME_URL), url).toBe(true)
   })
 })
 

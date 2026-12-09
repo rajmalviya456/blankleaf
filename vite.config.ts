@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import pkg from './package.json' with { type: 'json' }
-import { BASE_PATH, PAGES, renderPage, renderSitemap } from './site/pages.ts'
+import { BASE_PATH, fillSiteUrl, HOME_URL, PAGES, renderPage, renderSitemap } from './site/pages.ts'
 import { OPENABLE_EXTENSIONS } from './src/domain/fileExtensions.ts'
 
 /** Writes the static landing pages and the sitemap into the build. */
@@ -21,8 +21,15 @@ function sitePages(): Plugin {
           source: renderPage(page),
         })
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: renderSitemap() })
+      // Tells GitHub Pages which domain serves the site; each deploy replaces the whole branch.
+      this.emitFile({ type: 'asset', fileName: 'CNAME', source: `${new URL(HOME_URL).host}\n` })
     },
   }
+}
+
+/** Puts the site's address (site/pages.ts) into index.html. */
+function siteUrl(): Plugin {
+  return { name: 'blankleaf-site-url', transformIndexHtml: fillSiteUrl }
 }
 
 /**
@@ -63,6 +70,7 @@ export default defineConfig(() => ({
     react(),
     tailwindcss(),
     sitePages(),
+    siteUrl(),
     noContentSecurityPolicyInDev(),
     VitePWA({
       // Ask before swapping in a new version so nobody loses a half-typed note to a reload.
