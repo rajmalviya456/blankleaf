@@ -12,6 +12,7 @@ import { useBackToClose } from '../phone/useBackToClose'
 import { markdownFold } from './markdownFold'
 import { calmEditorTheme } from './theme'
 import { useEditorExtensions } from './useEditorExtensions'
+import { freshPhoneHistory } from '../../../tests/phone'
 
 /** A note's editor, as the app sets it up (find included), with the find widget opened. */
 function setup(
@@ -144,14 +145,7 @@ describe('find panel', () => {
 })
 
 describe('find panel on phones', () => {
-  beforeEach(async () => {
-    // The last test's unmount steps back over its history entries two of jsdom's tasks later:
-    // let that land, then start on an entry of no sheet's, as a fresh page load does.
-    await new Promise((r) => setImmediate(r))
-    await new Promise((r) => setImmediate(r))
-    history.replaceState(null, '')
-    phoneStore.setState({ stack: [] })
-  })
+  beforeEach(() => freshPhoneHistory())
   /** The phone layout's Back handling, on the app's own page with another before it. */
   const phone = () => {
     stubMedia({ phone: true })

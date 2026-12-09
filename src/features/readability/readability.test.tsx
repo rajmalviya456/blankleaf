@@ -12,6 +12,7 @@ import { phoneStore } from '../phone/phoneStore'
 import { readabilityStore } from './readabilityStore'
 import { loadScorer, SCORE_LIMIT, scorer } from './scorer'
 import { renderApp } from '../../../tests/app'
+import { freshPhoneHistory } from '../../../tests/phone'
 
 // The real scoring, watched: a note too long to score mustn't be scored at all.
 vi.mock('../../domain/readability', async (importOriginal) => {
@@ -261,14 +262,7 @@ describe('the long-sentence mark', () => {
 
 describe('Readability panel on phones', () => {
   let media: ReturnType<typeof stubMedia>
-  beforeEach(async () => {
-    // The last test's unmount steps back over its history entries two of jsdom's tasks later:
-    // let that land, then start on an entry of no sheet's, as a fresh page load does.
-    await new Promise((r) => setImmediate(r))
-    await new Promise((r) => setImmediate(r))
-    history.replaceState(null, '')
-    phoneStore.setState({ stack: [] })
-  })
+  beforeEach(() => freshPhoneHistory())
   async function openOnPhone() {
     media = stubMedia({ phone: true })
     const { store } = setup()

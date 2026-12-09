@@ -8,6 +8,7 @@ import { tagsStore } from '../tags/tagsStore'
 import { phoneStore } from './phoneStore'
 import { useAppDialogsOnStack } from './useAppDialogsOnStack'
 import { openSettings } from '../../../tests/app'
+import { freshPhoneHistory } from '../../../tests/phone'
 
 describe('app dialogs on the phone’s back stack', () => {
   it('the phone layout doesn’t redraw for each letter typed in the palette or each save', () => {
@@ -30,14 +31,7 @@ describe('app dialogs on the phone’s back stack', () => {
 
 describe('turning the phone (phone and laptop layouts)', () => {
   let media: ReturnType<typeof stubMedia>
-  beforeEach(async () => {
-    // The last test's unmount steps back over its history entries two of jsdom's tasks later:
-    // let that land, then start on an entry of no sheet's, as a fresh page load does.
-    await new Promise((r) => setImmediate(r))
-    await new Promise((r) => setImmediate(r))
-    history.replaceState(null, '')
-    phoneStore.setState({ stack: [] })
-  })
+  beforeEach(() => freshPhoneHistory())
   afterEach(() => {
     act(() => tagsStore.getState().close())
   })

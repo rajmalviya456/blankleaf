@@ -15,6 +15,7 @@ import { Toolbar } from './Toolbar'
 import { toastStore } from '../../ui/toast'
 import { COMMANDS } from '../../commands/registry'
 import { EDITOR_FONT_MAX, EDITOR_FONT_MIN } from '../../domain/defaults'
+import { freshPhoneHistory } from '../../../tests/phone'
 
 function setup(content: string, markdown: boolean) {
   const store = initStore(createAppStore())
@@ -554,14 +555,7 @@ describe('toolbar menus on phones', () => {
 })
 
 describe('toolbar menus and Back on phones', () => {
-  beforeEach(async () => {
-    // The last test's unmount steps back over its history entries two of jsdom's tasks later:
-    // let that land, then start on an entry of no sheet's, as a fresh page load does.
-    await new Promise((r) => setImmediate(r))
-    await new Promise((r) => setImmediate(r))
-    history.replaceState(null, '')
-    phoneStore.setState({ stack: [] })
-  })
+  beforeEach(() => freshPhoneHistory())
   /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
   const back = async () =>
     act(async () => {

@@ -11,16 +11,11 @@ import { NoteRowMenu } from '../sidebar/NoteRowMenu'
 import type { PadHost } from './padHost'
 import { padStore, setPadHost } from './padStore'
 import { renderApp } from '../../../tests/app'
+import { freshPhoneHistory } from '../../../tests/phone'
 
 const NONE: PadRow[] = []
 const NO_PEERS: never[] = []
-beforeEach(async () => {
-  // The last test's unmount steps back over its history entries a moment later: let that land.
-  await new Promise((r) => setImmediate(r))
-  await new Promise((r) => setImmediate(r))
-  history.replaceState(null, '')
-  phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' })
-})
+beforeEach(() => freshPhoneHistory({ previewByTab: {}, librarySection: 'notes' }))
 afterEach(() => {
   act(() => padStore.setState({ dialog: null, busy: false }))
   setPadHost(null)

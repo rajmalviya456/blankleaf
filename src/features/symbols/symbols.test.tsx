@@ -12,6 +12,7 @@ import { phoneStore } from '../phone/phoneStore'
 import { Toolbar } from '../toolbar/Toolbar'
 import { SYMBOL_GROUPS, findSymbols } from './symbols'
 import { symbolStore } from './symbolStore'
+import { freshPhoneHistory } from '../../../tests/phone'
 
 function setup(content = 'Go ') {
   const store = initStore(createAppStore())
@@ -381,14 +382,7 @@ describe('symbol picker', () => {
 })
 
 describe('symbol picker on phones', () => {
-  beforeEach(async () => {
-    // The last test's unmount steps back over its history entries two of jsdom's tasks later:
-    // let that land, then start on an entry of no sheet's, as a fresh page load does.
-    await new Promise((r) => setImmediate(r))
-    await new Promise((r) => setImmediate(r))
-    history.replaceState(null, '')
-    phoneStore.setState({ stack: [] })
-  })
+  beforeEach(() => freshPhoneHistory())
   afterEach(() => {
     act(() => symbolStore.getState().setOpen(false))
   })

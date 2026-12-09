@@ -5,15 +5,9 @@ import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
 import { phoneStore } from '../phone/phoneStore'
+import { freshPhoneHistory } from '../../../tests/phone'
 
-beforeEach(async () => {
-  // The last test's unmount steps back over its history entries two of jsdom's tasks later:
-  // let that land, then start on an entry of no sheet's, as a fresh page load does.
-  await new Promise((r) => setImmediate(r))
-  await new Promise((r) => setImmediate(r))
-  history.replaceState(null, '')
-  phoneStore.setState({ stack: [], previewByTab: {} })
-})
+beforeEach(() => freshPhoneHistory({ previewByTab: {} }))
 
 describe('Unpin and close in the phone’s Tabs sheet', () => {
   it('moves focus on as ✕ does: the next row’s Close, else the one before, else the sheet’s first control', async () => {

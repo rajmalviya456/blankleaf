@@ -5,15 +5,9 @@ import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
 import { phoneStore } from './phoneStore'
+import { freshPhoneHistory } from '../../../tests/phone'
 
-beforeEach(async () => {
-  // The last test's unmount steps back over its history entries two of jsdom's tasks later:
-  // let that land, then start on an entry of no sheet's, as a fresh page load does.
-  await new Promise((r) => setImmediate(r))
-  await new Promise((r) => setImmediate(r))
-  history.replaceState(null, '')
-  phoneStore.setState({ stack: [], previewByTab: {} })
-})
+beforeEach(() => freshPhoneHistory({ previewByTab: {} }))
 /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
 const back = async () =>
   act(async () => {
