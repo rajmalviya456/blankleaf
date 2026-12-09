@@ -58,7 +58,7 @@ test('a backup brings version history back after clearing everything', async ({ 
   const settings = page.getByRole('dialog', { name: 'Settings' })
   const wait = page.waitForEvent('download')
   await settings.getByRole('button', { name: 'Back up…' }).click()
-  const protect = page.getByRole('dialog', { name: 'Protect your backups with a password' })
+  const protect = page.getByRole('group', { name: 'Protect your backups with a password' })
   await protect.getByLabel('Backup password').fill('tulip river 42')
   await protect.getByLabel('Repeat password').fill('tulip river 42')
   await protect.getByRole('button', { name: 'Back up with password' }).click()

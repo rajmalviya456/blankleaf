@@ -284,3 +284,18 @@ describe('toasts with a key', () => {
     }
   })
 })
+
+describe('Toaster while a dialog is open', () => {
+  it('moves from the corner to the bottom middle, clear of the dialog’s edge', async () => {
+    render(<Toaster />)
+    act(() => void toast('Backup sent'))
+    expect(toaster()).toHaveAttribute('data-place', 'corner')
+    const dialog = document.createElement('div')
+    dialog.setAttribute('data-surface', 'dialog')
+    dialog.setAttribute('data-state', 'open')
+    act(() => document.body.append(dialog))
+    await waitFor(() => expect(toaster()).toHaveAttribute('data-place', 'middle'))
+    act(() => dialog.remove())
+    await waitFor(() => expect(toaster()).toHaveAttribute('data-place', 'corner'))
+  })
+})

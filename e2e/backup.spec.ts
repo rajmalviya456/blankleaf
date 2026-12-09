@@ -12,7 +12,7 @@ test('encrypted export, clear all data, import with the password: every note com
   const settings = page.getByRole('dialog', { name: 'Settings' })
   const downloadPromise = page.waitForEvent('download')
   await settings.getByRole('button', { name: 'Back up…' }).click()
-  const protect = page.getByRole('dialog', { name: 'Protect your backups with a password' })
+  const protect = page.getByRole('group', { name: 'Protect your backups with a password' })
   await protect.getByLabel('Backup password').fill('tulip river 42')
   await protect.getByLabel('Repeat password').fill('tulip river 42')
   await protect.getByRole('button', { name: 'Back up with password' }).click()

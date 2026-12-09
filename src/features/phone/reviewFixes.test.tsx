@@ -59,13 +59,13 @@ describe('Back closes app dialogs on phones', () => {
     expect(phoneStore.getState().stack).toEqual(['tabs'])
   })
 
-  it('the backup password dialog over Settings: Back closes only the password dialog', async () => {
+  it('the backup password form in Settings: Back closes only the form', async () => {
     const { s } = setup()
     act(() => s().setUi({ settingsOpen: true }))
     await screen.findByRole('dialog', { name: /settings/i })
     let answer: Promise<string> | undefined
     act(() => void (answer = backupPasswordStore.getState().ask('set')))
-    await screen.findByRole('dialog', { name: /password/i })
+    await screen.findByRole('group', { name: /password/i })
     await back()
     expect(backupPasswordStore.getState().asking).toBeNull()
     await expect(answer).resolves.toBe('cancel')

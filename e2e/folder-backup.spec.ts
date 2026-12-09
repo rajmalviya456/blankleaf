@@ -21,7 +21,7 @@ test('keeps an encrypted backup in the chosen folder, and remembers it', async (
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const settings = page.getByRole('dialog', { name: 'Settings' })
   await settings.getByRole('button', { name: 'Choose folder…' }).click()
-  const protect = page.getByRole('dialog', { name: 'Protect your backups with a password' })
+  const protect = page.getByRole('group', { name: 'Protect your backups with a password' })
   await protect.getByLabel('Backup password').fill('tulip river 42')
   await protect.getByLabel('Repeat password').fill('tulip river 42')
   await protect.getByRole('button', { name: 'Turn on encrypted backup' }).click()

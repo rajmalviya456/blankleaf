@@ -281,7 +281,8 @@ describe('SettingsDialog', () => {
       const exportButton = settings.getByRole('button', { name: 'Back up…' })
       expect(exportButton).toHaveAccessibleDescription(/ Last backup 3 hours ago\.$/)
       await user.click(exportButton)
-      const ask = await screen.findByRole('dialog', {
+      // Inside Settings, not a second window on top of it.
+      const ask = await settings.findByRole('group', {
         name: 'Protect your backups with a password',
       })
       await user.click(within(ask).getByRole('button', { name: 'Back up without a password' }))

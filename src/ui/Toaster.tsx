@@ -131,22 +131,22 @@ function useSaid(): ToastItem[] {
 }
 
 /** Whether a bottom sheet is open (phones only): its buttons sit where toasts usually show. */
-function useSheetOpen(phone: boolean): boolean {
+/** Whether a sheet (phones) or a dialog (elsewhere) is open. */
+function useSurfaceOpen(kind: 'sheet' | 'dialog'): boolean {
   const [open, setOpen] = useState(false)
   useEffect(() => {
-    if (!phone) return
     const check = () =>
-      setOpen(!!document.querySelector('[data-surface="sheet"][data-state="open"]'))
+      setOpen(!!document.querySelector(`[data-surface="${kind}"][data-state="open"]`))
     check()
-    // Sheets are portaled into <body>: one opening or closing adds or removes a child there.
+    // They're portaled into <body>: one opening or closing adds or removes a child there.
     const watcher = new MutationObserver(check)
     watcher.observe(document.body, { childList: true })
     return () => watcher.disconnect()
-  }, [phone])
-  return phone && open
+  }, [kind])
+  return open
 }
 
-/** Bottom-right stack of toasts. Mount once at the app root. */
+/** Bottom-right stack of toasts (bottom middle over a dialog). Mount once at the app root. */
 export function Toaster() {
   const toasts = useStore(toastStore, (s) => s.toasts)
   // Only ones still showing (not dismissed, nor replaced by one with their key). Errors are
@@ -161,8 +161,10 @@ export function Toaster() {
   const cameFrom = useRef<Element | null>(null)
   // Phones: full width, above the toolbar and the on-screen keyboard, or at the top while a
   // sheet is open. Elsewhere: above the status bar, and the keyboard on a tablet.
+  // Over an open dialog, the bottom middle: the corner would sit on the dialog's edge.
   const phone = useIsPhone()
-  const sheet = useSheetOpen(phone)
+  const surface = useSurfaceOpen(phone ? 'sheet' : 'dialog')
+  const place = phone ? (surface ? 'top' : 'bottom') : surface ? 'middle' : 'corner'
   return (
     <section
       data-toaster
@@ -172,6 +174,7 @@ export function Toaster() {
       // elements alone, so this keeps toasts (and their Undo) reachable. "off": the live
       // regions inside do the announcing.
       aria-live="off"
+      data-place={place}
       onFocus={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) cameFrom.current = e.relatedTarget
       }}
@@ -180,11 +183,13 @@ export function Toaster() {
       className={
         phone
           ? `pointer-events-none fixed inset-x-3 z-[60] flex flex-col items-stretch gap-2 ${
-              sheet
+              surface
                 ? 'top-[calc(env(safe-area-inset-top)+12px)]'
                 : 'bottom-[calc(var(--kb,0px)+56px+env(safe-area-inset-bottom))]'
             }`
-          : 'pointer-events-none fixed bottom-[calc(var(--kb,0px)+2.25rem+env(safe-area-inset-bottom))] right-[calc(0.75rem+env(safe-area-inset-right))] z-[60] flex flex-col items-end gap-2'
+          : surface
+            ? 'pointer-events-none fixed bottom-[calc(var(--kb,0px)+1rem+env(safe-area-inset-bottom))] left-1/2 z-[60] flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-col items-center gap-2'
+            : 'pointer-events-none fixed bottom-[calc(var(--kb,0px)+2.25rem+env(safe-area-inset-bottom))] right-[calc(0.75rem+env(safe-area-inset-right))] z-[60] flex flex-col items-end gap-2'
       }
     >
       {toasts.map((t) => (

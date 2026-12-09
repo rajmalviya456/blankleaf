@@ -4,6 +4,7 @@ import type { Settings } from '../../../domain/types'
 import { formatBytes, getStorageInfo, type StorageInfo } from '../../../lib/storageInfo'
 import { clearAllData } from '../../../store/dataReset'
 import { canSendFiles, exportAll, pickFilesToImport, sendBackup } from '../../backup/actions'
+import { InlineBackupPassword } from '../../backup/BackupPasswordDialog'
 import { BackupPasswordRow } from '../../backup/BackupPasswordRow'
 import { FolderBackupRow } from '../../backup/FolderBackupRow'
 import { folderBackupStore } from '../../backup/folderBackup'
@@ -89,7 +90,9 @@ export function DataSection({ settings: s, update }: Props) {
           Import…
         </button>
       </Row>
+      <InlineBackupPassword when={['export']} />
       <BackupPasswordRow />
+      <InlineBackupPassword when={['set', 'change']} />
       <Row
         label="Download as files"
         hintId="download-files-hint"
@@ -105,6 +108,7 @@ export function DataSection({ settings: s, update }: Props) {
         </button>
       </Row>
       <FolderBackupRow />
+      <InlineBackupPassword when={['folder']} />
       <Row label="Remind me to back up">
         <SelectBox
           label="Remind me to back up"
