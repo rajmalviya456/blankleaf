@@ -50,6 +50,7 @@ import { StatusBar } from './layout/StatusBar'
 import { TabBar } from './layout/TabBar'
 import { ZenExitHint } from './layout/ZenExitHint'
 import { CodeLoadError, couldntOpen, failedTry, lazyCode, type LazyCode } from './lazyCode'
+import { focusIsFree } from '../ui/focusIsFree'
 
 interface LazyDialog extends LazyCode {
   /** As the person knows it: “Couldn’t open Settings”. */
@@ -102,8 +103,7 @@ class DialogLoader extends Component<LoaderProps, LoaderState> {
     dialog.close()
     couldntOpen(dialog, dialog.name, reload)
     // A stand-in shown while it loaded (the command palette's) had taken the focus.
-    const at = document.activeElement
-    if (!at || at === document.body) refocus(error.opener)
+    if (focusIsFree()) refocus(error.opener)
   }
 
   render() {

@@ -9,6 +9,7 @@ import { backupPasswordStore } from './backupPasswordStore'
 import { PASSWORD_MIN } from '../../domain/password'
 import { useAppStore } from '../../store/store'
 import type { PasswordAsk } from './backupPasswordStore'
+import { focusIsFree } from '../../ui/focusIsFree'
 
 const field =
   'mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] aria-[invalid=true]:border-danger max-sm:h-11'
@@ -122,7 +123,7 @@ function PasswordForm({
     if (!inline) return
     const group = box.current
     return () => {
-      const lost = !document.activeElement || document.activeElement === document.body
+      const lost = focusIsFree()
       if ((lost || group?.contains(document.activeElement)) && opener instanceof HTMLElement)
         if (opener.isConnected) opener.focus()
     }

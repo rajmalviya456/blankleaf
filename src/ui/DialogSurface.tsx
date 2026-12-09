@@ -24,6 +24,7 @@ import { finePointerNow, useIsPhone } from '../lib/media'
 import { keepOpenOnToast } from './keepOpenOnToast'
 import { refocus } from './refocus'
 import { useDragToClose } from './useDragToClose'
+import { focusIsFree } from './focusIsFree'
 
 type Props = ComponentPropsWithoutRef<typeof Dialog.Content> & {
   kind?: 'dialog' | 'alert'
@@ -73,8 +74,7 @@ function returnFocus(e: Event, opener: Element | null) {
   // StrictMode replays effects while the dialog is still open: nothing is closing yet.
   if (e.target instanceof Node && e.target.isConnected) return
   e.preventDefault()
-  const now = document.activeElement
-  if (now && now !== document.body) return
+  if (!focusIsFree()) return
   if (refocus(opener)) return
   // A dialog still open under this one (Settings, the phone Library) keeps focus: the note
   // behind it would take the typing while it can't be seen.

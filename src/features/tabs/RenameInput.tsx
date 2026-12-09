@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { composing } from '../../lib/ime'
+import { focusIsFree } from '../../ui/focusIsFree'
 
 interface Props {
   initial: string
@@ -76,7 +77,7 @@ export function RenameInput({ initial, onCommit, onCancel, onKeyboardDone, ancho
     if (!away.current) return
     away.current = false
     const at = document.activeElement
-    if (!at || at === document.body) ref.current?.focus()
+    if (focusIsFree(at)) ref.current?.focus()
     else if (at !== ref.current) finish(true)
   })
   useEffect(() => {

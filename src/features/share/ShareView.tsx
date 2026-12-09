@@ -37,6 +37,7 @@ import type { ShareLinkParts } from './link'
 import { createReceiver, type Receiver, type ReceiveState } from './receiver'
 import { ShareErrorBoundary } from './ShareErrorBoundary'
 import type { ShareTransport } from './transport'
+import { focusIsFree } from '../../ui/focusIsFree'
 
 const MarkdownPreview = lazy(() =>
   import('../editor/MarkdownPreview').then((m) => ({ default: m.MarkdownPreview })),
@@ -103,7 +104,7 @@ const FOCUS_TARGET = 'outline-none!'
 function useTakeLostFocus(target: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const active = document.activeElement
-    if (!active || active === document.body || !active.isConnected) target.current?.focus()
+    if (focusIsFree(active) || !active?.isConnected) target.current?.focus()
   }, [target])
 }
 

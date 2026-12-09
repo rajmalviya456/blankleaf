@@ -2,6 +2,7 @@ import { createStore } from 'zustand'
 import { createNoteDialogStore } from '../../lib/noteDialogStore'
 import type { SelectionStats } from '../../lib/textStats'
 import { focusStaysOnTab } from '../editor/activeView'
+import { focusIsFree } from '../../ui/focusIsFree'
 
 /** Note the "Lock with password" dialog is open for, if any. */
 export const lockStore = createNoteDialogStore()
@@ -30,9 +31,6 @@ export function focusPassword(): void {
   const field = document.querySelector<HTMLInputElement>('input[data-unlock]')
   const at = document.activeElement
   const free =
-    !at ||
-    at === document.body ||
-    !at.isConnected ||
-    (at.getAttribute('role') === 'tab' && !focusStaysOnTab())
+    focusIsFree(at) || !at?.isConnected || (at.getAttribute('role') === 'tab' && !focusStaysOnTab())
   if (field && free) field.focus()
 }
