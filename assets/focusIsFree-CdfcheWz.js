@@ -1,0 +1,1 @@
+var e=(e=document.activeElement)=>!e||e===document.body;export{e as t};
