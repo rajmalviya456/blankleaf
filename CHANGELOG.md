@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.1](https://github.com/rajmalviya456/blankleaf/compare/v1.28.0...v1.28.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* serve the app from its custom domain ([#184](https://github.com/rajmalviya456/blankleaf/issues/184)) ([cbe8224](https://github.com/rajmalviya456/blankleaf/commit/cbe8224129502976bd296ca0028b24ec21b07f35))
+
 ## [1.28.0](https://github.com/rajmalviya456/blankleaf/compare/v1.27.1...v1.28.0) (2026-12-05)
 
 
