@@ -2,8 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   editor,
   newNote,
-  noteBar,
   openApp,
+  openNoteMenu,
   openPhoneApp,
   openSettings,
   runCommand,
@@ -209,8 +209,7 @@ test.describe('forced colours on a phone', () => {
   test('the note menu’s switches and chosen font show their state', async ({ page }) => {
     await page.emulateMedia({ forcedColors: 'active' })
     await openPhoneApp(page)
-    await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
-    const menu = page.getByRole('dialog', { name: 'Note menu' })
+    const menu = await openNoteMenu(page)
     await expect(menu).toBeVisible()
     await expectSwitchesShow(page, menu)
     await expectChosenShows(page, menu.getByRole('radiogroup', { name: 'Font' }))

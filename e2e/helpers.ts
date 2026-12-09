@@ -212,6 +212,38 @@ export async function openPhoneApp(page: Page) {
 
 export const noteBar = (page: Page) => page.getByRole('banner', { name: 'Note bar' })
 
+/** Phone layout: a new note from the tabs sheet, with `text` typed in (no text: left untouched). */
+export async function newPhoneNote(page: Page, text?: string) {
+  await noteBar(page)
+    .getByRole('button', { name: /^Open tabs:/ })
+    .tap()
+  await page
+    .getByRole('dialog', { name: 'Open tabs' })
+    .getByRole('button', { name: 'New note' })
+    .tap()
+  if (text === undefined) return
+  await editor(page).tap()
+  await page.keyboard.type(text)
+}
+
+/** Phone layout: opens the Note menu sheet. */
+export async function openNoteMenu(page: Page) {
+  await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
+  return page.getByRole('dialog', { name: 'Note menu' })
+}
+
+/** Phone layout: opens the Library sheet. */
+export async function openLibrary(page: Page) {
+  await noteBar(page).getByRole('button', { name: 'Library' }).tap()
+  return page.getByRole('dialog', { name: 'Library' })
+}
+
+/** Phone layout: opens Settings from the Library. */
+export async function openPhoneSettings(page: Page) {
+  await (await openLibrary(page)).getByRole('button', { name: 'Settings' }).tap()
+  return page.getByRole('dialog', { name: /settings/i })
+}
+
 /**
  * Until every animation that ends has ended (a dialog fading in, a panel sliding in): a check
  * made part-way sees a dialog that isn't on screen yet. Endless ones (the cursor) don't count.

@@ -1,24 +1,25 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, noteBar, openPhoneApp, tabList, useChannelShare } from './helpers'
+import {
+  editor,
+  newPhoneNote,
+  noteBar,
+  openLibrary,
+  openNoteMenu,
+  openPhoneApp,
+  openPhoneSettings,
+  tabList,
+  useChannelShare,
+} from './helpers'
 
 const openTabs = (page: Page) =>
   noteBar(page)
     .getByRole('button', { name: /^Open tabs:/ })
     .tap()
 const tabsSheet = (page: Page) => page.getByRole('dialog', { name: 'Open tabs' })
-const library = (page: Page) => page.getByRole('dialog', { name: 'Library' })
-const noteMenu = (page: Page) => page.getByRole('dialog', { name: 'Note menu' })
-
-async function newNote(page: Page, text: string) {
-  await openTabs(page)
-  await tabsSheet(page).getByRole('button', { name: 'New note' }).tap()
-  await editor(page).tap()
-  await page.keyboard.type(text)
-}
 
 test('write, format and switch tabs on a phone', async ({ page }) => {
   await openPhoneApp(page)
-  await newNote(page, 'ship tabs')
+  await newPhoneNote(page, 'ship tabs')
   await page.keyboard.press('ControlOrMeta+a')
   await page
     .getByRole('toolbar', { name: 'Editor toolbar' })
@@ -34,17 +35,17 @@ test('write, format and switch tabs on a phone', async ({ page }) => {
 
 test('library: open a note, then trash one with Undo', async ({ page }) => {
   await openPhoneApp(page)
-  await newNote(page, 'throwaway note')
-  await noteBar(page).getByRole('button', { name: 'Library' }).tap()
-  await library(page).getByRole('button', { name: 'Actions for throwaway note' }).tap()
+  await newPhoneNote(page, 'throwaway note')
+  const library = await openLibrary(page)
+  await library.getByRole('button', { name: 'Actions for throwaway note' }).tap()
   await page.getByRole('menuitem', { name: 'Move to Trash' }).tap()
-  await expect(library(page)).toBeVisible()
+  await expect(library).toBeVisible()
   // The toast sits above the (modal) Library, outside its accessibility tree.
   await page.locator('[data-toaster] button', { hasText: 'Undo' }).tap()
-  await expect(library(page).getByText('throwaway note')).toBeVisible()
+  await expect(library.getByText('throwaway note')).toBeVisible()
   // Open the restored note from the list: the Library closes on it.
-  await library(page).getByText('throwaway note').tap()
-  await expect(library(page)).toBeHidden()
+  await library.getByText('throwaway note').tap()
+  await expect(library).toBeHidden()
   await expect(
     noteBar(page).getByRole('button', { name: 'Open tabs: throwaway note' }),
   ).toBeVisible()
@@ -52,11 +53,9 @@ test('library: open a note, then trash one with Undo', async ({ page }) => {
 
 test('markdown preview toggle, and Back closes the open sheet only', async ({ page }) => {
   await openPhoneApp(page)
-  await newNote(page, '# Heading\n\nbody')
-  await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
-  await noteMenu(page)
-    .getByRole('button', { name: /^Format:/ })
-    .tap()
+  await newPhoneNote(page, '# Heading\n\nbody')
+  const menu = await openNoteMenu(page)
+  await menu.getByRole('button', { name: /^Format:/ }).tap()
   const format = page.getByRole('dialog', { name: 'Format' })
   await format.getByRole('searchbox', { name: 'Find a format' }).fill('markdown')
   await format.getByRole('button', { name: /^Markdown/ }).tap()
@@ -74,8 +73,8 @@ test('markdown preview toggle, and Back closes the open sheet only', async ({ pa
 test('share dialog opens as a sheet and creates a link', async ({ page, context }) => {
   await useChannelShare(context)
   await openPhoneApp(page)
-  await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
-  await noteMenu(page).getByRole('button', { name: 'Share via link…' }).tap()
+  const menu = await openNoteMenu(page)
+  await menu.getByRole('button', { name: 'Share via link…' }).tap()
   const dialog = page.getByRole('dialog', { name: /share/i })
   await expect(dialog).toHaveAttribute('data-surface', 'sheet')
   await dialog.getByRole('button', { name: 'Create link' }).tap()
@@ -84,8 +83,7 @@ test('share dialog opens as a sheet and creates a link', async ({ page, context 
 
 test('phone text size is separate from the laptop size', async ({ page }) => {
   await openPhoneApp(page)
-  await noteBar(page).getByRole('button', { name: 'Library' }).tap()
-  await library(page).getByRole('button', { name: 'Settings' }).tap()
+  await openPhoneSettings(page)
   const field = page.getByRole('spinbutton', { name: 'Editor font size in px' })
   await field.fill('20')
   await field.press('Enter')
@@ -109,18 +107,16 @@ test('nothing scrolls sideways at 360px', async ({ page }) => {
   expect(await wide()).toBeLessThanOrEqual(360)
   await page.keyboard.press('Escape')
   await expect(tabsSheet(page)).toBeHidden()
-  await noteBar(page).getByRole('button', { name: 'Library' }).tap()
-  await expect(library(page)).toBeVisible()
+  const library = await openLibrary(page)
+  await expect(library).toBeVisible()
   expect(await wide()).toBeLessThanOrEqual(360)
-  await library(page).getByRole('button', { name: 'Close Library' }).tap()
-  await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
-  await expect(noteMenu(page)).toBeVisible()
+  await library.getByRole('button', { name: 'Close Library' }).tap()
+  const menu = await openNoteMenu(page)
+  await expect(menu).toBeVisible()
   expect(await wide()).toBeLessThanOrEqual(360)
   await page.keyboard.press('Escape')
-  await expect(noteMenu(page)).toBeHidden()
-  await noteBar(page).getByRole('button', { name: 'Library' }).tap()
-  await library(page).getByRole('button', { name: 'Settings' }).tap()
-  await expect(page.getByRole('dialog', { name: /settings/i })).toBeVisible()
+  await expect(menu).toBeHidden()
+  await expect(await openPhoneSettings(page)).toBeVisible()
   expect(await wide()).toBeLessThanOrEqual(360)
 })
 

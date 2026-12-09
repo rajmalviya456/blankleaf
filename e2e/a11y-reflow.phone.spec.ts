@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { editor, noteBar, openPhoneApp } from './helpers'
+import { editor, openLibrary, openPhoneApp } from './helpers'
 
 // Reflow (WCAG 1.4.10): on a phone, in landscape, and at 400% zoom (1280×1024 → 320×256),
 // everything stays on screen or a scroll away, and nothing sits on top of it.
@@ -52,8 +52,7 @@ test('the Library on a landscape phone: the notes show, the footer is a scroll a
 }) => {
   await page.setViewportSize({ width: 568, height: 320 })
   await openPhoneApp(page)
-  await noteBar(page).getByRole('button', { name: 'Library' }).tap()
-  const library = page.getByRole('dialog', { name: 'Library' })
+  const library = await openLibrary(page)
   const row = library
     .getByRole('list', { name: 'Notes' })
     .getByRole('listitem')
@@ -74,8 +73,7 @@ test('the Library on a landscape phone: the notes show, the footer is a scroll a
 test('the Library at 400% zoom: the search box isn’t covered', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 256 })
   await openPhoneApp(page)
-  await noteBar(page).getByRole('button', { name: 'Library' }).tap()
-  const library = page.getByRole('dialog', { name: 'Library' })
+  const library = await openLibrary(page)
   await library.getByRole('tab', { name: 'Search' }).tap()
   const box = library.getByRole('searchbox', { name: 'Search all notes' })
   await box.scrollIntoViewIfNeeded()

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { noteBar, openPhoneApp, settle } from './helpers'
+import { newPhoneNote, openPhoneApp, openPhoneSettings, settle } from './helpers'
 
 /**
  * A finger lands a little off: every control should still be hit 20px above or below its
@@ -32,12 +32,7 @@ async function smallTargets(page: Page, scope: Locator): Promise<string[]> {
 
 test('Settings controls are big enough to tap', async ({ page }) => {
   await openPhoneApp(page)
-  await noteBar(page).getByRole('button', { name: 'Library' }).tap()
-  await page
-    .getByRole('dialog', { name: 'Library' })
-    .getByRole('button', { name: 'Settings' })
-    .tap()
-  const settings = page.getByRole('dialog', { name: /settings/i })
+  const settings = await openPhoneSettings(page)
   await expect(settings).toBeVisible()
   // The sheet slides up as it opens: measured mid-slide, what's under a finger is still moving.
   await settle(page)
@@ -47,13 +42,7 @@ test('Settings controls are big enough to tap', async ({ page }) => {
 test('the sample note offer is big enough to tap', async ({ page }) => {
   await openPhoneApp(page)
   // A new, empty note shows the offer.
-  await noteBar(page)
-    .getByRole('button', { name: /^Open tabs:/ })
-    .tap()
-  await page
-    .getByRole('dialog', { name: 'Open tabs' })
-    .getByRole('button', { name: 'New note' })
-    .tap()
+  await newPhoneNote(page)
   const offer = page.getByRole('button', { name: 'Try a sample note' })
   await expect(offer).toBeVisible()
   await settle(page)

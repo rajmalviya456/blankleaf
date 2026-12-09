@@ -1,32 +1,18 @@
-import { expect, test, type Page } from '@playwright/test'
-import { editor, noteBar, openPhoneApp } from './helpers'
-
-const noteMenu = (page: Page) => page.getByRole('dialog', { name: 'Note menu' })
-
-async function newNote(page: Page, text: string) {
-  await noteBar(page)
-    .getByRole('button', { name: /^Open tabs:/ })
-    .tap()
-  await page
-    .getByRole('dialog', { name: 'Open tabs' })
-    .getByRole('button', { name: 'New note' })
-    .tap()
-  await editor(page).tap()
-  await page.keyboard.type(text)
-}
+import { expect, test } from '@playwright/test'
+import { editor, newPhoneNote, noteBar, openNoteMenu, openPhoneApp } from './helpers'
 
 test('version history opens as a sheet, restores, and Back closes it', async ({ page }) => {
   await page.clock.install()
   await openPhoneApp(page)
-  await newNote(page, 'first draft')
+  await newPhoneNote(page, 'first draft')
   await page.waitForTimeout(500)
   await page.clock.fastForward('06:00')
   await page.keyboard.type(' and more')
   await page.waitForTimeout(500)
 
   const open = async () => {
-    await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
-    await noteMenu(page).getByRole('button', { name: 'Version history…' }).tap()
+    const menu = await openNoteMenu(page)
+    await menu.getByRole('button', { name: 'Version history…' }).tap()
     return page.getByRole('dialog', { name: 'Version history' })
   }
   let sheet = await open()
@@ -45,7 +31,7 @@ test('version history opens as a sheet, restores, and Back closes it', async ({ 
 
 test('Transform menu works from the phone toolbar', async ({ page }) => {
   await openPhoneApp(page)
-  await newNote(page, '{"a":1}')
+  await newPhoneNote(page, '{"a":1}')
   await page
     .getByRole('toolbar', { name: 'Editor toolbar' })
     .getByRole('button', { name: 'Transform' })
@@ -56,11 +42,9 @@ test('Transform menu works from the phone toolbar', async ({ page }) => {
 
 test('checklist boxes tick in the phone preview', async ({ page }) => {
   await openPhoneApp(page)
-  await newNote(page, '- [ ] call mum')
-  await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
-  await noteMenu(page)
-    .getByRole('button', { name: /^Format:/ })
-    .tap()
+  await newPhoneNote(page, '- [ ] call mum')
+  const menu = await openNoteMenu(page)
+  await menu.getByRole('button', { name: /^Format:/ }).tap()
   const format = page.getByRole('dialog', { name: 'Format' })
   await format.getByRole('searchbox', { name: 'Find a format' }).fill('markdown')
   await format.getByRole('button', { name: /^Markdown/ }).tap()

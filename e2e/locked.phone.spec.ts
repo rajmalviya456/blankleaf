@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { editor, noteBar, openPhoneApp } from './helpers'
+import { editor, openNoteMenu, openPhoneApp } from './helpers'
 
 test('lock and unlock a note on a phone', async ({ page }) => {
   await openPhoneApp(page)
@@ -8,11 +8,8 @@ test('lock and unlock a note on a phone', async ({ page }) => {
   // (the editor only draws the lines in view).
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('phone secret ')
-  await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
-  await page
-    .getByRole('dialog', { name: 'Note menu' })
-    .getByRole('button', { name: 'Lock with password…' })
-    .tap()
+  const menu = await openNoteMenu(page)
+  await menu.getByRole('button', { name: 'Lock with password…' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Lock with password' })
   await expect(sheet).toHaveAttribute('data-surface', 'sheet')
   await sheet.getByLabel('Password', { exact: true }).fill('correct horse')
