@@ -9,6 +9,7 @@ import { newLockKey, seal } from '../lock/lockCrypto'
 import { applyImport, exportAll, importFileList } from './actions'
 import { backupText, buildBackup, parseBackup, planImport } from './backup'
 import { fastLockKdf } from '../../../tests/crypto'
+import { stubDownloads } from '../../../tests/download'
 
 const messages = () => toastStore.getState().toasts.map((t) => t.msg)
 
@@ -16,11 +17,7 @@ beforeEach(() => toastStore.getState().clear())
 afterEach(() => vi.restoreAllMocks())
 
 describe('exporting a backup', () => {
-  beforeEach(() => {
-    URL.createObjectURL = vi.fn(() => 'blob:x') as typeof URL.createObjectURL
-    URL.revokeObjectURL = vi.fn()
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  })
+  beforeEach(() => void stubDownloads())
 
   it('says how many notes it saved, in words, with the ones in Trash on their own', async () => {
     const s = initStore(createAppStore()).getState

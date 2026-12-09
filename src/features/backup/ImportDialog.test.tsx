@@ -14,6 +14,7 @@ import { buildBackup, planImport } from './backup'
 import { ImportDialog } from './ImportDialog'
 import { importStore } from './importStore'
 import { withTestDb } from '../../../tests/db'
+import { stubDownloads } from '../../../tests/download'
 
 function setup() {
   const store = initStore(createAppStore())
@@ -553,24 +554,13 @@ describe('on phones and to screen readers', () => {
 describe('exporting', () => {
   it('exports everything and a single note as downloads', async () => {
     const { s, a } = setup()
-    const created: Blob[] = []
-    const names: string[] = []
-    URL.createObjectURL = vi.fn((b: Blob) => {
-      created.push(b)
-      return 'blob:x'
-    }) as typeof URL.createObjectURL
-    URL.revokeObjectURL = vi.fn()
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      names.push(this.download)
-    })
+    const { saved } = stubDownloads()
     await exportAll(Date.now(), 'plain')
-    expect(names[0]).toMatch(/^blankleaf-backup-\d{4}-\d{2}-\d{2}\.json$/)
-    const json = JSON.parse(await created[0].text())
+    expect(saved[0].name).toMatch(/^blankleaf-backup-\d{4}-\d{2}-\d{2}\.json$/)
+    const json = JSON.parse(await saved[0].blob.text())
     expect(json.notes.map((n: { id: string }) => n.id)).toContain(a)
     exportNote(a)
-    expect(names[1]).toBe('existing note.txt')
+    expect(saved[1].name).toBe('existing note.txt')
     expect(s().notes[a]).toBeDefined()
     vi.restoreAllMocks()
   })

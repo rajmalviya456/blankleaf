@@ -11,24 +11,15 @@ import { importStore } from './importStore'
 import { withTestDb } from '../../../tests/db'
 import { fastLockKdf } from '../../../tests/crypto'
 import { resetBackupState } from '../../../tests/backup'
+import { stubDownloads } from '../../../tests/download'
 
 const PASSWORD = 'correct horse'
 fastLockKdf()
 
 const db = withTestDb('enc', { register: true })
-let saved: { name: string; text: () => Promise<string> }[]
+let saved: ReturnType<typeof stubDownloads>['saved']
 beforeEach(() => {
-  saved = []
-  URL.createObjectURL = vi.fn((b: Blob) => {
-    saved.push({ name: '', text: () => b.text() })
-    return 'blob:x'
-  }) as typeof URL.createObjectURL
-  URL.revokeObjectURL = vi.fn()
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    saved[saved.length - 1].name = this.download
-  })
+  saved = stubDownloads().saved
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -56,7 +47,7 @@ describe('exporting a backup', () => {
     await user.type(within(d).getByLabelText('Repeat password'), PASSWORD)
     await user.click(within(d).getByRole('button', { name: 'Back up with password' }))
     await waitFor(() => expect(saved).toHaveLength(1))
-    const text = await saved[0].text()
+    const text = await saved[0].blob.text()
     expect(saved[0].name).toMatch(/^blankleaf-backup-.*\.json$/)
     expect(isEncryptedBackup(text)).toBe(true)
     expect(text).not.toContain('secret')
@@ -68,7 +59,7 @@ describe('exporting a backup', () => {
     setup()
     await act(() => setBackupPassword(PASSWORD))
     await act(() => exportAll())
-    expect(isEncryptedBackup(await saved[0].text())).toBe(true)
+    expect(isEncryptedBackup(await saved[0].blob.text())).toBe(true)
     expect(screen.queryByRole('dialog', { name: /Protect your backups/ })).toBeNull()
   })
 
@@ -91,7 +82,7 @@ describe('exporting a backup', () => {
     const d = await dialog()
     await user.click(within(d).getByRole('button', { name: 'Back up without a password' }))
     await waitFor(() => expect(saved).toHaveLength(1))
-    expect(await saved[0].text()).toContain('my secret plan')
+    expect(await saved[0].blob.text()).toContain('my secret plan')
     expect(await getBackupKey()).toBeNull()
   })
 })
@@ -101,7 +92,7 @@ describe('restoring an encrypted backup', () => {
     const { s, id, user } = setup()
     await act(() => setBackupPassword(PASSWORD))
     await act(() => exportAll())
-    const text = await saved[0].text()
+    const text = await saved[0].blob.text()
     return { s, id, user, file: new File([text], 'backup.json', { type: 'application/json' }) }
   }
 

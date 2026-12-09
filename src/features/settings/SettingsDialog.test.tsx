@@ -6,6 +6,7 @@ import { ACCENTS } from '../../domain/accents'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { initMeta } from '../backup/meta'
+import { stubDownloads } from '../../../tests/download'
 
 function setup() {
   const store = initStore(createAppStore())
@@ -271,9 +272,7 @@ describe('SettingsDialog', () => {
     const meta = (lastBackupAt: number | null) =>
       initMeta({ schemaVersion: SCHEMA_VERSION, lastBackupAt, welcomeShown: true })
     meta(Date.now() - 3 * 60 * 60_000)
-    URL.createObjectURL = vi.fn(() => 'blob:x') as typeof URL.createObjectURL
-    URL.revokeObjectURL = vi.fn()
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    stubDownloads()
     try {
       const { s, user } = setup()
       open(s)
@@ -289,7 +288,6 @@ describe('SettingsDialog', () => {
       expect(await screen.findByText(/^Backup saved/)).toBeInTheDocument()
       expect(exportButton).toHaveAccessibleDescription(/ Last backup just now\.$/)
     } finally {
-      click.mockRestore()
       meta(null)
       act(() => toastStore.getState().clear())
     }

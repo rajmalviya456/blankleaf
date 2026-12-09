@@ -8,18 +8,16 @@ import { __forgetBackupKey, backupKeyStore } from './backupKey'
 import { withTestDb } from '../../../tests/db'
 import { fastLockKdf } from '../../../tests/crypto'
 import { resetBackupState } from '../../../tests/backup'
+import { stubDownloads } from '../../../tests/download'
 
 const PASSWORD = 'correct horse'
 const NAME = 'Protect your backups with a password'
 fastLockKdf()
 
 withTestDb('pw-settings', { register: true })
-let saved: number
+let saved: ReturnType<typeof stubDownloads>['saved']
 beforeEach(() => {
-  saved = 0
-  URL.createObjectURL = vi.fn(() => 'blob:x') as typeof URL.createObjectURL
-  URL.revokeObjectURL = vi.fn()
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => void saved++)
+  saved = stubDownloads().saved
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -59,7 +57,7 @@ describe('the backup password, asked from Settings', () => {
     await user.type(within(form).getByLabelText('Backup password'), PASSWORD)
     await user.type(within(form).getByLabelText('Repeat password'), PASSWORD)
     await user.click(within(form).getByRole('button', { name: 'Back up with password' }))
-    await waitFor(() => expect(saved).toBe(1))
+    await waitFor(() => expect(saved).toHaveLength(1))
     expect(backupKeyStore.getState().hasPassword).toBe(true)
     expect(within(settings).queryByRole('group', { name: NAME })).toBeNull()
   })
@@ -73,7 +71,7 @@ describe('the backup password, asked from Settings', () => {
     await waitFor(() => expect(within(settings).queryByRole('group', { name: NAME })).toBeNull())
     expect(screen.getByRole('dialog', { name: /settings/i })).toBeInTheDocument()
     expect(button).toHaveFocus()
-    expect(saved).toBe(0)
+    expect(saved).toHaveLength(0)
   })
 
   it('Set password… opens it under the Backup password row', async () => {
