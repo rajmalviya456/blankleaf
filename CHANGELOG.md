@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.0](https://github.com/rajmalviya456/blankleaf/compare/v1.28.1...v1.29.0) (2026-12-09)
+
+
+### Features
+
+* send a backup to another device from the share sheet ([#188](https://github.com/rajmalviya456/blankleaf/issues/188)) ([86d79e3](https://github.com/rajmalviya456/blankleaf/commit/86d79e3f787da1e14a208c35292cd8026bb23492))
+
 ## [1.28.1](https://github.com/rajmalviya456/blankleaf/compare/v1.28.0...v1.28.1) (2026-12-09)
 
 
