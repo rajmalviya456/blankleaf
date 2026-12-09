@@ -36,6 +36,11 @@ describe('App', () => {
     for (const name of ['Theme: System', 'Theme: Light', 'Theme: Dark']) {
       const button = screen.getByRole('button', { name })
       expect(button).toHaveAttribute('title', name)
+      // Each choice has its own icon, so a click that leaves the colours alone still shows.
+      expect(button.querySelector('[data-theme-icon]')).toHaveAttribute(
+        'data-theme-icon',
+        name.slice(7).toLowerCase(),
+      )
       await user.click(button)
     }
     expect(screen.getByRole('button', { name: 'Theme: System' })).toBeInTheDocument()

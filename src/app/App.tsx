@@ -1,6 +1,7 @@
 import { useUpdateNotice } from '../features/about/useUpdateNotice'
 import { UnpinPrompt } from '../features/tabs/UnpinPrompt'
-import { Contrast, Settings as SettingsIcon } from 'lucide-react'
+import { Settings as SettingsIcon } from 'lucide-react'
+import { ThemeIcon } from '../ui/ThemeIcon'
 import {
   Component,
   Suspense,
@@ -384,7 +385,7 @@ function LaptopLayout({ zen }: { zen: boolean }) {
                 onClick={() => s().updateSettings({ theme: nextThemePref(settings.theme) })}
                 className={iconButton}
               >
-                <Contrast size={15} strokeWidth={1.75} />
+                <ThemeIcon pref={settings.theme} size={15} strokeWidth={1.75} />
               </button>
               <button
                 type="button"

@@ -1,13 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import {
-  ChevronLeft,
-  Contrast,
-  Info,
-  Settings as SettingsIcon,
-  Share2,
-  Sparkles,
-  Users,
-} from 'lucide-react'
+import { ChevronLeft, Info, Settings as SettingsIcon, Share2, Sparkles, Users } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { livePadsLabel, useOwnedPads } from '../pad/useOwnedPads'
 import { useCountdown } from '../share/countdown'
@@ -16,6 +8,7 @@ import { NotesList } from '../sidebar/NotesList'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { TrashPanel } from '../sidebar/TrashPanel'
 import { nextThemePref } from '../../lib/theme'
+import { ThemeIcon } from '../../ui/ThemeIcon'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
 import { phoneStore, usePhone, type LibrarySection } from './phoneStore'
@@ -152,7 +145,7 @@ export function Library({ open, onClose }: { open: boolean; onClose(): void }) {
               onClick={() => dialog({ aboutOpen: true })}
             />
             <FooterRow
-              icon={<Contrast size={18} />}
+              icon={<ThemeIcon pref={theme} size={18} />}
               label={`Theme: ${theme[0].toUpperCase()}${theme.slice(1)}`}
               onClick={() => s().updateSettings({ theme: nextThemePref(theme) })}
             />
