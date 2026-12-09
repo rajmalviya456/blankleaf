@@ -64,36 +64,106 @@ export async function buildBackupFile(now: number): Promise<{
   }
 }
 
+/** A backup file, ready to hand over, and what to do once it has been. */
+interface ReadyBackup {
+  name: string
+  text: string
+  /** Remember the backup and say what it held ("saved", "sent"). */
+  done(): Promise<void>
+}
+
 /**
- * Download a backup of everything, encrypted with the backup password. Without one yet, it asks
- * for one first (or, if the person chooses, saves without: `plain`).
+ * Build a backup of everything, encrypted with the backup password. Without one yet, it asks
+ * first (set one, or go on without); null when that's cancelled.
  */
+async function readyBackup(
+  now: number,
+  how: 'ask' | 'plain',
+  verb: 'saved' | 'sent',
+): Promise<ReadyBackup | null> {
+  const key = await getBackupKey()
+  if (!key && how === 'ask') {
+    const answer = await backupPasswordStore.getState().ask('export')
+    if (answer === 'set') return readyBackup(now, how, verb)
+    if (answer === 'plain') return readyBackup(now, 'plain', verb)
+    return null
+  }
+  const { text, noteCount, trashCount, hasHistory, oldestLeftOut } = await buildBackupFile(now)
+  const out = key ? await encryptBackup(text, key) : text
+  return {
+    name: backupFileName(now),
+    text: out,
+    async done() {
+      await markBackedUp(now)
+      const what = `${key ? 'Encrypted backup' : 'Backup'} ${verb}`
+      const count = `${noteCount} ${noteCount === 1 ? 'note' : 'notes'}${
+        trashCount ? `, plus ${trashCount} in Trash` : ''
+      }`
+      if (hasHistory) toast(`${what} (${count}). Keep it somewhere safe.`)
+      else if (oldestLeftOut)
+        toast(
+          `${what} (${count}), without ${oldestVersions(oldestLeftOut)}, so it stays small enough to import.`,
+          { tone: 'warn' },
+        )
+      else toast(`${what} (${count}), without version history.`, { tone: 'warn' })
+    },
+  }
+}
+
+/** Download a backup of everything (see readyBackup). */
 export async function exportAll(
   now: number = Date.now(),
   how: 'ask' | 'plain' = 'ask',
 ): Promise<void> {
-  const key = await getBackupKey()
-  if (!key && how === 'ask') {
-    const answer = await backupPasswordStore.getState().ask('export')
-    if (answer === 'set') return exportAll(now)
-    if (answer === 'plain') return exportAll(now, 'plain')
+  const backup = await readyBackup(now, how, 'saved')
+  if (!backup) return
+  downloadText(backup.name, 'application/json', backup.text)
+  await backup.done()
+}
+
+const BACKUP_MIME = 'application/json'
+
+/** Whether this browser can hand a file to the device's share sheet (AirDrop, Mail, Files…). */
+export function canSendFiles(): boolean {
+  try {
+    const probe = new File([''], 'blankleaf-backup.json', { type: BACKUP_MIME })
+    return navigator.canShare?.({ files: [probe] }) ?? false
+  } catch {
+    return false
+  }
+}
+
+const isDomError = (e: unknown, name: string) => e instanceof DOMException && e.name === name
+
+/**
+ * Hand a backup of everything to the share sheet, to move it to another device. Browsers only
+ * open it soon after a click, and building the file can take longer than that (Safari is
+ * strict), so when it's refused a toast offers Send, whose click opens it with the file ready.
+ */
+export async function sendBackup(now: number = Date.now()): Promise<void> {
+  const backup = await readyBackup(now, 'ask', 'sent')
+  if (backup) await share(backup, new File([backup.text], backup.name, { type: BACKUP_MIME }))
+}
+
+async function share(backup: ReadyBackup, file: File): Promise<void> {
+  try {
+    await navigator.share({ files: [file], title: 'Blankleaf backup' })
+  } catch (e) {
+    if (isDomError(e, 'AbortError')) return // closed the share sheet: nothing was sent
+    if (isDomError(e, 'NotAllowedError')) {
+      toast('Your backup is ready to send.', {
+        key: 'send-backup',
+        action: { label: 'Send', run: () => void share(backup, file) },
+      })
+      return
+    }
+    console.error('Blankleaf: couldn’t share the backup', e)
+    toast('Couldn’t send the backup. Use Back up… to save it as a file instead.', {
+      tone: 'warn',
+    })
     return
   }
-  const { text, noteCount, trashCount, hasHistory, oldestLeftOut } = await buildBackupFile(now)
-  const out = key ? await encryptBackup(text, key) : text
-  downloadText(backupFileName(now), 'application/json', out)
-  await markBackedUp(now)
-  const what = key ? 'Encrypted backup saved' : 'Backup saved'
-  const count = `${noteCount} ${noteCount === 1 ? 'note' : 'notes'}${
-    trashCount ? `, plus ${trashCount} in Trash` : ''
-  }`
-  if (hasHistory) toast(`${what} (${count}). Keep it somewhere safe.`)
-  else if (oldestLeftOut)
-    toast(
-      `${what} (${count}), without ${oldestVersions(oldestLeftOut)}, so it stays small enough to import.`,
-      { tone: 'warn' },
-    )
-  else toast(`${what} (${count}), without version history.`, { tone: 'warn' })
+  await backup.done()
 }
 
 /** Every saved version of these notes. A problem reading them never blocks the backup. */

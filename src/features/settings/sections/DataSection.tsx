@@ -3,7 +3,7 @@ import { useStore } from 'zustand'
 import type { Settings } from '../../../domain/types'
 import { formatBytes, getStorageInfo, type StorageInfo } from '../../../lib/storageInfo'
 import { clearAllData } from '../../../store/dataReset'
-import { exportAll, pickFilesToImport } from '../../backup/actions'
+import { canSendFiles, exportAll, pickFilesToImport, sendBackup } from '../../backup/actions'
 import { BackupPasswordRow } from '../../backup/BackupPasswordRow'
 import { FolderBackupRow } from '../../backup/FolderBackupRow'
 import { folderBackupStore } from '../../backup/folderBackup'
@@ -35,6 +35,8 @@ export function DataSection({ settings: s, update }: Props) {
   const [, backedUp] = useReducer((n: number) => n + 1, 0)
   useStore(folderBackupStore, (f) => f.savedAt)
   const lastBackup = getLastBackupAt()
+  // AirDrop, Nearby Share, Mail, Save to Files…: wherever the device can share files.
+  const [canSend] = useState(canSendFiles)
 
   useEffect(() => {
     let alive = true
@@ -54,7 +56,9 @@ export function DataSection({ settings: s, update }: Props) {
       <Row
         label="Back up"
         hintId="backup-hint"
-        hint={`Save all notes to one file you can import again.${
+        hint={`Save all notes to one file you can import again. Moving to a new browser? ${
+          canSend ? 'Send' : 'Save'
+        } a backup, open Blankleaf there and import it.${
           lastBackup ? ` Last backup ${timeAgo(lastBackup, now)}.` : ' No backup yet.'
         }`}
       >
@@ -66,6 +70,16 @@ export function DataSection({ settings: s, update }: Props) {
         >
           Back up…
         </button>
+        {canSend && (
+          <button
+            type="button"
+            aria-describedby="backup-hint"
+            onClick={() => void sendBackup().then(backedUp)}
+            className={buttonClass}
+          >
+            Send…
+          </button>
+        )}
         <button
           type="button"
           aria-describedby="backup-hint"
