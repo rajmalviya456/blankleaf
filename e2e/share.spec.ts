@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { newNote, openApp, scanner, tabs } from './helpers'
+import { newNote, openApp, seriousViolations, tabs } from './helpers'
 
 // Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
 test.beforeEach(async ({ context }) => {
@@ -102,17 +102,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await openApp(page)
     await newNote(page, 'a11y check')
     await page.getByRole('button', { name: 'Share note' }).click()
-    const serious = async (p: Page) =>
-      (await scanner(p, ['scrollable-region-focusable']).analyze()).violations
-        .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-        .map(
-          (v) =>
-            `${v.id}: ${v.nodes
-              .map((n) => n.target.join(' '))
-              .slice(0, 3)
-              .join(' | ')}`,
-        )
-    expect(await serious(page)).toEqual([])
+    expect(await seriousViolations(page)).toEqual([])
     const { link } = await (async () => {
       const dialog = page.getByRole('dialog', { name: /share/i })
       await dialog.getByRole('button', { name: 'Create link' }).click()
@@ -121,6 +111,6 @@ for (const scheme of ['light', 'dark'] as const) {
     const other = await openLink(context, link)
     await other.emulateMedia({ colorScheme: scheme })
     await expect(other.getByRole('heading', { name: /password-protected/i })).toBeVisible()
-    expect(await serious(other)).toEqual([])
+    expect(await seriousViolations(other)).toEqual([])
   })
 }

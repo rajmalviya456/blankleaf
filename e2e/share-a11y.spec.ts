@@ -1,15 +1,10 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { newNote, openApp, scanner } from './helpers'
+import { newNote, openApp, scanner, seriousViolations } from './helpers'
 
 // Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
 })
-
-const serious = async (p: Page) =>
-  (await scanner(p, ['scrollable-region-focusable']).analyze()).violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)
 
 /** Every axe problem, whatever its impact, the note's scroller included. */
 const all = async (p: Page) =>
@@ -42,7 +37,7 @@ for (const scheme of ['light', 'dark'] as const) {
     )
     await expect(other.getByRole('heading', { level: 1 })).toBeFocused()
     await expect(other.getByRole('status')).toHaveText('Shared note opened')
-    expect(await serious(other)).toEqual([])
+    expect(await seriousViolations(other)).toEqual([])
   })
 }
 
@@ -65,7 +60,7 @@ test('the cut-off link card passes axe', async ({ page }) => {
   await expect(heading).toBeFocused()
   // A place to read from, not a control: no focus ring around the title.
   await expect(heading).toHaveCSS('outline-style', 'none')
-  expect(await serious(page)).toEqual([])
+  expect(await seriousViolations(page)).toEqual([])
 })
 
 test('the shared sample note: tasks are named, and the note can be reached and read by keyboard', async ({

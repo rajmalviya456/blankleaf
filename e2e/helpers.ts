@@ -48,6 +48,35 @@ export function scanner(page: Page, disable: string[] = []) {
   return disable.length ? scan.disableRules(disable) : scan
 }
 
+type Violation = Awaited<ReturnType<Scan['analyze']>>['violations'][number]
+
+/** Each problem by its rule and (up to three of) the elements it's on. */
+const described = (violations: Violation[]) =>
+  violations.map(
+    (v) =>
+      `${v.id}: ${v.nodes
+        .map((n) => n.target.join(' '))
+        .slice(0, 3)
+        .join(' | ')}`,
+  )
+
+/**
+ * The page's serious and critical accessibility problems, with these rules off: by default the
+ * note's scroller, which holds CodeMirror's focusable contenteditable (axe doesn't count it).
+ */
+export async function seriousViolations(page: Page, disable = ['scrollable-region-focusable']) {
+  const { violations } = await scanner(page, disable).analyze()
+  return described(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'))
+}
+
+/** Every WCAG 2.2 AA or best-practice problem on the page, whatever its impact (scroller aside). */
+export async function wcagViolations(page: Page) {
+  const { violations } = await scanner(page, ['scrollable-region-focusable'])
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .analyze()
+  return described(violations)
+}
+
 /**
  * Pastes text into the focused editor, the way the clipboard delivers it. Firefox ignores the
  * text given to a made-up paste event, so there it goes through the (headless) clipboard.
