@@ -1,14 +1,12 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { App } from '../../app/App'
-import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
-import { __forgetBackupKey, backupKeyStore } from './backupKey'
+import { backupKeyStore } from './backupKey'
 import { withTestDb } from '../../../tests/db'
 import { fastLockKdf } from '../../../tests/crypto'
 import { resetBackupState } from '../../../tests/backup'
 import { stubDownloads } from '../../../tests/download'
+import { openSettings as openSettingsOf, renderApp } from '../../../tests/app'
 
 const PASSWORD = 'correct horse'
 const NAME = 'Protect your backups with a password'
@@ -26,12 +24,8 @@ afterEach(() => {
 })
 
 async function openSettings() {
-  const store = initStore(createAppStore())
-  store.getState().newNote({ content: 'my secret plan' })
-  render(<App />)
-  act(() => store.getState().setUi({ settingsOpen: true }))
-  const settings = await screen.findByRole('dialog', { name: /settings/i })
-  return { store, settings, user: userEvent.setup() }
+  const app = renderApp('my secret plan')
+  return { ...app, settings: await openSettingsOf(app.s) }
 }
 
 describe('the backup password, asked from Settings', () => {

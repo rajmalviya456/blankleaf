@@ -1,18 +1,17 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
-import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
 import { readability } from '../../domain/readability'
 import { contrast } from '../../lib/color'
 import { WORD_COUNT_LIMIT } from '../../lib/textStats'
-import { createAppStore, initStore } from '../../store/store'
 import { phoneStore } from '../phone/phoneStore'
 import { readabilityStore } from './readabilityStore'
 import { loadScorer, SCORE_LIMIT, scorer } from './scorer'
+import { renderApp } from '../../../tests/app'
 
 // The real scoring, watched: a note too long to score mustn't be scored at all.
 vi.mock('../../domain/readability', async (importOriginal) => {
@@ -30,12 +29,7 @@ afterEach(() => act(() => readabilityStore.getState().close()))
 const LONG =
   'This sentence keeps going and going with many more words than anyone would ever want to read in one breath before stopping for a rest at last.'
 
-function setup(content = `Short one. ${LONG} The end.`) {
-  const store = initStore(createAppStore())
-  const id = store.getState().newNote({ content })
-  render(<App />)
-  return { store, id, user: userEvent.setup() }
-}
+const setup = (content = `Short one. ${LONG} The end.`) => renderApp(content)
 
 describe('Readability panel', () => {
   it('opens from the palette with the grade, counts and long sentences', async () => {

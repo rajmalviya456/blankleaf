@@ -1,12 +1,12 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
-import { App } from '../../app/App'
-import { createAppStore, getStore, initStore } from '../../store/store'
+import { getStore } from '../../store/store'
 import { __forgetBackupKey, getBackupKey, setBackupPassword } from './backupKey'
 import { withTestDb } from '../../../tests/db'
 import { fastLockKdf } from '../../../tests/crypto'
+import { openSettings as openSettingsOf, renderApp } from '../../../tests/app'
 
 fastLockKdf()
 withTestDb('bpr', { register: true })
@@ -14,13 +14,7 @@ afterEach(() => {
   __forgetBackupKey()
 })
 
-async function openSettings() {
-  const store = initStore(createAppStore())
-  store.getState().newNote({ content: 'x' })
-  render(<App />)
-  act(() => store.getState().setUi({ settingsOpen: true }))
-  return within(await screen.findByRole('dialog', { name: 'Settings' }))
-}
+const openSettings = async () => within(await openSettingsOf(renderApp('x').s))
 
 describe('Settings › Backup password', () => {
   it('says backups aren’t encrypted, and sets a password', async () => {

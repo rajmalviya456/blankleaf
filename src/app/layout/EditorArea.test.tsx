@@ -6,6 +6,7 @@ import { createPadDoc, padText } from '../../features/pad/doc'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { App } from '../App'
+import { renderApp } from '../../../tests/app'
 
 const disposals: (() => void)[] = []
 afterEach(() => {
@@ -15,10 +16,7 @@ afterEach(() => {
 
 describe('when the last open note goes', () => {
   it('Move to Trash in the toolbar hands the focus to New note, not the page', async () => {
-    const store = initStore(createAppStore())
-    store.getState().newNote({ content: 'only note' })
-    render(<App />)
-    const user = userEvent.setup()
+    const { store, user } = renderApp('only note')
     await user.click(screen.getByRole('button', { name: 'Move to Trash' }))
     expect(store.getState().session.activeTabId).toBeNull()
     expect(document.activeElement).not.toBe(document.body)

@@ -8,9 +8,9 @@ import * as counting from '../../lib/textStats'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { stubMedia } from '../../../tests/media'
-import { App } from '../App'
 import { StatusBar } from './StatusBar'
 import { fastLockKdf } from '../../../tests/crypto'
+import { renderApp } from '../../../tests/app'
 
 function setup() {
   const store = initStore(createAppStore())
@@ -204,9 +204,7 @@ describe('StatusBar counts', () => {
   })
 
   it('counts every range of a selection, as when Cmd+D adds the next match', () => {
-    const store = initStore(createAppStore())
-    store.getState().newNote({ content: 'alpha beta gamma' })
-    render(<App />)
+    const { store } = renderApp('alpha beta gamma')
     const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-editor')!)!
     const { range } = EditorSelection
     act(() => view.dispatch({ selection: EditorSelection.create([range(0, 5), range(11, 16)], 1) }))

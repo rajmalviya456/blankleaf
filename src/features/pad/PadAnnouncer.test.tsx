@@ -1,6 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { App } from '../../app/App'
 import type { PadRow } from '../../db/db'
 import type { NotePad } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
@@ -9,6 +8,7 @@ import { ANNOUNCE_GAP_MS, createPadAnnouncements, STATUS_SETTLE_MS } from './pad
 import type { PadHost } from './padHost'
 import { setPadHost } from './padStore'
 import type { PadPeer, PadStatus } from './session'
+import { renderApp } from '../../../tests/app'
 
 const NONE: PadRow[] = []
 
@@ -106,9 +106,7 @@ describe('PadAnnouncer', () => {
 describe('in the app', () => {
   it('the open pad note announces who joins', async () => {
     const host = fakeHost({ s: 'live', peers: 1 }, [ME, peer(2, 'Ada')])
-    const store = initStore(createAppStore())
-    store.getState().newNote({ content: 'q1', pad: { id: 'p1', role: 'owner', state: 'live' } })
-    render(<App />)
+    renderApp({ content: 'q1', pad: { id: 'p1', role: 'owner', state: 'live' } })
     const region = await within(screen.getByRole('main')).findByTestId('pad-announcer')
     expect(region).toHaveAttribute('aria-live', 'polite')
     host.set({ peers: [ME, peer(2, 'Ada'), peer(3, 'Cy')], status: { s: 'live', peers: 2 } })

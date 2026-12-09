@@ -7,6 +7,7 @@ import { createAppStore, initStore } from '../../store/store'
 import { tagsStore } from '../tags/tagsStore'
 import { phoneStore } from './phoneStore'
 import { useAppDialogsOnStack } from './useAppDialogsOnStack'
+import { openSettings } from '../../../tests/app'
 
 describe('app dialogs on the phone’s back stack', () => {
   it('the phone layout doesn’t redraw for each letter typed in the palette or each save', () => {
@@ -59,8 +60,7 @@ describe('turning the phone (phone and laptop layouts)', () => {
 
   it('keeps Settings open in the laptop layout; back on the phone, Back still closes it', async () => {
     const { s } = setup()
-    act(() => s().setUi({ settingsOpen: true }))
-    await screen.findByRole('dialog', { name: 'Settings' })
+    await openSettings(s)
     media.set({ phone: false })
     expect(s().ui.settingsOpen).toBe(true)
     expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
@@ -91,8 +91,7 @@ describe('turning the phone (phone and laptop layouts)', () => {
 
   it('keeps focus where it was in Settings, not in the note behind it, either way round', async () => {
     const { s, id, user } = setup()
-    act(() => s().setUi({ settingsOpen: true }))
-    const dialog = await screen.findByRole('dialog', { name: 'Settings' })
+    const dialog = await openSettings(s)
     const theme = within(dialog).getByRole('radio', { name: 'System' })
     act(() => theme.focus())
     const note = () => document.querySelector('.cm-content')

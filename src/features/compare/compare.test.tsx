@@ -10,6 +10,7 @@ import { editorFontStack } from '../../domain/defaults'
 import { contrast } from '../../lib/color'
 import { createAppStore, initStore } from '../../store/store'
 import { compareStore } from './compareStore'
+import { renderApp } from '../../../tests/app'
 
 afterEach(() => {
   act(() => compareStore.getState().close())
@@ -360,9 +361,7 @@ describe('Compare', () => {
     })
 
     it('says when there’s no other note at all', async () => {
-      const store = initStore(createAppStore())
-      store.getState().newNote({ title: 'Only', content: 'just this' })
-      render(<App />)
+      const { store } = renderApp({ title: 'Only', content: 'just this' })
       act(() => COMMANDS.find((c) => c.id === 'note.compare')!.run({ store }))
       const dialog = await screen.findByRole('dialog', { name: 'Compare' })
       expect(within(dialog).getByText('No other notes to compare with.')).toBeInTheDocument()

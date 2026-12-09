@@ -1,19 +1,12 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { App } from '../../app/App'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { SCHEMA_VERSION } from '../../db/db'
 import { ACCENTS } from '../../domain/accents'
-import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { initMeta } from '../backup/meta'
 import { stubDownloads } from '../../../tests/download'
+import { openSettings, renderApp } from '../../../tests/app'
 
-function setup() {
-  const store = initStore(createAppStore())
-  store.getState().newNote()
-  render(<App />)
-  return { s: () => store.getState(), user: userEvent.setup() }
-}
+const setup = () => renderApp()
 
 const open = (s: ReturnType<typeof setup>['s']) => act(() => s().setUi({ settingsOpen: true }))
 
@@ -28,8 +21,7 @@ describe('SettingsDialog', () => {
 
   it('reads and tabs through the font size controls in the order they’re shown: − size +', async () => {
     const { s } = setup()
-    open(s)
-    const dialog = await screen.findByRole('dialog', { name: /settings/i })
+    const dialog = await openSettings(s)
     const minus = within(dialog).getByRole('button', { name: 'Decrease editor font size' })
     const field = within(dialog).getByRole('spinbutton', { name: 'Editor font size in px' })
     const plus = within(dialog).getByRole('button', { name: 'Increase editor font size' })
@@ -115,8 +107,7 @@ describe('SettingsDialog', () => {
 
   it('selects and the size field have outlines that stand out (3:1), not the faint divider colour', async () => {
     const { s } = setup()
-    open(s)
-    const dialog = await screen.findByRole('dialog', { name: /settings/i })
+    const dialog = await openSettings(s)
     const fields = [
       ...within(dialog).getAllByRole('combobox'),
       within(dialog).getByRole('spinbutton', { name: 'Editor font size in px' }),
@@ -130,8 +121,7 @@ describe('SettingsDialog', () => {
 
   it('switches and the chosen option show an edge (3:1), not only a faint tint', async () => {
     const { s } = setup()
-    open(s)
-    const dialog = await screen.findByRole('dialog', { name: /settings/i })
+    const dialog = await openSettings(s)
     for (const sw of within(dialog).getAllByRole('switch'))
       expect(sw).toHaveClass('border', 'border-border-field')
     const theme = within(dialog).getByRole('radiogroup', { name: 'Theme' })
@@ -144,8 +134,7 @@ describe('SettingsDialog', () => {
 
   it('a set of options is one Tab stop, and the arrow keys move and choose (radio group)', async () => {
     const { s, user } = setup()
-    open(s)
-    const dialog = await screen.findByRole('dialog', { name: /settings/i })
+    const dialog = await openSettings(s)
     const group = within(dialog).getByRole('radiogroup', { name: 'Theme' })
     const [system, light, dark] = within(group).getAllByRole('radio')
     const stops = () => [system, light, dark].map((r) => r.tabIndex)
@@ -182,8 +171,7 @@ describe('SettingsDialog', () => {
 
   it('the accent colours are one Tab stop too, and the arrow keys move and choose', async () => {
     const { s, user } = setup()
-    open(s)
-    const dialog = await screen.findByRole('dialog', { name: /settings/i })
+    const dialog = await openSettings(s)
     const group = within(dialog).getByRole('radiogroup', { name: 'Accent colour' })
     const swatches = within(group).getAllByRole('radio')
     swatches.forEach((r, i) => expect(r).toHaveAccessibleName(ACCENTS[i].label))
@@ -221,8 +209,7 @@ describe('SettingsDialog', () => {
 
   it('the spell check language sits right under the one Spell check switch, and is worded for it', async () => {
     const { s } = setup()
-    open(s)
-    const dialog = await screen.findByRole('dialog', { name: /settings/i })
+    const dialog = await openSettings(s)
     const spell = within(dialog).getByRole('switch', { name: 'Spell check' })
     const language = within(dialog).getByRole('combobox', { name: 'Spell check language' })
     const controls = [...dialog.querySelectorAll('[role="switch"], [role="combobox"]')]
@@ -234,8 +221,7 @@ describe('SettingsDialog', () => {
 
   it('each row’s hint is read out with its control (its accessible description)', async () => {
     const { s, user } = setup()
-    open(s)
-    const dialog = within(await screen.findByRole('dialog', { name: /settings/i }))
+    const dialog = within(await openSettings(s))
     const live = dialog.getByRole('switch', { name: 'Live Markdown' })
     expect(live).toHaveAccessibleDescription(/formatted as you type/)
     const id = live.getAttribute('aria-describedby')
@@ -275,8 +261,7 @@ describe('SettingsDialog', () => {
     stubDownloads()
     try {
       const { s, user } = setup()
-      open(s)
-      const settings = within(await screen.findByRole('dialog', { name: /settings/i }))
+      const settings = within(await openSettings(s))
       const exportButton = settings.getByRole('button', { name: 'Back up…' })
       expect(exportButton).toHaveAccessibleDescription(/ Last backup 3 hours ago\.$/)
       await user.click(exportButton)
