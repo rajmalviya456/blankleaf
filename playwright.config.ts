@@ -9,7 +9,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
-    baseURL: `http://localhost:${PORT}/blankleaf/`,
+    baseURL: `http://localhost:${PORT}/`,
     // Most tests run without the service worker; the offline test turns it on.
     serviceWorkers: 'block',
     trace: 'retain-on-failure',
@@ -57,8 +57,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm run build && npx vite preview --base /blankleaf/ --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/blankleaf/`,
+    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

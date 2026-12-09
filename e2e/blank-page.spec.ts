@@ -10,7 +10,7 @@ test('the blank page shows nothing but the page', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Continue/ })).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('link')).toHaveCount(0)
   const html = await (await page.request.get('./')).text()
-  expect(html).not.toContain('href="/blankleaf/faq/"')
+  expect(html).not.toContain('href="/faq/"')
 })
 
 test('word goal and reading time in the status bar', async ({ page }) => {

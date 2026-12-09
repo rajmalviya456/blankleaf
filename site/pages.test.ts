@@ -1,8 +1,24 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { HOME_URL, PAGES, renderPage, renderSitemap } from './pages.ts'
 
 const rendered = PAGES.map((page) => ({ page, html: renderPage(page) }))
 const attr = (html: string, re: RegExp) => re.exec(html)?.[1]
+
+describe('site address', () => {
+  it('is the custom domain, served from its root', () => {
+    expect(HOME_URL).toBe('https://notepadby.therjlabs.com/')
+  })
+
+  it('is the only address the app page names for itself', () => {
+    const html = readFileSync('index.html', 'utf8')
+    const urls = [...html.matchAll(/https:\/\/[^"\s]*(?:github\.io|therjlabs\.com)[^"\s]*/g)].map(
+      (m) => m[0],
+    )
+    expect(urls.length).toBeGreaterThan(0)
+    for (const url of urls) expect(url.startsWith(HOME_URL), url).toBe(true)
+  })
+})
 
 describe('search landing pages', () => {
   it('have unique, search-friendly titles and descriptions', () => {
@@ -25,7 +41,7 @@ describe('search landing pages', () => {
     expect(attr(html, /<meta property="og:url" content="([^"]+)"/)).toBe(url)
     expect(html).toContain('name="viewport"')
     expect(html).toContain('summary_large_image')
-    expect(html).toContain('href="/blankleaf/">Open Blankleaf')
+    expect(html).toContain('href="/">Open Blankleaf')
   })
 
   it('carry valid structured data', () => {
@@ -50,9 +66,9 @@ describe('search landing pages', () => {
   })
 
   it('only link to pages that exist', () => {
-    const known = new Set(['/blankleaf/', ...PAGES.map((p) => `/blankleaf/${p.slug}/`)])
+    const known = new Set(['/', ...PAGES.map((p) => `/${p.slug}/`)])
     for (const { html } of rendered)
-      for (const [, href] of html.matchAll(/<a [^>]*href="(\/blankleaf\/[^"]*)"/g))
+      for (const [, href] of html.matchAll(/<a [^>]*href="(\/[^/"][^"]*|\/)"/g))
         expect(known, href).toContain(href)
   })
 

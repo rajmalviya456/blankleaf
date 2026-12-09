@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PAGES } from '../site/pages'
+import { HOME_URL, PAGES } from '../site/pages'
 import { openApp, scanner } from './helpers'
 
 test.use({ serviceWorkers: 'allow' })
@@ -29,7 +29,7 @@ test('once the app is installed, landing pages and the sitemap still load', asyn
   await page.goto('faq/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Frequently asked questions')
   const map = await page.goto('sitemap.xml')
-  expect(await map?.text()).toContain('/blankleaf/faq/</loc>')
+  expect(await map?.text()).toContain(`${HOME_URL}faq/</loc>`)
 })
 
 // Text widths differ by system font (Linux's default is much wider than macOS's), so the layout

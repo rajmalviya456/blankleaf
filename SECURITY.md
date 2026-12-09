@@ -6,7 +6,7 @@ thank you for looking.
 
 ## Supported versions
 
-Only the latest release, which is what [the live site](https://rajmalviya456.github.io/blankleaf/)
+Only the latest release, which is what [the live site](https://notepadby.therjlabs.com/)
 runs, gets security fixes. Installed copies update themselves on the next visit.
 
 ## Reporting a vulnerability
