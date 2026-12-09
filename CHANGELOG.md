@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.1](https://github.com/rajmalviya456/blankleaf/compare/v1.29.0...v1.29.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* show the chosen theme on the theme toggle ([#187](https://github.com/rajmalviya456/blankleaf/issues/187)) ([5db74a7](https://github.com/rajmalviya456/blankleaf/commit/5db74a7124de05ddf7aaee15c5761d80f2a27906))
+
 ## [1.29.0](https://github.com/rajmalviya456/blankleaf/compare/v1.28.1...v1.29.0) (2026-12-09)
 
 
