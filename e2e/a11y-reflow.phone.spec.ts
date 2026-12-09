@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { noteBar, openPhoneApp } from './helpers'
+import { editor, noteBar, openPhoneApp } from './helpers'
 
 // Reflow (WCAG 1.4.10): on a phone, in landscape, and at 400% zoom (1280×1024 → 320×256),
 // everything stays on screen or a scroll away, and nothing sits on top of it.
@@ -44,7 +44,7 @@ for (const [width, height] of [
     // Still usable: a symbol can be found and typed.
     await page.keyboard.type('euro')
     await picker.getByRole('button', { name: 'euro', exact: true }).first().click()
-    await expect(page.locator('.cm-content')).toContainText('€')
+    await expect(editor(page)).toContainText('€')
   })
 
 test('the Library on a landscape phone: the notes show, the footer is a scroll away', async ({

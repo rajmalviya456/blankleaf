@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, scanner, statusBar } from './helpers'
+import { editor, newNote, openApp, runCommand, scanner, statusBar } from './helpers'
 
 const LONG = Array.from(
   { length: 12 },
@@ -17,13 +17,7 @@ async function markdownNote(page: Page, text: string) {
   await page.keyboard.insertText(text)
 }
 
-async function run(page: Page, title: string) {
-  await page.getByRole('button', { name: /^Command palette/ }).click()
-  await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
-  await page.keyboard.type(title)
-  await expect(page.getByRole('option', { name: new RegExp(`^${title}`) }).first()).toBeVisible()
-  await page.keyboard.press('Enter')
-}
+const run = (page: Page, title: string) => runCommand(page, title, { via: 'button' })
 
 test('the outline lists headings, jumps to one, and stays open after a reload', async ({
   page,

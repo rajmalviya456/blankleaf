@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, openApp, statusBar, tabs } from './helpers'
+import { editor, openApp, statusBar, tabList, tabs } from './helpers'
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
@@ -49,7 +49,7 @@ test('with no print view, the app’s bars stay off paper and the page grows', a
   await noteWith(page, 'some words')
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByRole('toolbar', { name: 'Editor toolbar' })).toBeHidden()
-  await expect(page.getByRole('tablist', { name: 'Open notes' })).toBeHidden()
+  await expect(tabList(page)).toBeHidden()
   await expect(statusBar(page)).toBeHidden()
   const overflow = await page.evaluate(() => [
     getComputedStyle(document.documentElement).overflow,

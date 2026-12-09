@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openApp, paste, statusBar, tabs } from './helpers'
+import { editor, openApp, paste, statusBar, tabs } from './helpers'
 
 // Typing must never wait for the extras: the preview, spell check, links and the word count all
 // catch up when typing pauses. The page stalling on keystrokes means one of them ran on each.
@@ -31,11 +31,11 @@ test('typing in a big note with every extra on never blocks the page', async ({ 
   for (let i = 0; big.length < 150_000; i++)
     big += `## Part ${i}\n\nSome words with a typo teh and a link to [[Note ${i % 40}]].\n\n- [ ] item ${i}\n\n`
   await page.getByRole('button', { name: 'New note' }).first().click()
-  await page.locator('.cm-content').click()
+  await editor(page).click()
   // A real paste, the way the clipboard delivers it.
   const pasteStarted = Date.now()
   await paste(page, big)
-  await expect(page.locator('.cm-content')).toContainText('## Part')
+  await expect(editor(page)).toContainText('## Part')
   expect(Date.now() - pasteStarted).toBeLessThan(3000)
   await page.keyboard.press('ControlOrMeta+K')
   await page.getByRole('combobox').fill('Toggle spell check')
@@ -46,9 +46,9 @@ test('typing in a big note with every extra on never blocks the page', async ({ 
   await page.waitForTimeout(1500)
   // To the top by keyboard: a click there lands while Chromium is still scrolling, selects from
   // the top to the end, and the typing then replaces the note instead of adding to it.
-  await page.locator('.cm-content').first().focus()
+  await editor(page).first().focus()
   await page.keyboard.press('ControlOrMeta+Home')
-  await expect(page.locator('.cm-content')).toContainText('# Big note')
+  await expect(editor(page)).toContainText('# Big note')
   await page.keyboard.press('ArrowDown')
   await page.waitForTimeout(500)
 
@@ -78,7 +78,7 @@ test('typing in a big note with every extra on never blocks the page', async ({ 
   await page.keyboard.type('typing along at a steady pace without stopping', { delay: 40 })
   const stalls = await page.evaluate(() => (window as unknown as { stalls: number[] }).stalls)
   // It was typed into the big note.
-  await expect(page.locator('.cm-content')).toContainText('without stopping')
+  await expect(editor(page)).toContainText('without stopping')
   await expect(statusBar(page)).toContainText(/150,\d{3} chars/)
   // Work done on each keystroke stalls most of the 46; a busy machine can cause a few by itself.
   expect(stalls.length, `stalls (ms): ${stalls.join(', ')}`).toBeLessThan(10)

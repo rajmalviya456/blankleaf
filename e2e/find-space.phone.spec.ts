@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { matchAndWidget, openPhoneApp, overlaps } from './helpers'
+import { editor, matchAndWidget, openPhoneApp, overlaps } from './helpers'
 
 test('a match on the first line shows below the find widget', async ({ page }) => {
   await openPhoneApp(page)
-  await page.locator('.cm-content').click()
+  await editor(page).click()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.insertText('needle on the first line\nand more text below')
   await page.keyboard.press('ControlOrMeta+f')
@@ -17,7 +17,7 @@ test('a match on the first line shows below the find widget', async ({ page }) =
 
 test('jumping back to a match further up keeps it clear of the find widget', async ({ page }) => {
   await openPhoneApp(page)
-  await page.locator('.cm-content').click()
+  await editor(page).click()
   const lines = Array.from({ length: 200 }, (_, i) => (i === 99 ? 'needle here' : `line ${i + 1}`))
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.insertText(lines.join('\n'))

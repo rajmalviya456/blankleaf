@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, noteBar, openPhoneApp } from './helpers'
+import { editor, noteBar, openPhoneApp, tabList } from './helpers'
 
 const openTabs = (page: Page) =>
   noteBar(page)
@@ -93,7 +93,7 @@ test('phone text size is separate from the laptop size', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: /settings/i })).toBeHidden()
   await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(page.getByRole('tablist', { name: 'Open notes' })).toBeVisible()
+  await expect(tabList(page)).toBeVisible()
   // The laptop size (14px), not the phone's 20: shown at 16px on this touch screen, the
   // smallest size iOS doesn't zoom in on when the note is tapped.
   await expect(page.locator('.cm-scroller')).toHaveCSS('font-size', '16px')

@@ -68,15 +68,16 @@ export async function paste(page: Page, text: string) {
   }, text)
 }
 
-export async function openApp(page: Page) {
-  await page.goto('./')
+/** Opens the app (at `path`, the start page if none) and waits for the editor. */
+export async function openApp(page: Page, path = './') {
+  await page.goto(path)
   await expect(page.locator('.cm-editor')).toBeVisible()
 }
 
 export const editor = (page: Page) => page.locator('.cm-content')
 export const statusBar = (page: Page) => page.getByRole('contentinfo', { name: 'Status bar' })
-export const tabs = (page: Page) =>
-  page.getByRole('tablist', { name: 'Open notes' }).getByRole('tab')
+export const tabList = (page: Page) => page.getByRole('tablist', { name: 'Open notes' })
+export const tabs = (page: Page) => tabList(page).getByRole('tab')
 
 export async function newNote(page: Page, text: string) {
   await page.getByRole('button', { name: 'New note' }).first().click()
@@ -290,11 +291,16 @@ export const padTest = base.extend<{ person: () => Promise<Page> }>({
   },
 })
 
-/** Runs a command from the palette, by its title. */
-export async function runCommand(page: Page, title: string) {
-  await page.keyboard.press('ControlOrMeta+k')
+/**
+ * Runs a command from the palette, by its title. The palette opens from its shortcut, or with
+ * `via: 'button'` from the toolbar's Command palette button.
+ */
+export async function runCommand(page: Page, title: string, o: { via?: 'button' } = {}) {
+  if (o.via === 'button') await page.getByRole('button', { name: /^Command palette/ }).click()
+  else await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
   await page.keyboard.type(title)
+  // Enter runs the highlighted one.
   await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
     startingWith(title),
   )

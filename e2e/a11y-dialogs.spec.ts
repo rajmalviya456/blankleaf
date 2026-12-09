@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { editor, openApp, scanner, settle, startingWith } from './helpers'
+import { editor, openApp, runCommand, scanner, settle } from './helpers'
 
 // Every dialog and panel, opened the way a person would, scanned for any WCAG 2.2 AA or
 // best-practice problem (not only serious ones), in both themes. Each with what it opens: the
@@ -44,14 +44,9 @@ async function openPalette(page: Page) {
   await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
 }
 
-async function runCommand(page: Page, title: string) {
-  await openPalette(page)
-  await page.keyboard.type(title)
-  // Enter runs the highlighted one.
-  await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
-    startingWith(title),
-  )
-  await page.keyboard.press('Enter')
+/** Runs a command from the toolbar's palette button, until what it opens is still. */
+async function run(page: Page, title: string) {
+  await runCommand(page, title, { via: 'button' })
   await expect(OPENS.get(title)!(page)).toBeVisible()
   await settle(page)
 }
@@ -69,7 +64,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
     for (const [title] of COMMANDS) {
       test(title, async ({ page }) => {
-        await runCommand(page, title)
+        await run(page, title)
         expect(await violations(page)).toEqual([])
       })
     }
@@ -78,7 +73,7 @@ for (const scheme of ['light', 'dark'] as const) {
       // Six full-page accessibility scans of a grid of hundreds of emoji: ~25s on its own, so
       // the default 30s runs out when the whole suite shares the machine (a minute did too).
       test.setTimeout(120_000)
-      await runCommand(page, 'Insert symbol or emoji…')
+      await run(page, 'Insert symbol or emoji…')
       await page.getByRole('tab', { name: 'Emoji', exact: true }).click()
       const categories = page.getByRole('tablist', { name: 'Emoji categories' })
       for (const name of ['Smileys', 'People', 'Food & drink', 'Flags']) {
@@ -104,7 +99,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await editor(page).click()
         await page.keyboard.insertText(text)
       }
-      await runCommand(page, 'Compare with another note…')
+      await run(page, 'Compare with another note…')
       await page
         .getByRole('dialog', { name: 'Compare' })
         .getByRole('button', { name: 'Groceries', exact: true })

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { newNote, noteBar, openApp, openPhoneApp, startingWith, tabs } from './helpers'
+import { editor, newNote, noteBar, openApp, openPhoneApp, runCommand, tabs } from './helpers'
 
 // Forced colours (Windows high contrast) swap every colour for a few system ones and drop
 // backgrounds and shadows. Whatever showed a state only with a fill or a shadow (a switch, the
@@ -30,17 +30,6 @@ const look = (el: Locator) =>
       outline: drawn(s.outlineStyle, s.outlineWidth, s.outlineColor),
     }
   })
-
-async function runCommand(page: Page, title: string) {
-  await page.keyboard.press('ControlOrMeta+k')
-  await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
-  await page.keyboard.type(title)
-  // Enter runs the highlighted one.
-  await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
-    startingWith(title),
-  )
-  await page.keyboard.press('Enter')
-}
 
 /** Switches: an edge on the page, a knob that shows on its track, and Highlight when on. */
 async function expectSwitchesShow(page: Page, scope: Locator) {
@@ -184,7 +173,7 @@ for (const scheme of ['light', 'dark'] as const)
     })
 
     test('find matches are outlined, the current one in Highlight', async ({ page }) => {
-      await page.locator('.cm-content').click()
+      await editor(page).click()
       await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.insertText('needle and needle and needle')
       await page.keyboard.press('ControlOrMeta+f')

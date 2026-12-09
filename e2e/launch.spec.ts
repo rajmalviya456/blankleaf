@@ -21,15 +21,14 @@ test('text shared with the installed app opens as a note', async ({ page, contex
     window.matchMedia = (q) =>
       q === '(display-mode: standalone)' ? ({ matches: true } as MediaQueryList) : real(q)
   })
-  await page.goto('./?title=Soup&text=Add%20more%20salt')
+  await openApp(page, './?title=Soup&text=Add%20more%20salt')
   await expect(editor(page)).toContainText('Add more salt')
   await expect(tabs(page).filter({ hasText: 'Soup' })).toHaveCount(1)
   expect(new URL(page.url()).search).toBe('')
 })
 
 test('a link from a website can’t add a note', async ({ page }) => {
-  await page.goto('./?title=Spam&text=Buy%20now')
-  await expect(page.locator('.cm-editor')).toBeVisible()
+  await openApp(page, './?title=Spam&text=Buy%20now')
   await expect(editor(page)).not.toContainText('Buy now')
   expect(new URL(page.url()).search).toBe('')
 })
@@ -71,7 +70,7 @@ test('a shared link ending in a file name still opens offline', async ({ page, c
 })
 
 test("the app icon's Today's note shortcut opens today's journal", async ({ page }) => {
-  await page.goto('./?shortcut=today')
-  await expect(page.locator('.cm-content')).toContainText('# Journal:')
+  await openApp(page, './?shortcut=today')
+  await expect(editor(page)).toContainText('# Journal:')
   expect(new URL(page.url()).search).toBe('')
 })

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openApp } from './helpers'
+import { editor, openApp } from './helpers'
 
 async function openReplace(page: Page) {
   await openApp(page)
-  await page.locator('.cm-content').click()
+  await editor(page).click()
   await page.keyboard.press('ControlOrMeta+f')
   await page.getByRole('button', { name: 'Toggle replace' }).click()
 }

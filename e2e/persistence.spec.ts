@@ -36,8 +36,7 @@ test('opening the address starts on a blank page; old notes stay one click away'
   await newNote(page, 'yesterday’s note')
   await expect(statusBar(page)).toContainText('Saved')
 
-  await page.goto('./')
-  await expect(page.locator('.cm-editor')).toBeVisible()
+  await openApp(page)
   await expect(tabs(page)).toHaveCount(1)
   await expect(editor(page)).not.toContainText('yesterday’s note')
 
