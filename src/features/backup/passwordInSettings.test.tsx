@@ -5,9 +5,9 @@ import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { __forgetBackupKey, backupKeyStore } from './backupKey'
-import { backupPasswordStore } from './backupPasswordStore'
 import { withTestDb } from '../../../tests/db'
 import { fastLockKdf } from '../../../tests/crypto'
+import { resetBackupState } from '../../../tests/backup'
 
 const PASSWORD = 'correct horse'
 const NAME = 'Protect your backups with a password'
@@ -23,11 +23,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  act(() => {
-    backupPasswordStore.getState().answer('cancel')
-    toastStore.getState().clear()
-  })
-  __forgetBackupKey()
+  resetBackupState()
+  act(() => toastStore.getState().clear())
 })
 
 async function openSettings() {

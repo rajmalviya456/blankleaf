@@ -7,11 +7,11 @@ import { toastStore } from '../../ui/toast'
 import { canSendFiles, sendBackup } from './actions'
 import { decryptBackup, isEncryptedBackup } from './backupCrypto'
 import { __forgetBackupKey, setBackupPassword } from './backupKey'
-import { backupPasswordStore } from './backupPasswordStore'
 import { getLastBackupAt, initMeta } from './meta'
 import { SCHEMA_VERSION } from '../../db/db'
 import { withTestDb } from '../../../tests/db'
 import { fastLockKdf } from '../../../tests/crypto'
+import { resetBackupState } from '../../../tests/backup'
 
 const PASSWORD = 'correct horse'
 fastLockKdf()
@@ -36,11 +36,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  act(() => {
-    backupPasswordStore.getState().answer('cancel')
-    toastStore.getState().clear()
-  })
-  __forgetBackupKey()
+  resetBackupState()
+  act(() => toastStore.getState().clear())
   delete (navigator as { share?: unknown }).share
   delete (navigator as { canShare?: unknown }).canShare
 })

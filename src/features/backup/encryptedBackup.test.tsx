@@ -7,10 +7,10 @@ import { toastStore } from '../../ui/toast'
 import { exportAll, importFileList, unlockImport } from './actions'
 import { decryptBackup, isEncryptedBackup } from './backupCrypto'
 import { __forgetBackupKey, backupKeyStore, getBackupKey, setBackupPassword } from './backupKey'
-import { backupPasswordStore } from './backupPasswordStore'
 import { importStore } from './importStore'
 import { withTestDb } from '../../../tests/db'
 import { fastLockKdf } from '../../../tests/crypto'
+import { resetBackupState } from '../../../tests/backup'
 
 const PASSWORD = 'correct horse'
 fastLockKdf()
@@ -32,12 +32,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  act(() => {
-    importStore.getState().close()
-    backupPasswordStore.getState().answer('cancel')
-    toastStore.getState().clear()
-  })
-  __forgetBackupKey()
+  resetBackupState()
+  act(() => toastStore.getState().clear())
 })
 
 function setup(content = 'my secret plan') {
