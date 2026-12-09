@@ -100,7 +100,6 @@ describe('browser bar colour', () => {
 })
 
 describe('the share-link view', () => {
-  afterEach(() => localStorage.clear())
   it('shows the saved theme and leaves the saved choice alone', () => {
     localStorage.setItem('blankleaf:theme', 'dark')
     applySettingsToDocument({ ...DEFAULT_SETTINGS, theme: savedTheme() ?? 'system' }, false, false)
