@@ -9,7 +9,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
-import { useOwnedPads } from '../pad/useOwnedPads'
+import { livePadsLabel, useOwnedPads } from '../pad/useOwnedPads'
 import { useCountdown } from '../share/countdown'
 import { useActiveShares } from '../share/useActiveShares'
 import { NotesList } from '../sidebar/NotesList'
@@ -50,7 +50,7 @@ function SharingRow() {
     : shares.length === 1
       ? `Sharing 1 note · ${label} left`
       : `Sharing ${shares.length} notes · next ends in ${label}`
-  const live = pads.length ? `${pads.length} live pad${pads.length === 1 ? '' : 's'}` : null
+  const live = livePadsLabel(pads.length)
   const text = [sharing, live].filter(Boolean).join(' · ')
   return (
     <FooterRow

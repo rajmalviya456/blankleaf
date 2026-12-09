@@ -5,7 +5,7 @@ import type { ShareRow } from '../../db/db'
 import { refocus } from '../../ui/refocus'
 import { toast } from '../../ui/toast'
 import { getActiveView } from '../editor/activeView'
-import { useOwnedPads } from '../pad/useOwnedPads'
+import { livePadsLabel, useOwnedPads } from '../pad/useOwnedPads'
 import { useCountdown } from './countdown'
 import { getShareHost } from './shareStore'
 import { useActiveShares } from './useActiveShares'
@@ -55,7 +55,7 @@ export function SharesIndicator() {
     : shares.length === 1
       ? `Sharing 1 note · ${down ? 'reconnecting…' : `${label} left`}`
       : `Sharing ${shares.length} notes · ${down ? `${down} reconnecting…` : `next ends in ${label}`}`
-  const live = pads.length ? `${pads.length} live pad${pads.length === 1 ? '' : 's'}` : null
+  const live = livePadsLabel(pads.length)
   const text = [sharing, live].filter(Boolean).join(' · ')
 
   return (
