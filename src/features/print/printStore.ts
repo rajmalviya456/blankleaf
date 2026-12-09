@@ -1,14 +1,4 @@
-import { createStore } from 'zustand'
+import { createNoteDialogStore } from '../../lib/noteDialogStore'
 
-interface PrintState {
-  /** Note being printed, if any. */
-  noteId: string | null
-  open(noteId: string): void
-  close(): void
-}
-
-export const printStore = createStore<PrintState>()((set) => ({
-  noteId: null,
-  open: (noteId) => set({ noteId }),
-  close: () => set({ noteId: null }),
-}))
+/** Note being printed, if any. */
+export const printStore = createNoteDialogStore()
