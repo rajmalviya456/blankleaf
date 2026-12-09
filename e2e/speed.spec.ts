@@ -7,7 +7,6 @@ test('typing in a big note with every extra on never blocks the page', async ({ 
   // A slow CI runner needs several seconds for each step; what is measured (the page never
   // stalling while typing) does not depend on the time limit.
   test.setTimeout(60_000)
-  await page.setViewportSize({ width: 1280, height: 800 })
   await openApp(page)
   // 40 notes in one go, as files: typing each by hand took most of the time limit in WebKit.
   const settings = await importFiles(

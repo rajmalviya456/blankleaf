@@ -306,7 +306,7 @@ type End = { page: Page; me: string }
  * transport (the 'bridge' flag, see src/features/pad/bridgeTransport.ts) registers ids and
  * dials through here; the relay vouches for who dialed, as the signaling server does.
  */
-export class PadBridge {
+class PadBridge {
   private hosts = new Map<string, End>()
   private conns = new Map<string, { a: End; b: End }>()
   /** The transport now running in each page. */

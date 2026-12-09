@@ -59,7 +59,6 @@ test('the diagram library isn’t downloaded until a note needs it', async ({ pa
 })
 
 test('two notes side by side, both editable', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
   await openApp(page)
   await newNote(page, 'left note')
   await newNote(page, 'right note')
@@ -81,7 +80,6 @@ test('two notes side by side, both editable', async ({ page }) => {
 })
 
 test('text size changes only the note you’re in, and stays after a reload', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
   await openApp(page)
   await newNote(page, 'left note')
   await newNote(page, 'right note')

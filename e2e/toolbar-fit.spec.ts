@@ -18,7 +18,6 @@ const proseNote = (page: Page) => newNote(page, 'A few words of plain text', { b
 test('the toolbar fits beside the sidebar on a 1280px laptop, Trash in More tools', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
   await openApp(page)
   await proseNote(page)
   await page.getByRole('button', { name: 'Notes', exact: true }).click()
@@ -72,7 +71,6 @@ for (const width of [820, 768])
   })
 
 test('the largest interface size still fits at 1280px', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
   await openApp(page)
   await proseNote(page)
   const settings = await openSettings(page)
