@@ -5,6 +5,7 @@
 import type { StoreApi } from 'zustand'
 import { WELCOME_CONTENT } from '../../domain/defaults'
 import { isPhoneNow } from '../../lib/media'
+import { readLocal, writeLocal } from '../../lib/safeStorage'
 import type { AppStore } from '../../store/store'
 import { phoneStore } from '../phone/phoneStore'
 
@@ -28,17 +29,10 @@ export function openSample(store: StoreApi<AppStore>): string {
 }
 
 export function sampleHintHidden(): boolean {
-  try {
-    return localStorage.getItem(SAMPLE_HINT_KEY) === 'hidden'
-  } catch {
-    return false
-  }
+  return readLocal(SAMPLE_HINT_KEY) === 'hidden'
 }
 
 export function hideSampleHint(): void {
-  try {
-    localStorage.setItem(SAMPLE_HINT_KEY, 'hidden')
-  } catch {
-    // Storage blocked: the offer just comes back next time.
-  }
+  // Storage blocked: the offer just comes back next time.
+  writeLocal(SAMPLE_HINT_KEY, 'hidden')
 }
