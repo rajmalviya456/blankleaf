@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, openApp, statusBar, tabList, tabs } from './helpers'
+import { editor, newNote, openApp, statusBar, tabList, tabs } from './helpers'
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
@@ -15,9 +15,7 @@ const printedCount = (page: Page) =>
   page.evaluate(() => (window as unknown as { printed?: number }).printed)
 
 async function noteWith(page: Page, text: string) {
-  await page.getByRole('button', { name: 'New note' }).first().click()
-  await editor(page).click()
-  await page.keyboard.insertText(text)
+  await newNote(page, text, { by: 'insert' })
   await expect(editor(page)).toContainText(text.split('\n')[0])
 }
 

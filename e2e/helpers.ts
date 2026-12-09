@@ -79,10 +79,20 @@ export const statusBar = (page: Page) => page.getByRole('contentinfo', { name: '
 export const tabList = (page: Page) => page.getByRole('tablist', { name: 'Open notes' })
 export const tabs = (page: Page) => tabList(page).getByRole('tab')
 
-export async function newNote(page: Page, text: string) {
+/**
+ * A new note with `text` in it: typed key by key, or (quicker, for long text) inserted in one go
+ * or pasted the way the clipboard delivers it.
+ */
+export async function newNote(
+  page: Page,
+  text: string,
+  o: { by?: 'typing' | 'insert' | 'paste' } = {},
+) {
   await page.getByRole('button', { name: 'New note' }).first().click()
   await editor(page).click()
-  await page.keyboard.type(text)
+  if (o.by === 'insert') await page.keyboard.insertText(text)
+  else if (o.by === 'paste') await paste(page, text)
+  else await page.keyboard.type(text)
 }
 
 /** Phone layout: the note bar is up and the editor is showing. */

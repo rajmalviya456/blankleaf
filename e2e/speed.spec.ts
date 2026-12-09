@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { editor, openApp, paste, statusBar, tabs } from './helpers'
+import { editor, newNote, openApp, paste, statusBar, tabs } from './helpers'
 
 // Typing must never wait for the extras: the preview, spell check, links and the word count all
 // catch up when typing pauses. The page stalling on keystrokes means one of them ran on each.
@@ -30,8 +30,7 @@ test('typing in a big note with every extra on never blocks the page', async ({ 
   let big = '# Big note\n\n'
   for (let i = 0; big.length < 150_000; i++)
     big += `## Part ${i}\n\nSome words with a typo teh and a link to [[Note ${i % 40}]].\n\n- [ ] item ${i}\n\n`
-  await page.getByRole('button', { name: 'New note' }).first().click()
-  await editor(page).click()
+  await newNote(page, '')
   // A real paste, the way the clipboard delivers it.
   const pasteStarted = Date.now()
   await paste(page, big)

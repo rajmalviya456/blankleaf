@@ -3,8 +3,7 @@ import { editor, newNote, openApp, statusBar, tabs } from './helpers'
 
 async function preview(page: Page, source: string) {
   await openApp(page)
-  await newNote(page, '')
-  await page.keyboard.insertText(source)
+  await newNote(page, source, { by: 'insert' })
   await statusBar(page)
     .getByRole('button', { name: /^Format:/ })
     .click()

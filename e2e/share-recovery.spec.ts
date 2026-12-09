@@ -46,8 +46,7 @@ test('a Markdown note whose preview fails to download is still shown and saved',
   context,
 }) => {
   await openApp(page)
-  await newNote(page, '')
-  await page.keyboard.insertText('# Plan\n\nship the sidebar')
+  await newNote(page, '# Plan\n\nship the sidebar', { by: 'insert' })
   await statusBar(page)
     .getByRole('button', { name: /^Format:/ })
     .click()

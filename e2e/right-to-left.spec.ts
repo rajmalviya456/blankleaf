@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { editor, openApp, statusBar } from './helpers'
+import { editor, newNote, openApp, statusBar } from './helpers'
 
 const HEBREW = 'רשימת קניות: חלב, לחם!'
 
@@ -7,9 +7,7 @@ test('a Hebrew line reads from the right, beside an English one, in the note and
   page,
 }) => {
   await openApp(page)
-  await page.getByRole('button', { name: 'New note' }).first().click()
-  await editor(page).click()
-  await page.keyboard.insertText(`${HEBREW}\n\nShopping: milk, bread!`)
+  await newNote(page, `${HEBREW}\n\nShopping: milk, bread!`, { by: 'insert' })
   const lines = editor(page).locator('.cm-line')
   await expect(lines.first()).toHaveText(HEBREW)
   const direction = (el: Element) => getComputedStyle(el).direction

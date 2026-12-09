@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openApp } from './helpers'
+import { newNote, openApp } from './helpers'
 
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Editor toolbar' })
 /** How far the tools run past their row (on laptops they scroll in a row beside More tools). */
@@ -13,11 +13,7 @@ const overflow = (page: Page) =>
   )
 
 /** A plain prose note: its toolbar has every group, so it's the widest. */
-async function proseNote(page: Page) {
-  await page.getByRole('button', { name: 'New note' }).first().click()
-  await page.locator('.cm-content').click()
-  await page.keyboard.insertText('A few words of plain text')
-}
+const proseNote = (page: Page) => newNote(page, 'A few words of plain text', { by: 'insert' })
 
 test('the toolbar fits beside the sidebar on a 1280px laptop, Trash in More tools', async ({
   page,

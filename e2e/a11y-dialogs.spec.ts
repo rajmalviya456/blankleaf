@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { editor, openApp, runCommand, scanner, settle } from './helpers'
+import { editor, newNote, openApp, runCommand, scanner, settle } from './helpers'
 
 // Every dialog and panel, opened the way a person would, scanned for any WCAG 2.2 AA or
 // best-practice problem (not only serious ones), in both themes. Each with what it opens: the
@@ -95,9 +95,7 @@ for (const scheme of ['light', 'dark'] as const) {
         'Groceries\nmilk\neggs\nbutter',
         'Groceries again\nmilk\nbread\nbutter',
       ]) {
-        await page.getByRole('button', { name: 'New note' }).first().click()
-        await editor(page).click()
-        await page.keyboard.insertText(text)
+        await newNote(page, text, { by: 'insert' })
       }
       await run(page, 'Compare with another note…')
       await page

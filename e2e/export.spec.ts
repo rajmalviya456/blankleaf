@@ -7,8 +7,7 @@ const MD = '# Launch\n\n**Ship** it\n\n- [x] done\n\n| a | b |\n|---|---|\n| 1 |
 
 async function markdownNote(page: Page) {
   await openApp(page)
-  await newNote(page, '')
-  await page.keyboard.insertText(MD)
+  await newNote(page, MD, { by: 'insert' })
   await statusBar(page)
     .getByRole('button', { name: /^Format:/ })
     .click()
