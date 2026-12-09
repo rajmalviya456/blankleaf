@@ -26,7 +26,7 @@ import {
 } from '@codemirror/state'
 import { runScopeHandlers, type EditorView, type Panel, type ViewUpdate } from '@codemirror/view'
 import { composing } from '../../lib/ime'
-import { PHONE_QUERY } from '../../lib/media'
+import { isPhoneNow } from '../../lib/media'
 import { phoneStore, sameOverlay, type PhoneOverlay } from '../phone/phoneStore'
 
 const MAX_COUNT = 9999
@@ -203,7 +203,7 @@ let finds = 0
  * so Back closes it instead of leaving the app. Returns what takes it off again.
  */
 function closeOnBack(view: EditorView): () => void {
-  const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+  const phone = isPhoneNow()
   if (!phone) return () => {}
   const entry: PhoneOverlay = { kind: 'layer', id: `find-${++finds}` }
   phoneStore.getState().open(entry)

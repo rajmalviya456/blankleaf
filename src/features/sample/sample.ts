@@ -4,7 +4,7 @@
  */
 import type { StoreApi } from 'zustand'
 import { WELCOME_CONTENT } from '../../domain/defaults'
-import { PHONE_QUERY } from '../../lib/media'
+import { isPhoneNow } from '../../lib/media'
 import type { AppStore } from '../../store/store'
 import { phoneStore } from '../phone/phoneStore'
 
@@ -12,12 +12,9 @@ export const SAMPLE_HINT_KEY = 'blankleaf:sample-hint'
 
 export const SAMPLE_NOTE = WELCOME_CONTENT
 
-const onPhone = () =>
-  typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
-
 /** Show a Markdown note rendered: beside its text on a laptop, as the preview on a phone. */
 export function showRendered(store: StoreApi<AppStore>, id: string): void {
-  if (onPhone()) phoneStore.getState().setPreview(id, true)
+  if (isPhoneNow()) phoneStore.getState().setPreview(id, true)
   else store.getState().setViewState(id, { previewMode: 'split', anchor: 0, head: 0 })
 }
 

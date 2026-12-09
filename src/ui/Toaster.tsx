@@ -1,4 +1,4 @@
-import { useIsPhone, useIsTouch } from '../lib/media'
+import { finePointerNow, useIsPhone, useIsTouch } from '../lib/media'
 import { X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useStore } from 'zustand'
@@ -21,8 +21,7 @@ const toneClass: Record<ToastItem['tone'], string> = {
 function giveFocusBack(cameFrom: RefObject<Element | null>) {
   const from = cameFrom.current
   if (refocus(from)) return
-  const mouse =
-    typeof window.matchMedia === 'function' && window.matchMedia('(any-pointer: fine)').matches
+  const mouse = finePointerNow()
   if (mouse || from?.closest('.cm-editor')) getActiveView()?.focus()
 }
 
