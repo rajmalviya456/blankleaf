@@ -50,7 +50,6 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
 })
 afterEach(() => {
-  media?.restore()
   Object.defineProperty(window, 'visualViewport', { configurable: true, value: undefined })
 })
 

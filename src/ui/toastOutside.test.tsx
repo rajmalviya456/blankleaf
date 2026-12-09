@@ -7,9 +7,7 @@ import { DialogSurface } from './DialogSurface'
 import { toast, toastStore } from './toast'
 import { Toaster } from './Toaster'
 
-let media: ReturnType<typeof stubMedia>
 afterEach(() => {
-  media?.restore()
   act(() => toastStore.setState({ toasts: [] }))
 })
 
@@ -39,7 +37,7 @@ describe.each([
   ['phone', true],
 ])('toasts over dialogs (%s)', (_, phone) => {
   it('tapping a toast’s Undo keeps the dialog open', async () => {
-    media = stubMedia({ phone })
+    stubMedia({ phone })
     render(
       <>
         <Sheet />
@@ -55,7 +53,7 @@ describe.each([
   })
 
   it('a toast shows over an open dialog or sheet, and its Undo still works', async () => {
-    media = stubMedia({ phone })
+    stubMedia({ phone })
     const run = vi.fn()
     render(
       <>
@@ -84,7 +82,7 @@ describe.each([
   })
 
   it('screen readers still reach the toasts while a dialog is open', () => {
-    media = stubMedia({ phone })
+    stubMedia({ phone })
     render(
       <>
         <Toaster />
@@ -98,7 +96,7 @@ describe.each([
 })
 
 it('on phones, toasts show at the top while a sheet is open, clear of its buttons', async () => {
-  media = stubMedia({ phone: true })
+  stubMedia({ phone: true })
   const ui = (open: boolean) => (
     <>
       <Toaster />
@@ -119,7 +117,7 @@ it('on phones, toasts show at the top while a sheet is open, clear of its button
 })
 
 it('on laptops, clicking a toast closes an open menu like any outside click', async () => {
-  media = stubMedia({ phone: false })
+  stubMedia({ phone: false })
   render(
     <>
       <DropdownMenu.Root defaultOpen modal={false}>

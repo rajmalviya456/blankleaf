@@ -59,7 +59,6 @@ afterAll(() => __setLockIterations(LOCK_ITERATIONS))
 
 let db: BlankleafDB
 let persistence: Persistence
-let media: ReturnType<typeof stubMedia> | undefined
 
 function setup(patch = {}, delays: PersistenceOptions = { contentDelay: 0, sessionDelay: 0 }) {
   const store = initStore(createAppStore())
@@ -75,8 +74,6 @@ beforeEach(() => {
   localStorage.clear()
 })
 afterEach(async () => {
-  media?.restore()
-  media = undefined
   act(() => lockStore.getState().close())
   phoneStore.setState({ stack: [] })
   persistence?.stop()
@@ -238,7 +235,7 @@ describe.each([
   ['phone', true],
 ])('using a locked note (%s)', (_, phone) => {
   it('asks for the password, then edits stay encrypted', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, id } = setup()
     lockStore.getState().open(id)
     await lockNote(id, PASSWORD)

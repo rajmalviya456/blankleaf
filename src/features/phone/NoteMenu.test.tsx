@@ -8,15 +8,13 @@ import { unlockedStore } from '../lock/lockStore'
 import { shareStore } from '../share/shareStore'
 import { phoneStore } from './phoneStore'
 
-let media: ReturnType<typeof stubMedia>
 beforeEach(() => phoneStore.setState({ stack: [], previewByTab: {} }))
 afterEach(() => {
-  media?.restore()
   unlockedStore.setState({ counts: null })
 })
 
 function setup(content = 'one two three\nfour') {
-  media = stubMedia({ phone: true })
+  stubMedia({ phone: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote()
@@ -255,7 +253,7 @@ describe('Note menu', () => {
 
 describe('Note menu: Linked from', () => {
   it('lists the notes that link to this one, and opens one', async () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     const store = initStore(createAppStore())
     const s = () => store.getState()
     const journal = s().newNote({ title: 'Journal', content: 'see [[Plan]]' })

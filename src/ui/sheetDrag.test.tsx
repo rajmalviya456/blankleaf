@@ -1,12 +1,10 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../tests/media'
 import { DialogSurface } from './DialogSurface'
 
-let media: ReturnType<typeof stubMedia>
-afterEach(() => media?.restore())
 const tick = () => act(() => new Promise((r) => setTimeout(r, 20)))
 
 function Sheet({ className = 'fixed w-80', menu = false }: { className?: string; menu?: boolean }) {
@@ -38,7 +36,7 @@ const handle = () => screen.getByTestId('sheet-handle')
 
 describe('dragging a sheet', () => {
   it('follows the finger with no transition, and springs back after', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(<Sheet />)
     fireEvent.pointerDown(handle(), { clientY: 100, pointerId: 1 })
     fireEvent.pointerMove(handle(), { clientY: 130, pointerId: 1 })
@@ -50,7 +48,7 @@ describe('dragging a sheet', () => {
   })
 
   it('closes the sheet even when a popup inside it is open', async () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(<Sheet menu />)
     await tick()
     fireEvent.keyDown(screen.getByRole('button', { name: 'Theme' }), { key: 'Enter' })
@@ -65,7 +63,7 @@ describe('dragging a sheet', () => {
   })
 
   it('drops z-[…] placement classes on the sheet', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(<Sheet className="fixed z-[60] w-80" />)
     expect(sheet().className).not.toContain('z-[60]')
   })
@@ -74,7 +72,7 @@ describe('dragging a sheet', () => {
 describe('flicking a sheet away', () => {
   /** Moves the handle to each `[ms, clientY]` in turn, on a clock that reads `ms`, and lets go at the last. */
   async function drag(...steps: [number, number][]) {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(<Sheet />)
     let now = 0
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)

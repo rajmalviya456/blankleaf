@@ -381,7 +381,6 @@ describe('symbol picker', () => {
 })
 
 describe('symbol picker on phones', () => {
-  let media: ReturnType<typeof stubMedia>
   beforeEach(async () => {
     // The last test's unmount steps back over its history entries two of jsdom's tasks later:
     // let that land, then start on an entry of no sheet's, as a fresh page load does.
@@ -391,7 +390,6 @@ describe('symbol picker on phones', () => {
     phoneStore.setState({ stack: [] })
   })
   afterEach(() => {
-    media?.restore()
     act(() => symbolStore.getState().setOpen(false))
   })
   /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
@@ -404,7 +402,7 @@ describe('symbol picker on phones', () => {
     })
 
   it('has 44px targets, six emoji to a row, and the arrow keys follow the rows', async () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     const { user } = setup()
     const grin = await openEmoji(user)
     expect(screen.getByRole('searchbox', { name: 'Find a symbol' })).toHaveClass('max-sm:h-11')
@@ -422,7 +420,7 @@ describe('symbol picker on phones', () => {
   })
 
   it('Back closes the picker, not the app', async () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     initStore(createAppStore()).getState().newNote({ content: 'Go ' })
     // The app's own page, with another before it that Back must not reach.
     history.pushState({ page: 'notes' }, '')

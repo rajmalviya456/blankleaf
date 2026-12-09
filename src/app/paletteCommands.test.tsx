@@ -9,10 +9,7 @@ import { createAppStore, getStore, initStore } from '../store/store'
 import { App } from './App'
 
 // jsdom reports a non-Mac platform: mod = Ctrl, Mod2 = Alt.
-let media: ReturnType<typeof stubMedia> | undefined
 afterEach(() => {
-  media?.restore()
-  media = undefined
   act(() => readabilityStore.getState().close())
 })
 
@@ -25,7 +22,7 @@ function setup(patch: Partial<Note> = {}) {
 
 /** Two notes side by side: Beta active, Alpha beside it. */
 function setupSide(patch: Partial<Note> = {}) {
-  media = stubMedia({ wide: true })
+  stubMedia({ wide: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const a = s().newNote({ title: 'Alpha', content: 'alpha text', ...patch })

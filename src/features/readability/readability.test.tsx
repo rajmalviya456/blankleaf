@@ -275,7 +275,6 @@ describe('Readability panel on phones', () => {
     history.replaceState(null, '')
     phoneStore.setState({ stack: [] })
   })
-  afterEach(() => media.restore())
   async function openOnPhone() {
     media = stubMedia({ phone: true })
     const { store } = setup()

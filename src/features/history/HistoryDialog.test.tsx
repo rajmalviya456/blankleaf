@@ -15,18 +15,16 @@ import { historyStore } from './historyStore'
 import { withTestDb } from '../../../tests/db'
 
 const db = withTestDb('history', { register: true })
-let media: ReturnType<typeof stubMedia> | undefined
 const disposals: (() => void)[] = []
 afterEach(() => {
   disposals.splice(0).forEach((d) => d())
   vi.restoreAllMocks()
-  media?.restore()
   act(() => historyStore.getState().close())
   act(() => compareStore.getState().close())
 })
 
 async function setup(phone = false) {
-  media = stubMedia({ phone, touch: phone })
+  stubMedia({ phone, touch: phone })
   phoneStore.setState({ stack: [] })
   const store = initStore(createAppStore())
   const s = () => store.getState()

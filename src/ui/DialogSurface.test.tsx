@@ -4,13 +4,10 @@ import { EditorView } from '@codemirror/view'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode, useEffect, useRef, useState } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { stubMedia } from '../../tests/media'
 import { releaseActiveView, setActiveView } from '../features/editor/activeView'
 import { DialogSurface } from './DialogSurface'
-
-let media: ReturnType<typeof stubMedia>
-afterEach(() => media?.restore())
 
 function Demo({ alert = false }: { alert?: boolean }) {
   const [open, setOpen] = useState(true)
@@ -49,7 +46,7 @@ const drag = (handle: Element, dy: number) => {
 
 describe('DialogSurface', () => {
   it('is a centred dialog on laptop, with the given classes and no handle', () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     render(<Demo />)
     const dialog = screen.getByRole('dialog', { name: 'Settings' })
     expect(dialog).toHaveAttribute('data-surface', 'dialog')
@@ -58,7 +55,7 @@ describe('DialogSurface', () => {
   })
 
   it('is a bottom sheet on phone: keeps padding, drops centring, adds a handle', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(<Demo />)
     const dialog = screen.getByRole('dialog', { name: 'Settings' })
     expect(dialog).toHaveAttribute('data-surface', 'sheet')
@@ -69,7 +66,7 @@ describe('DialogSurface', () => {
   })
 
   it('on a phone its bottom padding is its own plus the safe area (none over the keyboard), never 0', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     const pad =
       'pb-[max(0.5rem,calc(var(--sheet-pb,0px)+max(0px,env(safe-area-inset-bottom)-var(--kb,0px))))]'
     const { unmount } = render(<Demo />)
@@ -98,7 +95,7 @@ describe('DialogSurface', () => {
   })
 
   it('a sheet with no bottom padding of its own still gets 0.5rem, or the inset if larger', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(
       <Dialog.Root open>
         <Dialog.Portal>
@@ -116,7 +113,7 @@ describe('DialogSurface', () => {
   })
 
   it('the handle sits at the top of the sheet: a p-… of the dialog’s pads only its sides', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(<Demo />)
     const sheet = screen.getByRole('dialog', { name: 'Settings' })
     expect(sheet.className.split(' ')).toContain('pt-0')
@@ -124,7 +121,7 @@ describe('DialogSurface', () => {
   })
 
   it('on laptops it sets no sheet padding', () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     render(<Demo />)
     const dialog = screen.getByRole('dialog', { name: 'Settings' })
     expect(dialog.className).not.toContain('--sheet-pb')
@@ -132,7 +129,7 @@ describe('DialogSurface', () => {
   })
 
   it('dragging the handle down 100px closes it; 30px springs back', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(<Demo />)
     drag(screen.getByTestId('sheet-handle'), 30)
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
@@ -141,7 +138,7 @@ describe('DialogSurface', () => {
   })
 
   it('works for alert dialogs too', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(<Demo alert />)
     expect(screen.getByRole('alertdialog', { name: 'Sure?' })).toHaveAttribute(
       'data-surface',
@@ -263,7 +260,7 @@ describe('focus when a dialog closes', () => {
   }
 
   it('goes back to what had focus when it opened (there is no trigger to go back to)', async () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     render(<FromStore />)
     const { user, box } = await openFromNote()
     await user.keyboard('{Escape}')
@@ -273,7 +270,7 @@ describe('focus when a dialog closes', () => {
   })
 
   it('alert dialogs and sheets do the same', async () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(<FromStore alert />)
     const { user, box } = await openFromNote()
     await user.keyboard('{Escape}')
@@ -310,12 +307,12 @@ describe('focus when a dialog closes', () => {
   }
 
   it('falls back to the note’s editor when what had focus is gone', async () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     expect(await closeWithOpenerGone(true)).toBe(true)
   })
 
   it('with a dialog still open under it, it falls back inside that dialog, not to the note', async () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     const view = new EditorView({ doc: 'hello', parent: document.body })
     setActiveView(view)
     const restore = pointer(true)
@@ -340,12 +337,12 @@ describe('focus when a dialog closes', () => {
   })
 
   it('on a touch-only phone it doesn’t focus the note in its place (no keyboard popping up)', async () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     expect(await closeWithOpenerGone(false)).toBe(false)
   })
 
   it('leaves focus where the dialog’s own handler put it (it called preventDefault)', async () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     render(
       <FromStore
         onCloseAutoFocus={(e) => {
@@ -363,7 +360,7 @@ describe('focus when a dialog closes', () => {
   })
 
   it('a handler that doesn’t prevent it still runs, and focus still goes back', async () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     const calls: string[] = []
     render(<FromStore onCloseAutoFocus={() => calls.push('closed')} />)
     const { user, box } = await openFromNote()
@@ -373,7 +370,7 @@ describe('focus when a dialog closes', () => {
   })
 
   it('keeps focus that the closing action moved on (a field that took it)', async () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     render(<FromStore />)
     const { user } = await openFromNote()
     await user.click(screen.getByRole('button', { name: 'Find' }))
@@ -383,7 +380,7 @@ describe('focus when a dialog closes', () => {
   })
 
   it('doesn’t pull focus out of a dialog that is still open (StrictMode re-runs effects)', async () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     render(
       <StrictMode>
         <FromStore />
@@ -404,7 +401,7 @@ describe('focus when a dialog closes', () => {
 
 describe('Escape while an input method is composing', () => {
   it('only cancels the Japanese or Chinese conversion: the dialog stays open', async () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     render(<FromStore />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('textbox', { name: 'Note' }))

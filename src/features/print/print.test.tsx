@@ -13,7 +13,6 @@ import { phoneStore } from '../phone/phoneStore'
 import { loadPrintView } from './browserPrint'
 import { printStore } from './printStore'
 
-let media: ReturnType<typeof stubMedia> | undefined
 const print = vi.fn()
 beforeEach(() => {
   print.mockReset()
@@ -21,7 +20,6 @@ beforeEach(() => {
   document.title = 'Blankleaf'
 })
 afterEach(() => {
-  media?.restore()
   act(() => printStore.getState().close())
   act(() => void window.dispatchEvent(new Event('afterprint')))
   phoneStore.setState({ stack: [] })
@@ -90,7 +88,7 @@ describe('print / save as PDF', () => {
   })
 
   it('is in the phone note menu', async () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     const { id } = setup('text')
     act(() => phoneStore.getState().open('menu'))
     const menu = await screen.findByRole('dialog', { name: 'Note menu' })

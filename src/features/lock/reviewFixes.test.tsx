@@ -23,10 +23,7 @@ beforeAll(() => __setLockIterations(1000))
 afterAll(() => __setLockIterations(LOCK_ITERATIONS))
 
 const db = withTestDb('review', { register: true })
-let media: ReturnType<typeof stubMedia> | undefined
 afterEach(() => {
-  media?.restore()
-  media = undefined
   act(() => {
     lockStore.getState().close()
     tagsStore.getState().close()
@@ -207,7 +204,7 @@ describe('controls on locked notes', () => {
   })
 
   it('phone menus offer only what works', async () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     const { id } = await lockedNote('# secret')
     expect(tabActionItems(id).map((a) => a.label)).not.toContain('Duplicate')
     render(<App />)
@@ -259,7 +256,7 @@ describe('tags', () => {
 
 describe('side by side', () => {
   function two() {
-    media = stubMedia({ wide: true })
+    stubMedia({ wide: true })
     const { s } = setup()
     const a = s().newNote({ title: 'Side', content: 'side words' })
     const b = s().newNote({ title: 'Main', content: 'main words' })

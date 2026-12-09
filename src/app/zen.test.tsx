@@ -112,7 +112,6 @@ describe('zen mode on a laptop', () => {
 
 describe('zen mode on a tablet, or a phone held sideways', () => {
   let media: ReturnType<typeof stubMedia> | undefined
-  afterEach(() => media?.restore())
 
   it('has an Exit zen button to tap, finger-sized: there’s no Esc key, nor full screen on iPhone', async () => {
     media = stubMedia({ phone: false, touch: true })

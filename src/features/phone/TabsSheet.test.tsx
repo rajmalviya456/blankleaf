@@ -7,7 +7,6 @@ import { createAppStore, initStore } from '../../store/store'
 import { tabMoveNews } from '../tabs/tabDragA11y'
 import { phoneStore } from './phoneStore'
 
-let media: ReturnType<typeof stubMedia>
 beforeEach(async () => {
   // The last test's unmount steps back over its history entries two of jsdom's tasks later:
   // let that land, then start on an entry of no sheet's, as a fresh page load does.
@@ -17,7 +16,6 @@ beforeEach(async () => {
   phoneStore.setState({ stack: [], previewByTab: {} })
 })
 afterEach(() => {
-  media?.restore()
   vi.restoreAllMocks()
 })
 /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
@@ -30,7 +28,7 @@ const back = async () =>
   })
 
 function setup(titles: string[]) {
-  media = stubMedia({ phone: true })
+  stubMedia({ phone: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const ids = titles.map((t) => {

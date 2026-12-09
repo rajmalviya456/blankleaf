@@ -61,10 +61,7 @@ function bar(pad?: NotePad) {
   return { store, id, bar: () => screen.getByRole('contentinfo', { name: /status bar/i }) }
 }
 
-let media: ReturnType<typeof stubMedia> | undefined
 afterEach(() => {
-  media?.restore()
-  media = undefined
   setPadHost(null)
 })
 
@@ -195,7 +192,7 @@ describe('pad status in the status bar', () => {
   })
 
   it('on a phone, the status and people list show above the note', async () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     fakeHost({ s: 'live', peers: 2 }, PEOPLE)
     const store = initStore(createAppStore())
     store.getState().newNote({ content: 'q1', pad: { id: 'p1', role: 'guest', state: 'live' } })

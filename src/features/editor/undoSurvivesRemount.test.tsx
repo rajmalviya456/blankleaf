@@ -1,7 +1,7 @@
 import { undo, undoDepth } from '@codemirror/commands'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
@@ -9,7 +9,6 @@ import { getActiveView } from './activeView'
 import { Editor } from './Editor'
 
 let media: ReturnType<typeof stubMedia> | undefined
-afterEach(() => media?.restore())
 
 const viewIn = (el: HTMLElement) =>
   EditorView.findFromDOM(el.querySelector('.cm-editor') as HTMLElement)!

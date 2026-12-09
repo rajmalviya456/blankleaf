@@ -11,10 +11,7 @@ import { contrast } from '../../lib/color'
 import { createAppStore, initStore } from '../../store/store'
 import { compareStore } from './compareStore'
 
-let media: ReturnType<typeof stubMedia> | undefined
 afterEach(() => {
-  media?.restore()
-  media = undefined
   act(() => compareStore.getState().close())
 })
 
@@ -73,7 +70,7 @@ describe('Compare', () => {
   })
 
   it('uses one combined view on a phone', async () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     const { id } = setup()
     act(() => compareStore.getState().open(id, { label: 'Earlier', text: 'one\ntwo\nthree\n' }))
     const dialog = await screen.findByRole('dialog', { name: 'Compare' })
@@ -113,7 +110,7 @@ describe('Compare', () => {
 
   describe('marks a change by its shape, not only its colour', () => {
     it('on a phone: − beside removed lines, + beside new ones, removed words struck through and added ones underlined', async () => {
-      media = stubMedia({ phone: true })
+      stubMedia({ phone: true })
       const { id } = setup()
       const dialog = await compareWithEarlier(id)
       expect(dialog.querySelector('.cm-deletedLineGutter')).toHaveTextContent('−')
@@ -184,7 +181,7 @@ describe('Compare', () => {
       ['side by side', false],
       ['on a phone', true],
     ] as const)('%s, every mark of a change stands out (3:1) from the page', async (_, phone) => {
-      if (phone) media = stubMedia({ phone: true })
+      if (phone) stubMedia({ phone: true })
       const { s, id } = setup()
       act(() => s().updateSettings({ theme }))
       const dialog = await compareWithEarlier(id)
@@ -250,7 +247,7 @@ describe('Compare', () => {
     })
 
     it('on a phone, Tab reaches the combined view, named for both texts', async () => {
-      media = stubMedia({ phone: true })
+      stubMedia({ phone: true })
       const { id, user } = setup()
       const dialog = await compareWithEarlier(id)
       const both = within(dialog).getByRole('textbox', {
@@ -372,7 +369,7 @@ describe('Compare', () => {
     })
 
     it('on a phone, the search and each note are 44px tall, like History and Tags', async () => {
-      media = stubMedia({ phone: true })
+      stubMedia({ phone: true })
       const { store } = setup()
       act(() => COMMANDS.find((c) => c.id === 'note.compare')!.run({ store }))
       const dialog = await screen.findByRole('dialog', { name: 'Compare' })

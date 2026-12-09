@@ -29,10 +29,8 @@ describe('the instant first paint on a first visit', () => {
   })
 
   describe('as the inline script decides it', () => {
-    let media: ReturnType<typeof stubMedia>
-    beforeEach(() => (media = stubMedia()))
+    beforeEach(() => void stubMedia())
     afterEach(() => {
-      media.restore()
       delete document.documentElement.dataset.firstVisit
       history.replaceState(null, '', location.pathname)
       sessionStorage.clear()

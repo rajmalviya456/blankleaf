@@ -38,7 +38,6 @@ describe('turning the phone (phone and laptop layouts)', () => {
     phoneStore.setState({ stack: [] })
   })
   afterEach(() => {
-    media?.restore()
     act(() => tagsStore.getState().close())
   })
   function setup() {

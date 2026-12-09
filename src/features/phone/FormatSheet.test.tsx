@@ -1,12 +1,11 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
 import { phoneStore } from './phoneStore'
 
-let media: ReturnType<typeof stubMedia>
 beforeEach(async () => {
   // The last test's unmount steps back over its history entries two of jsdom's tasks later:
   // let that land, then start on an entry of no sheet's, as a fresh page load does.
@@ -15,7 +14,6 @@ beforeEach(async () => {
   history.replaceState(null, '')
   phoneStore.setState({ stack: [], previewByTab: {} })
 })
-afterEach(() => media?.restore())
 /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
 const back = async () =>
   act(async () => {
@@ -26,7 +24,7 @@ const back = async () =>
   })
 
 function setup() {
-  media = stubMedia({ phone: true, touch: true })
+  stubMedia({ phone: true, touch: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote()

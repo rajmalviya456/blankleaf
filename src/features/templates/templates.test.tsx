@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
@@ -8,9 +8,6 @@ import { createAppStore, initStore } from '../../store/store'
 import { viewForNote } from '../editor/activeView'
 import { phoneStore } from '../phone/phoneStore'
 import { newFromTemplate, TEMPLATES } from './templates'
-
-let media: ReturnType<typeof stubMedia> | undefined
-afterEach(() => media?.restore())
 
 const NOW = new Date(2026, 10, 18, 9, 30).getTime()
 
@@ -83,7 +80,7 @@ describe('note templates', () => {
     ['laptop', false],
     ['phone', true],
   ])('can be picked from the app (%s)', async (_, phone) => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     phoneStore.setState({ stack: phone ? ['tabs'] : [] })
     const store = initStore(createAppStore())
     store.getState().newNote()

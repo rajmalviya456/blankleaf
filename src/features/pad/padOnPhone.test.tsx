@@ -15,7 +15,6 @@ import { padStore, setPadHost } from './padStore'
 
 const NONE: PadRow[] = []
 const NO_PEERS: never[] = []
-let media: ReturnType<typeof stubMedia> | undefined
 beforeEach(async () => {
   // The last test's unmount steps back over its history entries a moment later: let that land.
   await new Promise((r) => setImmediate(r))
@@ -24,14 +23,12 @@ beforeEach(async () => {
   phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' })
 })
 afterEach(() => {
-  media?.restore()
-  media = undefined
   act(() => padStore.setState({ dialog: null, busy: false }))
   setPadHost(null)
 })
 
 function phone(pad?: NotePad) {
-  media = stubMedia({ phone: true, touch: true })
+  stubMedia({ phone: true, touch: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote({ content: 'q1', title: 'Interview', ...(pad && { pad }) })

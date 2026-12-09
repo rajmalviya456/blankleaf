@@ -144,7 +144,6 @@ describe('find panel', () => {
 })
 
 describe('find panel on phones', () => {
-  let media: ReturnType<typeof stubMedia>
   beforeEach(async () => {
     // The last test's unmount steps back over its history entries two of jsdom's tasks later:
     // let that land, then start on an entry of no sheet's, as a fresh page load does.
@@ -153,10 +152,9 @@ describe('find panel on phones', () => {
     history.replaceState(null, '')
     phoneStore.setState({ stack: [] })
   })
-  afterEach(() => media?.restore())
   /** The phone layout's Back handling, on the app's own page with another before it. */
   const phone = () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     renderHook(() => useBackToClose())
     history.pushState({ page: 'notes' }, '')
     return history.length

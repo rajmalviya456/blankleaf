@@ -7,7 +7,6 @@ import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
 import { phoneStore } from './phoneStore'
 
-let media: ReturnType<typeof stubMedia>
 beforeEach(async () => {
   // The last test's unmount steps back over its history entries a moment later: let that land.
   await new Promise((r) => setImmediate(r))
@@ -16,12 +15,11 @@ beforeEach(async () => {
   phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' })
 })
 afterEach(() => {
-  media?.restore()
   toastStore.getState().clear()
 })
 
 function setup(titles: string[]) {
-  media = stubMedia({ phone: true, touch: true })
+  stubMedia({ phone: true, touch: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const ids = titles.map((content) => s().newNote({ content }))

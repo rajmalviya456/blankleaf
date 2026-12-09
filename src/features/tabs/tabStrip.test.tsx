@@ -163,12 +163,9 @@ describe('the list of all open tabs', () => {
 })
 
 describe('arrow keys along the tab strip', () => {
-  let media: ReturnType<typeof stubMedia> | undefined
-  afterEach(() => media?.restore())
-
   it('skip the note shown beside, which stays beside', async () => {
     // Two notes side by side need 900px.
-    media = stubMedia({ wide: true })
+    stubMedia({ wide: true })
     const { user, ids, s } = setup()
     act(() => {
       s().setActive(ids[0])
@@ -188,7 +185,7 @@ describe('arrow keys along the tab strip', () => {
   })
 
   it('below 900px, where the note beside can’t show, reach its tab like any other', async () => {
-    media = stubMedia({ wide: false })
+    stubMedia({ wide: false })
     const { user, ids, s } = setup()
     act(() => {
       s().setActive(ids[0])
@@ -417,15 +414,13 @@ describe('the ✕ on a tab', () => {
 })
 
 describe('holding a tab on a touch screen', () => {
-  let media: ReturnType<typeof stubMedia> | undefined
   afterEach(() => {
     // The drag's own clean-up runs a moment after the finger lifts.
     act(() => void vi.runOnlyPendingTimers())
     vi.useRealTimers()
-    media?.restore()
   })
   function touchSetup() {
-    media = stubMedia({ touch: true })
+    stubMedia({ touch: true })
     vi.useFakeTimers()
     const out = setup()
     return { ...out, live: screen.getByRole('status'), t: tab(/Groceries/) }

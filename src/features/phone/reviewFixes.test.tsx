@@ -11,12 +11,10 @@ import { backupPasswordStore } from '../backup/backupPasswordStore'
 import { voiceStore } from '../voice/voice'
 import { phoneStore } from './phoneStore'
 
-let media: ReturnType<typeof stubMedia>
 beforeEach(() => {
   phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' })
 })
 afterEach(() => {
-  media?.restore()
   Object.defineProperty(window, 'visualViewport', { configurable: true, value: undefined })
 })
 /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
@@ -29,7 +27,7 @@ const back = async () =>
   })
 
 function setup() {
-  media = stubMedia({ phone: true, touch: true })
+  stubMedia({ phone: true, touch: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote()
@@ -188,7 +186,7 @@ describe('palette search and trash on phones', () => {
 
 describe('confirm buttons on phones', () => {
   it('are 44px targets', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(
       <ConfirmDialog
         open
