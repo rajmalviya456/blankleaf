@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { DB_NAME } from '../../db/db'
 import { DEFAULT_SETTINGS, editorFontStack, newNoteDraft } from '../../domain/defaults'
 import type { Note } from '../../domain/types'
-import { __setPbkdf2Iterations, deriveSecrets, PBKDF2_ITERATIONS } from './crypto'
+import { deriveSecrets } from './crypto'
 import { COOL_DOWN_START_MS, createShareHost, type ShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
@@ -11,9 +11,9 @@ import { createReceiver } from './receiver'
 import { BrokenShareLink, ShareView } from './ShareView'
 import { TransportError, type ShareTransport } from './transport'
 import { withTestDb } from '../../../tests/db'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 const db = withTestDb('view')
 const cleanups: (() => void)[] = []

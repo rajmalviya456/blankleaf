@@ -2,7 +2,7 @@
  * The pad host end to end: browsers on one in-memory network, each with its own IndexedDB
  * (fake-indexeddb), and tabs of one browser sharing its database, channels and locks.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { ChannelHub, fakeLocks } from '../../../tests/tabs'
 import { openDb, type BlankleafDB } from '../../db/db'
@@ -10,7 +10,6 @@ import { loadAll } from '../../db/notesRepo'
 import { startPersistence, type Persistence } from '../../store/persistence'
 import { createAppStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
-import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from '../share/crypto'
 import type { LockManagerLike } from '../share/host'
 import { createMemoryTransport } from '../share/memoryTransport'
 import type { ShareTransport, TestTransport } from '../share/transport'
@@ -21,13 +20,13 @@ import { EMPTY_PAD_DOC, getPad, listPads, putPad, TOMBSTONE_MS } from './padsRep
 import { closePadsOfTrashedNotes } from './closePadsOfTrashedNotes'
 import { createPadHost, type PadHost } from './padHost'
 import type { Wire } from './protocol'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
 const APP = 'https://x.dev/blankleaf/'
 const DAY = 86_400_000
 const SLOW = { timeout: 10_000 }
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {

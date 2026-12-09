@@ -1,22 +1,21 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChannelHub, fakeLocks } from '../../../tests/tabs'
 import { COMMANDS } from '../../commands/registry'
 import { openDb, type PadRow } from '../../db/db'
 import type { NotePad } from '../../domain/types'
 import { startPersistence } from '../../store/persistence'
 import { createAppStore, initStore } from '../../store/store'
-import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from '../share/crypto'
 import { createMemoryTransport } from '../share/memoryTransport'
 import { parsePadHash } from './link'
 import { createPadHost, type CreatedPad, type PadHost } from './padHost'
 import { padStore, setPadHost } from './padStore'
 import type { Wire } from './protocol'
 import { StartPadDialog } from './StartPadDialog'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {

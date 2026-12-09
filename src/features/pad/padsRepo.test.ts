@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import { openDb, type PadRow } from '../../db/db'
 import { __setPbkdf2Iterations } from '../share/crypto'
@@ -16,6 +16,7 @@ import {
   writePadJournal,
 } from './padsRepo'
 import { withTestDb } from '../../../tests/db'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
 const DAY = 86_400_000
 const bytes = (n: number, fill: number) => new Uint8Array(n).fill(fill)
@@ -26,7 +27,7 @@ const PARTS: PadLinkParts = {
   ownerPub: bytes(32, 2),
 }
 
-beforeAll(() => __setPbkdf2Iterations(1000))
+fastPbkdf2()
 
 const db = withTestDb('pads')
 

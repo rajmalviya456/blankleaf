@@ -4,21 +4,20 @@
  */
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { App } from '../../app/App'
 import { openDb, type BlankleafDB } from '../../db/db'
 import { registerStorage } from '../../store/dataReset'
 import { startPersistence, type Persistence } from '../../store/persistence'
 import { createAppStore, initStore } from '../../store/store'
-import { __setLockIterations, LOCK_ITERATIONS } from './lockCrypto'
 import { lockNote } from './lockNote'
 import { lockStore } from './lockStore'
+import { fastLockKdf } from '../../../tests/crypto'
 
 let db: BlankleafDB
 let persistence: Persistence
 
-beforeAll(() => __setLockIterations(1000))
-afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+fastLockKdf()
 afterEach(async () => {
   persistence?.stop()
   registerStorage(null, null)

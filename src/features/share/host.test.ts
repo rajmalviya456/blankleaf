@@ -1,13 +1,7 @@
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import type { Note } from '../../domain/types'
 import { fromB64url, toB64url } from './b64'
-import {
-  __setPbkdf2Iterations,
-  decryptSnapshot,
-  deriveSecrets,
-  PBKDF2_ITERATIONS,
-  unpackSnapshot,
-} from './crypto'
+import { decryptSnapshot, deriveSecrets, unpackSnapshot } from './crypto'
 import {
   COOL_DOWN_START_MS,
   createShareHost,
@@ -23,9 +17,9 @@ import { stopSharesOfDeletedNotes } from './stopSharesOfDeletedNotes'
 import { createAppStore } from '../../store/store'
 import { TransportError, type ShareTransport } from './transport'
 import { withTestDb } from '../../../tests/db'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 const db = withTestDb('host')
 let clock = 1_800_000_000_000

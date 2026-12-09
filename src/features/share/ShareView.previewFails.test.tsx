@@ -1,20 +1,19 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
-import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from './crypto'
 import { createShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
 import { ShareView } from './ShareView'
 import { withTestDb } from '../../../tests/db'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
 // The preview's code is a separate download; a deploy can delete it while the recipient waits.
 vi.mock('../editor/MarkdownPreview', () => {
   throw new TypeError('Failed to fetch dynamically imported module')
 })
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 const db = withTestDb('preview-fails')
 beforeEach(() => {

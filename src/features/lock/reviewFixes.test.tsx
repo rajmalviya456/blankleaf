@@ -2,7 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { setSpellServiceForTests } from '../spell/spellService'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { listVersions } from '../../db/versionsRepo'
@@ -13,14 +13,14 @@ import { buildBackup, parseBackup, planImport } from '../backup/backup'
 import { tabActionItems } from '../phone/tabActions'
 import { phoneStore } from '../phone/phoneStore'
 import { tagsStore } from '../tags/tagsStore'
-import { __setLockIterations, LOCK_ITERATIONS, newLockKey, seal, unseal } from './lockCrypto'
+import { newLockKey, seal, unseal } from './lockCrypto'
 import { lockNote } from './lockNote'
 import { lockStore } from './lockStore'
 import { withTestDb } from '../../../tests/db'
+import { fastLockKdf } from '../../../tests/crypto'
 
 const PASSWORD = 'correct horse'
-beforeAll(() => __setLockIterations(1000))
-afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+fastLockKdf()
 
 const db = withTestDb('review', { register: true })
 afterEach(() => {

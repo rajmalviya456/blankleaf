@@ -2,13 +2,13 @@ import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DB_NAME } from '../../db/db'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
-import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from './crypto'
 import { createShareHost } from './host'
 import { createMemoryTransport } from './memoryTransport'
 import { takeShareEntry, type ShareEntry } from './shareEntry'
 import { showSharePage } from './sharePage'
 import type { ShareTransport } from './transport'
 import { withTestDb } from '../../../tests/db'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
 // Lets one test make the share page itself fail; the others get the real one.
 const crash = vi.hoisted(() => ({ on: false }))
@@ -24,8 +24,7 @@ vi.mock('./ShareView', async (importOriginal) => {
   }
 })
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 const goTo = (url: string) => history.replaceState(null, '', url)
 const db = withTestDb('page')

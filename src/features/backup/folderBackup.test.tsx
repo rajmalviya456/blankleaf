@@ -1,16 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fillDisk } from '../../../tests/fullDisk'
 import { openDb } from '../../db/db'
 import { saveVersion } from '../../db/versionsRepo'
@@ -21,7 +11,6 @@ import { toastStore } from '../../ui/toast'
 import * as actions from './actions'
 import * as backup from './backup'
 import { parseBackup } from './backup'
-import { __setLockIterations, LOCK_ITERATIONS } from '../lock/lockCrypto'
 import { lockNote } from '../lock/lockNote'
 import { lockStore } from '../lock/lockStore'
 import { decryptBackup, isEncryptedBackup } from './backupCrypto'
@@ -48,6 +37,7 @@ import {
   type FolderMemory,
 } from './folderBackup'
 import { withTestDb } from '../../../tests/db'
+import { fastLockKdf } from '../../../tests/crypto'
 
 function fakeFolder(permission: 'granted' | 'prompt' = 'granted') {
   const files = new Map<string, string>()
@@ -550,8 +540,7 @@ describe('the setting', () => {
 })
 
 describe('encrypted automatic backups', () => {
-  beforeAll(() => __setLockIterations(1000))
-  afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+  fastLockKdf()
 
   it('with a backup password, every file in the folder is encrypted', async () => {
     const { folder } = await setup()
@@ -633,8 +622,7 @@ describe('encrypted automatic backups', () => {
 })
 
 describe('locking a note', () => {
-  beforeAll(() => __setLockIterations(1000))
-  afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+  fastLockKdf()
 
   const DAY = 86_400_000
 

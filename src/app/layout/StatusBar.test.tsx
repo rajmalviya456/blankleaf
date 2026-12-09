@@ -2,12 +2,7 @@ import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {
-  __setLockIterations,
-  LOCK_ITERATIONS,
-  newLockKey,
-  seal,
-} from '../../features/lock/lockCrypto'
+import { newLockKey, seal } from '../../features/lock/lockCrypto'
 import { LockedNote } from '../../features/lock/LockedNote'
 import * as counting from '../../lib/textStats'
 import { createAppStore, initStore } from '../../store/store'
@@ -15,6 +10,7 @@ import { toastStore } from '../../ui/toast'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../App'
 import { StatusBar } from './StatusBar'
+import { fastLockKdf } from '../../../tests/crypto'
 
 function setup() {
   const store = initStore(createAppStore())
@@ -229,8 +225,7 @@ describe('StatusBar counts', () => {
 })
 
 describe('StatusBar for a locked note', () => {
-  beforeAll(() => __setLockIterations(1000))
-  afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+  fastLockKdf()
 
   it('counts the text while it’s unlocked, and shows no counts while it’s locked', async () => {
     const store = initStore(createAppStore())

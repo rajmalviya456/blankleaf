@@ -1,23 +1,14 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fillDisk } from '../../../tests/fullDisk'
 import { openDb } from '../../db/db'
 import { DEFAULT_SETTINGS } from '../../domain/defaults'
 import { registerStorage } from '../../store/dataReset'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
-import { __setLockIterations, LOCK_ITERATIONS, newLockKey, seal } from '../lock/lockCrypto'
+import { newLockKey, seal } from '../lock/lockCrypto'
 import { applyImport, exportAll, importFileList } from './actions'
 import { backupText, buildBackup, parseBackup, planImport } from './backup'
+import { fastLockKdf } from '../../../tests/crypto'
 
 const messages = () => toastStore.getState().toasts.map((t) => t.msg)
 
@@ -179,8 +170,7 @@ describe('the words added to the spelling dictionary', () => {
 })
 
 describe('a newer locked copy of a live pad note', () => {
-  beforeAll(() => __setLockIterations(1000))
-  afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+  fastLockKdf()
 
   it('is left out, so the pad keeps its text, and is counted as left out', async () => {
     const store = initStore(createAppStore())

@@ -1,13 +1,6 @@
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import { toB64url } from './b64'
-import {
-  __setPbkdf2Iterations,
-  deflate,
-  deriveSecrets,
-  encryptSnapshot,
-  PBKDF2_ITERATIONS,
-  type Secrets,
-} from './crypto'
+import { deflate, deriveSecrets, encryptSnapshot, type Secrets } from './crypto'
 import { createShareHost, type ShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
@@ -15,9 +8,9 @@ import { isHello, type Reply } from './protocol'
 import { createReceiver, type ReceiveState } from './receiver'
 import { TransportError, type Conn, type ShareTransport } from './transport'
 import { withTestDb } from '../../../tests/db'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 const db = withTestDb('recv')
 const cleanups: (() => void)[] = []
