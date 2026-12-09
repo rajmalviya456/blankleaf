@@ -18,11 +18,8 @@ const note = (content: string, patch: Partial<Note> = {}): Note => ({
   ...patch,
 })
 
-let media: ReturnType<typeof stubMedia> | undefined
 beforeEach(() => phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' }))
 afterEach(() => {
-  media?.restore()
-  media = undefined
   window.getSelection()?.removeAllRanges()
   vi.restoreAllMocks()
 })
@@ -49,7 +46,7 @@ async function panel() {
 
 /** The whole app, with a Markdown note "Plan" shown as Preview and another note in front. */
 function appWithPreview(phone = false) {
-  if (phone) media = stubMedia({ phone: true, touch: true })
+  if (phone) stubMedia({ phone: true, touch: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const plan = s().newNote({
@@ -204,7 +201,7 @@ describe('the search is kept until cleared', () => {
   })
 
   it('survives opening a result from the phone Library', async () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     const store = initStore(createAppStore())
     const s = () => store.getState()
     const target = s().newNote({ content: 'the needle is here' })

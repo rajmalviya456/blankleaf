@@ -1,15 +1,13 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { phoneStore } from './phoneStore'
 
-let media: ReturnType<typeof stubMedia>
 beforeEach(() => phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' }))
-afterEach(() => media?.restore())
 const settle = () => act(() => new Promise((r) => setTimeout(r, 30)))
 const back = async () => {
   await act(async () => {
@@ -22,7 +20,7 @@ const back = async () => {
 }
 
 function setup() {
-  media = stubMedia({ phone: true, touch: true })
+  stubMedia({ phone: true, touch: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote()
@@ -68,7 +66,7 @@ describe('#5 Back on a confirm dialog', () => {
   })
 
   it('stays off the Back stack on laptops', async () => {
-    media = stubMedia({ phone: false })
+    stubMedia({ phone: false })
     initStore(createAppStore())
     render(<ConfirmHarness />)
     await screen.findByRole('alertdialog')

@@ -1,10 +1,8 @@
 import { renderHook } from '@testing-library/react'
-import { afterEach } from 'vitest'
 import { stubMedia } from '../../tests/media'
 import { PHONE_QUERY, TOUCH_QUERY, useIsPhone, useIsTouch } from './media'
 
 let media: ReturnType<typeof stubMedia>
-afterEach(() => media?.restore())
 
 describe('media hooks', () => {
   it('exposes the queries the design fixes', () => {

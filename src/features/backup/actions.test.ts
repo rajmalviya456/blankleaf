@@ -1,23 +1,15 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fillDisk } from '../../../tests/fullDisk'
 import { openDb } from '../../db/db'
 import { DEFAULT_SETTINGS } from '../../domain/defaults'
 import { registerStorage } from '../../store/dataReset'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
-import { __setLockIterations, LOCK_ITERATIONS, newLockKey, seal } from '../lock/lockCrypto'
+import { newLockKey, seal } from '../lock/lockCrypto'
 import { applyImport, exportAll, importFileList } from './actions'
 import { backupText, buildBackup, parseBackup, planImport } from './backup'
+import { fastLockKdf } from '../../../tests/crypto'
+import { stubDownloads } from '../../../tests/download'
 
 const messages = () => toastStore.getState().toasts.map((t) => t.msg)
 
@@ -25,11 +17,7 @@ beforeEach(() => toastStore.getState().clear())
 afterEach(() => vi.restoreAllMocks())
 
 describe('exporting a backup', () => {
-  beforeEach(() => {
-    URL.createObjectURL = vi.fn(() => 'blob:x') as typeof URL.createObjectURL
-    URL.revokeObjectURL = vi.fn()
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  })
+  beforeEach(() => void stubDownloads())
 
   it('says how many notes it saved, in words, with the ones in Trash on their own', async () => {
     const s = initStore(createAppStore()).getState
@@ -179,8 +167,7 @@ describe('the words added to the spelling dictionary', () => {
 })
 
 describe('a newer locked copy of a live pad note', () => {
-  beforeAll(() => __setLockIterations(1000))
-  afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+  fastLockKdf()
 
   it('is left out, so the pad keeps its text, and is counted as left out', async () => {
     const store = initStore(createAppStore())

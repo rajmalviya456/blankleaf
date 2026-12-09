@@ -1,13 +1,14 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { DB_NAME, openDb, type BlankleafDB } from '../../db/db'
+import { DB_NAME } from '../../db/db'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
-import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from './crypto'
 import { createShareHost } from './host'
 import { createMemoryTransport } from './memoryTransport'
 import { takeShareEntry, type ShareEntry } from './shareEntry'
 import { showSharePage } from './sharePage'
 import type { ShareTransport } from './transport'
+import { withTestDb } from '../../../tests/db'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
 // Lets one test make the share page itself fail; the others get the real one.
 const crash = vi.hoisted(() => ({ on: false }))
@@ -23,29 +24,25 @@ vi.mock('./ShareView', async (importOriginal) => {
   }
 })
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 const goTo = (url: string) => history.replaceState(null, '', url)
-let db: BlankleafDB
+const db = withTestDb('page')
 let el: HTMLElement
 let remove: (() => void) | undefined
 const cleanups: (() => void)[] = []
 beforeEach(() => {
-  db = openDb(`page-${Math.random()}`)
   el = document.body.appendChild(document.createElement('div'))
   sessionStorage.clear()
   goTo('/blankleaf/')
 })
-afterEach(async () => {
+afterEach(() => {
   act(() => remove?.())
   remove = undefined
   el.remove()
   cleanups.splice(0).forEach((f) => f())
   crash.on = false
   vi.restoreAllMocks()
-  db.close()
-  await db.delete()
 })
 
 function show(entry: ShareEntry, transport: ShareTransport = createMemoryTransport()) {
@@ -59,7 +56,12 @@ function show(entry: ShareEntry, transport: ShareTransport = createMemoryTranspo
 /** A note shared by a sender who is online, its link opened in this tab. */
 async function opened() {
   const t = createMemoryTransport()
-  const h = createShareHost({ db, transport: t, appUrl: 'https://x.dev/blankleaf/', channel: null })
+  const h = createShareHost({
+    db: db(),
+    transport: t,
+    appUrl: 'https://x.dev/blankleaf/',
+    channel: null,
+  })
   cleanups.push(() => h.dispose())
   const created = await h.create(
     { ...newNoteDraft(1, DEFAULT_SETTINGS), title: 'plans', content: 'the plan' },

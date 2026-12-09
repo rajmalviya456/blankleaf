@@ -1,18 +1,8 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fillDisk } from '../../../tests/fullDisk'
-import { openDb, type BlankleafDB } from '../../db/db'
+import { openDb } from '../../db/db'
 import { saveVersion } from '../../db/versionsRepo'
 import { WELCOME_CONTENT } from '../../domain/defaults'
 import { registerStorage } from '../../store/dataReset'
@@ -21,7 +11,6 @@ import { toastStore } from '../../ui/toast'
 import * as actions from './actions'
 import * as backup from './backup'
 import { parseBackup } from './backup'
-import { __setLockIterations, LOCK_ITERATIONS } from '../lock/lockCrypto'
 import { lockNote } from '../lock/lockNote'
 import { lockStore } from '../lock/lockStore'
 import { decryptBackup, isEncryptedBackup } from './backupCrypto'
@@ -47,6 +36,8 @@ import {
   type BackupFolder,
   type FolderMemory,
 } from './folderBackup'
+import { withTestDb } from '../../../tests/db'
+import { fastLockKdf } from '../../../tests/crypto'
 
 function fakeFolder(permission: 'granted' | 'prompt' = 'granted') {
   const files = new Map<string, string>()
@@ -87,7 +78,7 @@ function fakeFolder(permission: 'granted' | 'prompt' = 'granted') {
   return folder
 }
 
-let db: BlankleafDB
+const db = withTestDb('folder', { register: true })
 let stop: (() => void) | undefined
 let remembered: BackupFolder | null
 const mem: FolderMemory = {
@@ -104,30 +95,25 @@ const setPicker = (fn?: unknown) =>
 let autoAnswer: PasswordAnswer | null = 'plain'
 let unsubscribeAsk: () => void = () => {}
 beforeEach(() => {
-  db = openDb(`folder-${Math.random()}`)
-  registerStorage(db, null)
   remembered = null
   autoAnswer = 'plain'
   unsubscribeAsk = backupPasswordStore.subscribe((st) => {
     if (st.asking && autoAnswer) queueMicrotask(() => st.answer(autoAnswer!))
   })
 })
-afterEach(async () => {
+afterEach(() => {
   unsubscribeAsk()
   __forgetBackupKey()
   stop?.()
   setPicker(undefined)
   act(() => toastStore.setState({ toasts: [] }))
-  registerStorage(null, null)
-  db.close()
-  await db.delete()
 })
 
 async function setup(folder = fakeFolder()) {
   setPicker(vi.fn(async () => folder))
   const store = initStore(createAppStore())
   store.getState().newNote({ content: 'my important note' })
-  stop = await startFolderBackup(store, db, mem)
+  stop = await startFolderBackup(store, db(), mem)
   return { store, s: () => store.getState(), folder }
 }
 
@@ -151,7 +137,7 @@ describe('automatic backup to a folder', () => {
     setPicker(vi.fn(async () => folder))
     const store = initStore(createAppStore())
     store.getState().newNote({ content: 'first' })
-    stop = await startFolderBackup(store, db, mem, 20)
+    stop = await startFolderBackup(store, db(), mem, 20)
     await chooseBackupFolder()
     store.getState().newNote({ content: 'written later' })
     expect(folder.files.get(latestFile())).not.toContain('written later')
@@ -215,7 +201,7 @@ describe('automatic backup to a folder', () => {
     setPicker(vi.fn(async () => folder))
     const store = initStore(createAppStore())
     store.getState().newNote({ title: 'Welcome', content: WELCOME_CONTENT })
-    stop = await startFolderBackup(store, db, mem)
+    stop = await startFolderBackup(store, db(), mem)
     await chooseBackupFolder()
     expect(folder.files.get(OLD_LATEST_FILE)).toBe('the good backup')
     const offer = toastStore.getState().toasts.at(-1)!
@@ -228,7 +214,7 @@ describe('automatic backup to a folder', () => {
     folder.files.set(OLD_LATEST_FILE, 'the good backup')
     setPicker(vi.fn(async () => folder))
     const store = initStore(createAppStore())
-    stop = await startFolderBackup(store, db, mem)
+    stop = await startFolderBackup(store, db(), mem)
     await chooseBackupFolder()
     const id = store.getState().newNote()
     store.getState().updateContent(id, 'a new thought')
@@ -250,7 +236,7 @@ describe('automatic backup to a folder', () => {
     folder.files.set(OLD_LATEST_FILE, 'the good backup')
     setPicker(vi.fn(async () => folder))
     initStore(createAppStore())
-    stop = await startFolderBackup(initStore(createAppStore()), db, mem)
+    stop = await startFolderBackup(initStore(createAppStore()), db(), mem)
     await chooseBackupFolder()
     expect(folder.files.get(OLD_LATEST_FILE)).toBe('the good backup')
   })
@@ -337,7 +323,7 @@ describe('automatic backup to a folder', () => {
     setPicker(vi.fn(async () => folder))
     const store = initStore(createAppStore())
     store.getState().newNote({ content: 'keep me' })
-    stop = await startFolderBackup(store, db, mem, 20)
+    stop = await startFolderBackup(store, db(), mem, 20)
     await chooseBackupFolder()
     folder.failWith = new Error('disk busy')
     folder.files.clear()
@@ -411,7 +397,7 @@ describe('automatic backup to a folder', () => {
 describe('the setting', () => {
   it('explains when the browser can’t do it', async () => {
     const store = initStore(createAppStore())
-    stop = await startFolderBackup(store, db, mem)
+    stop = await startFolderBackup(store, db(), mem)
     render(<FolderBackupRow />)
     expect(
       screen.getByText(
@@ -447,7 +433,7 @@ describe('the setting', () => {
     const store = initStore(createAppStore())
     store.getState().newNote({ title: 'Welcome', content: WELCOME_CONTENT })
     setPicker(vi.fn(async () => folder))
-    stop = await startFolderBackup(store, db, mem)
+    stop = await startFolderBackup(store, db(), mem)
     render(<FolderBackupRow />)
     await userEvent.click(screen.getByRole('button', { name: 'Back up now' }))
     await waitFor(() => expect(result()).toHaveTextContent('Nothing new to save.'))
@@ -461,7 +447,7 @@ describe('the setting', () => {
     // The tour's first step: "Write something" ticked in the preview.
     store.getState().newNote({ title: 'Welcome', content: WELCOME_CONTENT.replace('[ ]', '[x]') })
     setPicker(vi.fn(async () => folder))
-    stop = await startFolderBackup(store, db, mem)
+    stop = await startFolderBackup(store, db(), mem)
     render(<FolderBackupRow />)
     await userEvent.click(screen.getByRole('button', { name: 'Back up now' }))
     await waitFor(() => expect(result()).toHaveTextContent('Nothing new to save.'))
@@ -533,7 +519,7 @@ describe('the setting', () => {
     const { s, folder } = await setup()
     const id = Object.keys(s().notes)[0]
     for (const at of [100, 200, 300])
-      await saveVersion(db, id, `draft ${at} `.repeat(40), at, { force: true })
+      await saveVersion(db(), id, `draft ${at} `.repeat(40), at, { force: true })
     // Room for the newest version only, as if they were huge.
     const real = backup.backupText
     onTestFinished(() => void vi.restoreAllMocks())
@@ -554,8 +540,7 @@ describe('the setting', () => {
 })
 
 describe('encrypted automatic backups', () => {
-  beforeAll(() => __setLockIterations(1000))
-  afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+  fastLockKdf()
 
   it('with a backup password, every file in the folder is encrypted', async () => {
     const { folder } = await setup()
@@ -637,8 +622,7 @@ describe('encrypted automatic backups', () => {
 })
 
 describe('locking a note', () => {
-  beforeAll(() => __setLockIterations(1000))
-  afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+  fastLockKdf()
 
   const DAY = 86_400_000
 
@@ -646,7 +630,7 @@ describe('locking a note', () => {
   async function secretInBackups() {
     const ctx = await setup()
     const id = ctx.s().newNote({ content: 'my bank pin is 4921' })
-    await saveVersion(db, id, 'my old bank pin', 5)
+    await saveVersion(db(), id, 'my old bank pin', 5)
     await chooseBackupFolder()
     // Chosen again: what the folder already had is kept aside as the previous backup.
     await turnOffFolderBackup()

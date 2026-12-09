@@ -1,17 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../tests/media'
 import type { Note } from '../domain/types'
-import { createAppStore, initStore } from '../store/store'
-import { App } from './App'
+import { renderApp } from '../../tests/app'
 
-function setup(patch: Partial<Note> = {}) {
-  const store = initStore(createAppStore())
-  const id = store.getState().newNote({ content: 'A quiet page', ...patch })
-  render(<App />)
-  return { id, s: () => store.getState(), user: userEvent.setup() }
-}
+const setup = (patch: Partial<Note> = {}) => renderApp({ content: 'A quiet page', ...patch })
 
 const fullscreen = { element: null as Element | null }
 function stubFullscreen() {
@@ -112,7 +105,6 @@ describe('zen mode on a laptop', () => {
 
 describe('zen mode on a tablet, or a phone held sideways', () => {
   let media: ReturnType<typeof stubMedia> | undefined
-  afterEach(() => media?.restore())
 
   it('has an Exit zen button to tap, finger-sized: there’s no Esc key, nor full screen on iPhone', async () => {
     media = stubMedia({ phone: false, touch: true })

@@ -20,7 +20,6 @@ describe('formatCountdown', () => {
 
 describe('useCountdown', () => {
   beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
 
   it('ticks every second and reports expired at 0', () => {
     const start = Date.now()

@@ -6,13 +6,11 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { act, render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { act, screen, within } from '@testing-library/react'
 import { compile } from 'tailwindcss'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { App } from '../app/App'
-import { createAppStore, initStore } from '../store/store'
 import { toast, toastStore } from '../ui/toast'
+import { openSettings, renderApp } from '../../tests/app'
 
 // The test setup leaves CSS out of imports, so read the file itself (tests run from the root).
 const cwd = process.cwd()
@@ -47,12 +45,7 @@ function px(el: Element): number {
   }
 }
 
-function setup() {
-  const store = initStore(createAppStore())
-  const id = store.getState().newNote({ content: 'A quiet page' })
-  render(<App />)
-  return { id, s: () => store.getState(), user: userEvent.setup() }
-}
+const setup = () => renderApp('A quiet page')
 
 afterEach(() => {
   document.documentElement.removeAttribute('style')
@@ -72,8 +65,7 @@ describe.each(SIZES)('Interface size %s', (name, size) => {
 
   it('chosen in Settings, sizes Settings itself', async () => {
     const { s, user } = setup()
-    act(() => s().setUi({ settingsOpen: true }))
-    const dialog = await screen.findByRole('dialog', { name: 'Settings' })
+    const dialog = await openSettings(s)
     const sizes = within(dialog).getByRole('radiogroup', { name: 'Interface size' })
     await user.click(within(sizes).getByRole('radio', { name }))
     expect(s().settings.uiFontSize).toBe(size)

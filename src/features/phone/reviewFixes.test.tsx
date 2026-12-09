@@ -10,13 +10,12 @@ import { shareStore } from '../share/shareStore'
 import { backupPasswordStore } from '../backup/backupPasswordStore'
 import { voiceStore } from '../voice/voice'
 import { phoneStore } from './phoneStore'
+import { openSettings } from '../../../tests/app'
 
-let media: ReturnType<typeof stubMedia>
 beforeEach(() => {
   phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' })
 })
 afterEach(() => {
-  media?.restore()
   Object.defineProperty(window, 'visualViewport', { configurable: true, value: undefined })
 })
 /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
@@ -29,7 +28,7 @@ const back = async () =>
   })
 
 function setup() {
-  media = stubMedia({ phone: true, touch: true })
+  stubMedia({ phone: true, touch: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote()
@@ -41,8 +40,7 @@ function setup() {
 describe('Back closes app dialogs on phones', () => {
   it('Settings opened from the Library: Back closes Settings and stays in the app', async () => {
     const { s } = setup()
-    act(() => s().setUi({ settingsOpen: true }))
-    await screen.findByRole('dialog', { name: /settings/i })
+    await openSettings(s)
     expect(phoneStore.getState().stack).toEqual([{ kind: 'app', id: 'settings' }])
     await back()
     expect(s().ui.settingsOpen).toBe(false)
@@ -61,8 +59,7 @@ describe('Back closes app dialogs on phones', () => {
 
   it('the backup password form in Settings: Back closes only the form', async () => {
     const { s } = setup()
-    act(() => s().setUi({ settingsOpen: true }))
-    await screen.findByRole('dialog', { name: /settings/i })
+    await openSettings(s)
     let answer: Promise<string> | undefined
     act(() => void (answer = backupPasswordStore.getState().ask('set')))
     await screen.findByRole('group', { name: /password/i })
@@ -134,8 +131,7 @@ describe('typing with the keyboard open', () => {
 
   it('sheets sit above the keyboard', async () => {
     const { s } = setup()
-    act(() => s().setUi({ settingsOpen: true }))
-    const sheet = await screen.findByRole('dialog', { name: /settings/i })
+    const sheet = await openSettings(s)
     expect(sheet.className).toContain('bottom-[var(--kb,0px)]')
     expect(sheet.className).toContain('max-h-[calc(92dvh-var(--kb,0px))]')
   })
@@ -188,7 +184,7 @@ describe('palette search and trash on phones', () => {
 
 describe('confirm buttons on phones', () => {
   it('are 44px targets', () => {
-    media = stubMedia({ phone: true })
+    stubMedia({ phone: true })
     render(
       <ConfirmDialog
         open

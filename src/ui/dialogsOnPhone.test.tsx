@@ -1,21 +1,10 @@
-import { act, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
-import { stubMedia } from '../../tests/media'
-import { App } from '../app/App'
+import { act, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
 import { importStore } from '../features/backup/importStore'
 import { shareStore } from '../features/share/shareStore'
-import { createAppStore, initStore } from '../store/store'
+import { renderApp } from '../../tests/app'
 
-let media: ReturnType<typeof stubMedia>
-afterEach(() => media?.restore())
-
-function setup() {
-  media = stubMedia({ phone: true })
-  const store = initStore(createAppStore())
-  const id = store.getState().newNote()
-  render(<App />)
-  return { s: () => store.getState(), id }
-}
+const setup = () => renderApp({}, { media: { phone: true } })
 
 describe('dialogs on a phone are bottom sheets', () => {
   it.each([

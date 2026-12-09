@@ -47,7 +47,6 @@ class FakeRecognition {
 
 const rec = () => FakeRecognition.last!
 const mic = () => screen.queryByRole('button', { name: /voice typing/i })
-let media: ReturnType<typeof stubMedia> | undefined
 
 function setup(content = 'Hello') {
   const store = initStore(createAppStore())
@@ -71,8 +70,6 @@ afterEach(() => {
   act(() => stopVoice())
   act(() => voiceStore.setState({ consentOpen: false }))
   act(() => toastStore.setState({ toasts: [] }))
-  media?.restore()
-  media = undefined
   vi.unstubAllGlobals()
 })
 
@@ -166,7 +163,7 @@ describe('browsers that include speech recognition but can’t use it', () => {
 
 describe('phones', () => {
   it('use the keyboard’s own microphone, so there’s no extra button', () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     const { s } = setup()
     render(<App />)
     expect(mic()).toBeNull()
@@ -265,7 +262,7 @@ describe('voice typing', () => {
   })
 
   it('dictating into the side note keeps going until that note is closed', async () => {
-    media = stubMedia({ wide: true })
+    stubMedia({ wide: true })
     const { s, id, user } = setup()
     const side = s().newNote({ content: 'Side' })
     const third = s().newNote({ content: 'Third' })
@@ -394,7 +391,7 @@ describe('what gets typed', () => {
 
 describe('the voice typing bubble', () => {
   it('shows in the pane of the note being dictated into', async () => {
-    media = stubMedia({ wide: true })
+    stubMedia({ wide: true })
     const { s, id, user } = setup()
     const side = s().newNote({ content: 'Side' })
     act(() => s().setActive(id))

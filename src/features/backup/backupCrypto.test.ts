@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { __setLockIterations, LOCK_ITERATIONS, WrongPasswordError } from '../lock/lockCrypto'
+import { describe, expect, it } from 'vitest'
+import { WrongPasswordError } from '../lock/lockCrypto'
 import { decryptBackup, encryptBackup, isEncryptedBackup, newBackupKey } from './backupCrypto'
 import { BackupError, looksLikeBackup } from './backup'
+import { fastLockKdf } from '../../../tests/crypto'
 
-beforeAll(() => __setLockIterations(1000))
-afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+fastLockKdf()
 
 const plain = JSON.stringify({
   app: 'blankleaf',

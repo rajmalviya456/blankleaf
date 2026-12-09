@@ -7,25 +7,18 @@ import type { Note } from '../domain/types'
 import { readabilityStore } from '../features/readability/readabilityStore'
 import { createAppStore, getStore, initStore } from '../store/store'
 import { App } from './App'
+import { renderApp } from '../../tests/app'
 
 // jsdom reports a non-Mac platform: mod = Ctrl, Mod2 = Alt.
-let media: ReturnType<typeof stubMedia> | undefined
 afterEach(() => {
-  media?.restore()
-  media = undefined
   act(() => readabilityStore.getState().close())
 })
 
-function setup(patch: Partial<Note> = {}) {
-  const store = initStore(createAppStore())
-  const id = store.getState().newNote({ content: 'first note', ...patch })
-  render(<App />)
-  return { id, s: () => store.getState(), user: userEvent.setup() }
-}
+const setup = (patch: Partial<Note> = {}) => renderApp({ content: 'first note', ...patch })
 
 /** Two notes side by side: Beta active, Alpha beside it. */
 function setupSide(patch: Partial<Note> = {}) {
-  media = stubMedia({ wide: true })
+  stubMedia({ wide: true })
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const a = s().newNote({ title: 'Alpha', content: 'alpha text', ...patch })

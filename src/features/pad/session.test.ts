@@ -1,11 +1,10 @@
 import { setImmediate as realSetImmediate } from 'node:timers'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as E from 'lib0/encoding'
 import * as Y from 'yjs'
 import { cryptoPending } from '../../../tests/cryptoIdle'
 import { toB64url } from '../share/b64'
-import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from '../share/crypto'
 import { createMemoryTransport } from '../share/memoryTransport'
 import { TransportError, type Conn, type Host, type ShareTransport } from '../share/transport'
 import {
@@ -26,6 +25,7 @@ import type { PadLinkParts } from './link'
 import type { Priority } from './mesh'
 import type { Inner, Wire } from './protocol'
 import { createPadSession } from './session'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
 // Pass-through, so tests can count how often the whole doc gets encoded.
 vi.mock('./doc', async (importOriginal) => {
@@ -130,8 +130,9 @@ let P: PadLinkParts
 let S: PadSecrets
 const cleanups: (() => void)[] = []
 
+fastPbkdf2()
+
 beforeAll(async () => {
-  __setPbkdf2Iterations(1000)
   owner = await generateOwnerKeys()
   P = {
     key: crypto.getRandomValues(new Uint8Array(32)),
@@ -141,7 +142,6 @@ beforeAll(async () => {
   }
   S = await derivePadSecrets(P, null)
 })
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
 
 beforeEach(() => {
   vi.useFakeTimers()

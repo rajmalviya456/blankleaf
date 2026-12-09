@@ -1,25 +1,23 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../app/App'
-import { openDb, type BlankleafDB } from '../../db/db'
-import { registerStorage } from '../../store/dataReset'
 import { createAppStore, initStore } from '../../store/store'
 import { toastStore } from '../../ui/toast'
-import { __setLockIterations, LOCK_ITERATIONS } from '../lock/lockCrypto'
 import { canSendFiles, sendBackup } from './actions'
 import { decryptBackup, isEncryptedBackup } from './backupCrypto'
 import { __forgetBackupKey, setBackupPassword } from './backupKey'
-import { backupPasswordStore } from './backupPasswordStore'
 import { getLastBackupAt, initMeta } from './meta'
 import { SCHEMA_VERSION } from '../../db/db'
+import { withTestDb } from '../../../tests/db'
+import { fastLockKdf } from '../../../tests/crypto'
+import { resetBackupState } from '../../../tests/backup'
 
 const PASSWORD = 'correct horse'
-beforeAll(() => __setLockIterations(1000))
-afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+fastLockKdf()
 
 type Share = (data: { files?: File[]; title?: string }) => Promise<void>
-let db: BlankleafDB
+withTestDb('send', { register: true })
 let shared: File[]
 let share: ReturnType<typeof vi.fn<Share>>
 
@@ -32,24 +30,16 @@ function allowSharing(how: Share = async ({ files }) => void shared.push(...(fil
 }
 
 beforeEach(() => {
-  db = openDb(`send-${Math.random()}`)
-  registerStorage(db, null)
   shared = []
   allowSharing()
   initMeta({ schemaVersion: SCHEMA_VERSION, lastBackupAt: null, welcomeShown: true })
 })
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks()
-  act(() => {
-    backupPasswordStore.getState().answer('cancel')
-    toastStore.getState().clear()
-  })
-  __forgetBackupKey()
+  resetBackupState()
+  act(() => toastStore.getState().clear())
   delete (navigator as { share?: unknown }).share
   delete (navigator as { canShare?: unknown }).canShare
-  registerStorage(null, null)
-  db.close()
-  await db.delete()
 })
 
 function setup(content = 'my secret plan') {

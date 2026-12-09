@@ -1,16 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fillDisk } from '../../../tests/fullDisk'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
@@ -34,19 +24,13 @@ import { phoneStore } from '../phone/phoneStore'
 import type { ShareHost } from '../share/host'
 import { setShareHost } from '../share/shareStore'
 import { padStore } from '../pad/padStore'
-import {
-  __setLockIterations,
-  LOCK_ITERATIONS,
-  newLockKey,
-  seal,
-  unseal,
-  WrongPasswordError,
-} from './lockCrypto'
+import { LOCK_ITERATIONS, newLockKey, seal, unseal, WrongPasswordError } from './lockCrypto'
 import * as lockCrypto from './lockCrypto'
 import { LockDialog } from './LockDialog'
 import * as locking from './lockNote'
 import { LOCKED_TITLE, lockNote } from './lockNote'
 import { lockStore } from './lockStore'
+import { fastLockKdf } from '../../../tests/crypto'
 
 /** Long enough for the page to redraw, when a button that has focus may lose it. */
 const redrawn = () => new Promise((r) => setTimeout(r, 50))
@@ -54,12 +38,10 @@ const redrawn = () => new Promise((r) => setTimeout(r, 50))
 const SECRET = 'my bank pin is 4921'
 const PASSWORD = 'correct horse'
 
-beforeAll(() => __setLockIterations(1000))
-afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+fastLockKdf()
 
 let db: BlankleafDB
 let persistence: Persistence
-let media: ReturnType<typeof stubMedia> | undefined
 
 function setup(patch = {}, delays: PersistenceOptions = { contentDelay: 0, sessionDelay: 0 }) {
   const store = initStore(createAppStore())
@@ -75,8 +57,6 @@ beforeEach(() => {
   localStorage.clear()
 })
 afterEach(async () => {
-  media?.restore()
-  media = undefined
   act(() => lockStore.getState().close())
   phoneStore.setState({ stack: [] })
   persistence?.stop()
@@ -238,7 +218,7 @@ describe.each([
   ['phone', true],
 ])('using a locked note (%s)', (_, phone) => {
   it('asks for the password, then edits stay encrypted', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, id } = setup()
     lockStore.getState().open(id)
     await lockNote(id, PASSWORD)

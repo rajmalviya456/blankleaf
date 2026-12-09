@@ -1,19 +1,14 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { App } from '../../app/App'
 import type { NoteMode } from '../../domain/types'
-import { createAppStore, initStore } from '../../store/store'
+import { renderApp } from '../../../tests/app'
 
 const PYTHON = 'import os\n\ndef main():\n    print(os.getcwd())\n'
 
 /** A new note, Plain text (auto) or, when Settings make new notes Markdown, Markdown (auto). */
 function setup(mode: NoteMode = 'plain') {
-  const store = initStore(createAppStore())
-  const id = store.getState().newNote({ mode })
-  render(<App />)
-  const chip = screen.getByRole('status', { name: 'Format detected' })
-  return { id, chip, s: () => store.getState(), user: userEvent.setup() }
+  const app = renderApp({ mode })
+  return { ...app, chip: screen.getByRole('status', { name: 'Format detected' }) }
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 50))

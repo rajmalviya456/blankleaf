@@ -1,6 +1,5 @@
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import {
-  __setPbkdf2Iterations,
   decryptSnapshot,
   deflate,
   deriveSecrets,
@@ -11,6 +10,7 @@ import {
   timingSafeEqual,
   unpackSnapshot,
 } from './crypto'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
 const key = () => crypto.getRandomValues(new Uint8Array(32))
 const EXP = 1794900000
@@ -21,8 +21,7 @@ const note = () => ({
   language: 'javascript' as const,
 })
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 describe('deriveSecrets', () => {
   it('uses 600k PBKDF2 iterations by default', () => {

@@ -4,9 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
-import { openDb, type BlankleafDB } from '../../db/db'
 import { listVersions, saveVersion, VERSIONS_KEPT } from '../../db/versionsRepo'
-import { registerStorage } from '../../store/dataReset'
 import { servePad, setNotePad } from '../../../tests/pad'
 import { createAppStore, getStore, initStore } from '../../store/store'
 import { createPadDoc, padText } from '../pad/doc'
@@ -14,39 +12,33 @@ import { toastStore } from '../../ui/toast'
 import { compareStore } from '../compare/compareStore'
 import { phoneStore } from '../phone/phoneStore'
 import { historyStore } from './historyStore'
+import { withTestDb } from '../../../tests/db'
 
-let db: BlankleafDB
-let media: ReturnType<typeof stubMedia> | undefined
+const db = withTestDb('history', { register: true })
 const disposals: (() => void)[] = []
-afterEach(async () => {
+afterEach(() => {
   disposals.splice(0).forEach((d) => d())
   vi.restoreAllMocks()
-  media?.restore()
   act(() => historyStore.getState().close())
   act(() => compareStore.getState().close())
-  registerStorage(null, null)
-  db.close()
-  await db.delete()
 })
 
 async function setup(phone = false) {
-  media = stubMedia({ phone, touch: phone })
+  stubMedia({ phone, touch: phone })
   phoneStore.setState({ stack: [] })
-  db = openDb(`history-${Math.random()}`)
-  registerStorage(db, null)
   const store = initStore(createAppStore())
   const s = () => store.getState()
   const id = s().newNote()
   s().updateContent(id, 'current text')
-  await saveVersion(db, id, 'first draft', Date.now() - 3_600_000)
-  await saveVersion(db, id, 'second draft', Date.now() - 600_000)
+  await saveVersion(db(), id, 'first draft', Date.now() - 3_600_000)
+  await saveVersion(db(), id, 'second draft', Date.now() - 600_000)
   render(<App />)
   return { s, id, user: userEvent.setup() }
 }
 
 /** Older versions for the note, a day ago and ten minutes apart. */
 const addOlder = (id: string, count: number) =>
-  db.versions.bulkAdd(
+  db().versions.bulkAdd(
     Array.from({ length: count }, (_, i) => ({
       noteId: id,
       at: Date.now() - 86_400_000 + i * 600_000,
@@ -80,7 +72,9 @@ describe.each([
     expect(s().notes[id].content).toBe('first draft')
     expect(screen.queryByRole('dialog', { name: 'Version history' })).toBeNull()
     // What was there before is kept as a version, and Undo brings it straight back.
-    await waitFor(async () => expect((await listVersions(db, id))[0].content).toBe('current text'))
+    await waitFor(async () =>
+      expect((await listVersions(db(), id))[0].content).toBe('current text'),
+    )
     act(() => toastStore.getState().toasts.at(-1)!.action!.run())
     expect(s().notes[id].content).toBe('current text')
   })
@@ -98,10 +92,12 @@ describe('restoring a version', () => {
     await user.click(within(dialog).getAllByRole('option').at(-1)!)
     await user.click(within(dialog).getByRole('button', { name: 'Restore this version' }))
     expect(s().notes[id].content).toBe('old draft 0')
-    await waitFor(async () => expect((await listVersions(db, id))[0].content).toBe('current text'))
+    await waitFor(async () =>
+      expect((await listVersions(db(), id))[0].content).toBe('current text'),
+    )
     act(() => toastStore.getState().toasts.at(-1)!.action!.run())
     expect(s().notes[id].content).toBe('current text')
-    const kept = await listVersions(db, id)
+    const kept = await listVersions(db(), id)
     expect(kept.map((v) => v.content)).toContain('old draft 0')
     expect(kept).toHaveLength(VERSIONS_KEPT)
   })
@@ -112,7 +108,7 @@ describe('restoring a version', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Version history' })
     await waitFor(() => expect(within(dialog).getAllByRole('option')).toHaveLength(3))
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    vi.spyOn(db.versions, 'add').mockRejectedValue(new Error('QuotaExceededError'))
+    vi.spyOn(db().versions, 'add').mockRejectedValue(new Error('QuotaExceededError'))
     await user.click(within(dialog).getAllByRole('option')[1])
     await user.click(within(dialog).getByRole('button', { name: 'Restore this version' }))
     expect(s().notes[id].content).toBe('second draft')
@@ -127,7 +123,11 @@ describe('restoring a version', () => {
 
   it('names the version by its time as the list shows it', async () => {
     const { id, user } = await setup()
-    await db.versions.add({ noteId: id, at: new Date(2025, 10, 27, 6, 44).getTime(), content: 'x' })
+    await db().versions.add({
+      noteId: id,
+      at: new Date(2025, 10, 27, 6, 44).getTime(),
+      content: 'x',
+    })
     act(() => historyStore.getState().open(id))
     const dialog = await screen.findByRole('dialog', { name: 'Version history' })
     await waitFor(() => expect(within(dialog).getAllByRole('option')).toHaveLength(4))
@@ -138,7 +138,7 @@ describe('restoring a version', () => {
     expect(toastStore.getState().toasts.at(-1)!.msg).toBe(
       `Restored the version from ${labelOf(dated)}.`,
     )
-    await waitFor(async () => expect(await listVersions(db, id)).toHaveLength(4))
+    await waitFor(async () => expect(await listVersions(db(), id)).toHaveLength(4))
     act(() => historyStore.getState().open(id))
     const again = await screen.findByRole('dialog', { name: 'Version history' })
     await waitFor(() => expect(within(again).getAllByRole('option')).toHaveLength(5))
@@ -151,7 +151,11 @@ describe('restoring a version', () => {
 
   it('names the version compared the same way', async () => {
     const { id, user } = await setup()
-    await db.versions.add({ noteId: id, at: new Date(2025, 10, 27, 6, 44).getTime(), content: 'x' })
+    await db().versions.add({
+      noteId: id,
+      at: new Date(2025, 10, 27, 6, 44).getTime(),
+      content: 'x',
+    })
     act(() => historyStore.getState().open(id))
     const dialog = await screen.findByRole('dialog', { name: 'Version history' })
     await waitFor(() => expect(within(dialog).getAllByRole('option')).toHaveLength(4))
@@ -202,7 +206,7 @@ describe('opening version history', () => {
     const { s } = await setup()
     // An opened file, a copy or a note just unlocked: its first save is its only version.
     const opened = s().newNote({ content: 'opened from a file' })
-    await saveVersion(db, opened, 'opened from a file', Date.now())
+    await saveVersion(db(), opened, 'opened from a file', Date.now())
     act(() => historyStore.getState().open(opened))
     const dialog = await screen.findByRole('dialog', { name: 'Version history' })
     expect(await within(dialog).findByText(/No earlier versions yet/)).toBeInTheDocument()
@@ -216,7 +220,7 @@ describe('opening version history', () => {
     await waitFor(() => expect(within(dialog).getAllByRole('option')).toHaveLength(3))
     await user.click(within(dialog).getAllByRole('option')[2])
     await user.click(within(dialog).getByRole('button', { name: 'Restore this version' }))
-    await waitFor(async () => expect(await listVersions(db, id)).toHaveLength(3))
+    await waitFor(async () => expect(await listVersions(db(), id)).toHaveLength(3))
     act(() => historyStore.getState().open(id))
     const again = await screen.findByRole('dialog', { name: 'Version history' })
     await waitFor(() => expect(within(again).getAllByRole('option')).toHaveLength(4))

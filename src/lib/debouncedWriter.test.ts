@@ -1,7 +1,6 @@
 import { createDebouncedWriter } from './debouncedWriter'
 
 beforeEach(() => vi.useFakeTimers())
-afterEach(() => vi.useRealTimers())
 
 function setup(delay = 300) {
   const writes: [string, string][] = []

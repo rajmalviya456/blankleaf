@@ -1,15 +1,15 @@
 import { undo, undoDepth } from '@codemirror/commands'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { createAppStore, initStore } from '../../store/store'
 import { getActiveView } from './activeView'
 import { Editor } from './Editor'
+import { renderApp } from '../../../tests/app'
 
 let media: ReturnType<typeof stubMedia> | undefined
-afterEach(() => media?.restore())
 
 const viewIn = (el: HTMLElement) =>
   EditorView.findFromDOM(el.querySelector('.cm-editor') as HTMLElement)!
@@ -44,10 +44,7 @@ describe('undo history survives the editor remounting', () => {
   })
 
   it('a box ticked in Preview is undone first, then the typing before it', async () => {
-    const store = initStore(createAppStore())
-    const s = () => store.getState()
-    const id = s().newNote({ content: '- [ ] milk', mode: 'markdown', language: 'markdown' })
-    render(<App />)
+    const { s, id } = renderApp({ content: '- [ ] milk', mode: 'markdown', language: 'markdown' })
     act(() => getActiveView()!.dispatch({ changes: { from: 10, insert: ' and eggs' } }))
     act(() => s().setViewState(id, { previewMode: 'preview' }))
     fireEvent.click(await screen.findByRole('checkbox', { name: 'milk and eggs' }))

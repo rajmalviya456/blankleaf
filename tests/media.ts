@@ -1,5 +1,10 @@
-/** Controllable window.matchMedia for tests: stubMedia({ phone: true }) then set({ phone: false }). */
+/**
+ * Controllable window.matchMedia for tests: stubMedia({ phone: true }) then set({ phone: false }).
+ * Called in a test or beforeEach, it restores itself when the test finishes; restore() may still
+ * be called earlier, and only the first call counts.
+ */
 import { act } from '@testing-library/react'
+import { onTestFinished } from 'vitest'
 
 type Flags = { phone?: boolean; touch?: boolean; wide?: boolean }
 const PHONE = '(max-width: 639px)'
@@ -35,6 +40,17 @@ export function stubMedia(initial: Flags = {}) {
       dispatchEvent: () => true,
     } as unknown as MediaQueryList
   }) as typeof window.matchMedia
+  let restored = false
+  const restore = () => {
+    if (restored) return
+    restored = true
+    window.matchMedia = original
+  }
+  try {
+    onTestFinished(restore)
+  } catch {
+    // Outside a test (beforeAll, describe): the caller restores it.
+  }
   return {
     set(next: Flags) {
       flags = { ...flags, ...next }
@@ -43,8 +59,6 @@ export function stubMedia(initial: Flags = {}) {
           set.forEach((cb) => cb({ matches: matches(q), media: q } as MediaQueryListEvent))
       })
     },
-    restore() {
-      window.matchMedia = original
-    },
+    restore,
   }
 }

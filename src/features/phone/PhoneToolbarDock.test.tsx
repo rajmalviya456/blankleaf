@@ -7,6 +7,7 @@ import { createAppStore, initStore } from '../../store/store'
 import { getActiveView } from '../editor/activeView'
 import { phoneStore } from './phoneStore'
 import { useKeyboardInset } from './useKeyboardInset'
+import { renderApp } from '../../../tests/app'
 
 type VV = { height: number; offsetTop: number; scale: number; listeners: Set<() => void> }
 let vv: VV | null = null
@@ -50,7 +51,6 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
 })
 afterEach(() => {
-  media?.restore()
   Object.defineProperty(window, 'visualViewport', { configurable: true, value: undefined })
 })
 
@@ -268,9 +268,7 @@ describe('the keyboard and the cursor', () => {
   it('turning the phone with the keyboard up keeps the cursor line in view', async () => {
     mockViewport(800)
     media = stubMedia({ phone: true, touch: true })
-    const store = initStore(createAppStore())
-    const id = store.getState().newNote()
-    render(<App />)
+    const { store, id } = renderApp()
     const before = getActiveView()!
     act(() => before.focus())
     resizeViewport(500)
@@ -312,9 +310,7 @@ describe('the on-screen keyboard in the laptop layout (tablets)', () => {
   /** An iPad or Android tablet with no keyboard attached, or a phone held sideways. */
   function tablet(touch = true) {
     media = stubMedia({ phone: false, touch })
-    const store = initStore(createAppStore())
-    store.getState().newNote()
-    render(<App />)
+    renderApp()
   }
 
   it('keeps the status bar, toasts and the cursor line above the keyboard', () => {

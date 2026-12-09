@@ -12,10 +12,7 @@ import { parseBackup } from '../backup/backup'
 import { phoneStore } from '../phone/phoneStore'
 import { goalStore } from './goalStore'
 
-let media: ReturnType<typeof stubMedia> | undefined
 afterEach(() => {
-  media?.restore()
-  media = undefined
   act(() => goalStore.getState().close())
   phoneStore.setState({ stack: [] })
 })
@@ -59,7 +56,7 @@ describe('word goals', () => {
     ['laptop', false],
     ['phone', true],
   ])('can be set and removed (%s)', async (_, phone) => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, id } = setup()
     const user = userEvent.setup()
     render(<App />)
@@ -138,7 +135,7 @@ describe('word goals', () => {
   })
 
   it('Back closes it on phones', async () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     const { id } = setup()
     render(<App />)
     act(() => goalStore.getState().open(id))

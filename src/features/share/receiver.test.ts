@@ -1,39 +1,27 @@
-import { openDb, type BlankleafDB } from '../../db/db'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import { toB64url } from './b64'
-import {
-  __setPbkdf2Iterations,
-  deflate,
-  deriveSecrets,
-  encryptSnapshot,
-  PBKDF2_ITERATIONS,
-  type Secrets,
-} from './crypto'
+import { deflate, deriveSecrets, encryptSnapshot, type Secrets } from './crypto'
 import { createShareHost, type ShareHost } from './host'
 import { parseShareHash } from './link'
 import { createMemoryTransport } from './memoryTransport'
 import { isHello, type Reply } from './protocol'
 import { createReceiver, type ReceiveState } from './receiver'
 import { TransportError, type Conn, type ShareTransport } from './transport'
+import { withTestDb } from '../../../tests/db'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
-let db: BlankleafDB
+const db = withTestDb('recv')
 const cleanups: (() => void)[] = []
-beforeEach(() => {
-  db = openDb(`recv-${Math.random()}`)
-})
-afterEach(async () => {
+afterEach(() => {
   cleanups.splice(0).forEach((f) => f())
-  db.close()
-  await db.delete()
 })
 
 const note = { ...newNoteDraft(1, DEFAULT_SETTINGS), title: 'plans', content: 'the plan' }
 
 function host(t: ShareTransport): ShareHost {
-  const h = createShareHost({ db, transport: t, appUrl: 'https://x.dev/blankleaf/' })
+  const h = createShareHost({ db: db(), transport: t, appUrl: 'https://x.dev/blankleaf/' })
   cleanups.push(() => h.dispose())
   return h
 }
@@ -241,7 +229,7 @@ describe('big notes', () => {
     // About 1.5 s for the whole note, five times the sender's and the recipient's patience.
     const t = slow(createMemoryTransport(), 4000)
     const sender = createShareHost({
-      db,
+      db: db(),
       transport: t,
       appUrl: 'https://x.dev/blankleaf/',
       closeAfterReplyMs: 300,

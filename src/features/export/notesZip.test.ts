@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import type { Note } from '../../domain/types'
 import { buildNotesZip, zipFileName } from './notesZip'
+import { stubDownloads } from '../../../tests/download'
 
 const NOW = Date.UTC(2026, 10, 19, 12)
 const note = (patch: Partial<Note>): Note => ({
@@ -165,18 +166,10 @@ describe('Download all notes as files', () => {
     const { COMMANDS } = await import('../../commands/registry')
     const store = initStore(createAppStore())
     store.getState().updateContent(store.getState().newNote(), 'hello')
-    const names: string[] = []
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      names.push(this.download)
-    })
-    URL.createObjectURL ??= () => 'blob:x'
-    URL.revokeObjectURL ??= () => {}
+    const { saved } = stubDownloads()
     const cmd = COMMANDS.find((c) => c.id === 'data.zip')!
     expect(cmd.title).toBe('Download all notes as files (.zip)')
     cmd.run({ store })
-    await vi.waitFor(() => expect(names[0]).toMatch(/^blankleaf-notes-\d{4}-\d\d-\d\d\.zip$/))
-    click.mockRestore()
+    await vi.waitFor(() => expect(saved[0]?.name).toMatch(/^blankleaf-notes-\d{4}-\d\d-\d\d\.zip$/))
   })
 })

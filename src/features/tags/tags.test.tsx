@@ -20,10 +20,7 @@ import { searchNotes } from '../sidebar/search'
 import { NotesList } from '../sidebar/NotesList'
 import { tagsStore } from './tagsStore'
 
-let media: ReturnType<typeof stubMedia> | undefined
 afterEach(() => {
-  media?.restore()
-  media = undefined
   act(() => tagsStore.getState().close())
   phoneStore.setState({ stack: [] })
   toastStore.getState().clear()
@@ -121,7 +118,7 @@ describe('a tag filter whose tag is gone, with no notes list showing', () => {
     ['on a phone, the Library closed', { phone: true, touch: true }, false],
     ['in zen mode', { phone: false, touch: false }, true],
   ])('is dropped %s', (_, flags, zen) => {
-    media = stubMedia(flags)
+    stubMedia(flags)
     const { s, work, home } = setup()
     if (zen) act(() => s().toggleZen())
     render(<App />)
@@ -194,7 +191,7 @@ describe('tag controls on a touch screen', () => {
     ['a touch laptop or tablet', true],
     ['a mouse', false],
   ])('are 44px on %s, and as they were with a mouse', async (_, touch) => {
-    media = stubMedia({ touch })
+    stubMedia({ touch })
     const { s, work } = setup()
     s().setSidebar({ open: true, panel: 'notes' })
     render(<App />)
@@ -224,7 +221,7 @@ describe.each([
   ['phone', true],
 ])('editing tags (%s)', (_, phone) => {
   it('adds with Enter or comma, suggests existing tags, and removes', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, none } = setup()
     const user = userEvent.setup()
     render(<App />)
@@ -246,7 +243,7 @@ describe.each([
   })
 
   it('splits phone-typed commas into separate tags', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, none } = setup()
     render(<App />)
     act(() => tagsStore.getState().open(none))
@@ -260,7 +257,7 @@ describe.each([
   })
 
   it('adds every tag of a pasted list, however long, each cut to the longest a tag can be', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, none } = setup()
     const user = userEvent.setup()
     render(<App />)
@@ -277,7 +274,7 @@ describe.each([
   })
 
   it('says how many pasted tags didn’t fit on the note', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, none } = setup()
     const many = Array.from({ length: TAGS_PER_NOTE - 2 }, (_, i) => `t${i}`)
     act(() => s().setNoteTags(none, many))
@@ -295,7 +292,7 @@ describe.each([
   })
 
   it('opens with the field ready to type in, on a note that has tags too', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, work } = setup()
     const user = userEvent.setup()
     render(<App />)
@@ -307,7 +304,7 @@ describe.each([
   })
 
   it('a held Backspace empties the field but takes no tags off', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, none } = setup()
     act(() => s().setNoteTags(none, ['a', 'b', 'c', 'd', 'e']))
     const user = userEvent.setup()
@@ -325,7 +322,7 @@ describe.each([
   })
 
   it('says which tag Backspace took off, each time', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, none } = setup()
     act(() => s().setNoteTags(none, ['a', 'b']))
     const user = userEvent.setup()
@@ -346,7 +343,7 @@ describe.each([
   })
 
   it('keeps focus in the dialog’s controls as tags come and go', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, none } = setup()
     act(() => s().setNoteTags(none, ['a', 'b', 'c']))
     const user = userEvent.setup()
@@ -370,7 +367,7 @@ describe.each([
   })
 
   it('the tag field has an outline that stands out (3:1), not the faint divider colour', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { none } = setup()
     render(<App />)
     act(() => tagsStore.getState().open(none))
@@ -381,7 +378,7 @@ describe.each([
   })
 
   it('Enter that only confirms IME text does not add a tag', async () => {
-    media = stubMedia({ phone, touch: phone })
+    stubMedia({ phone, touch: phone })
     const { s, none } = setup()
     const user = userEvent.setup()
     render(<App />)
@@ -396,7 +393,7 @@ describe.each([
 })
 
 it('is a palette command, and Back closes it on phones', async () => {
-  media = stubMedia({ phone: true, touch: true })
+  stubMedia({ phone: true, touch: true })
   const { store, s } = setup()
   render(<App />)
   act(() => COMMANDS.find((c) => c.id === 'note.tags')!.run({ store }))

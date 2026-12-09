@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { COMMANDS, commandEnabled, commandTitle } from '../../commands/registry'
@@ -10,7 +10,6 @@ import { phoneStore } from './phoneStore'
 
 let media: ReturnType<typeof stubMedia>
 beforeEach(() => phoneStore.setState({ stack: [], previewByTab: {} }))
-afterEach(() => media?.restore())
 const cmd = (id: string) => COMMANDS.find((c) => c.id === id)!
 
 describe('command palette on phones', () => {

@@ -1,6 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { fromB64url, toB64url } from '../share/b64'
-import { __setPbkdf2Iterations, PBKDF2_ITERATIONS } from '../share/crypto'
 import {
   checkProof,
   derivePadId,
@@ -19,6 +18,7 @@ import {
   type PadSecrets,
 } from './crypto'
 import type { PadLinkParts } from './link'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
 const bytes = (n: number, fill: number) => new Uint8Array(n).fill(fill)
 const P: PadLinkParts = { key: bytes(32, 1), exp: 0, hasPassword: false, ownerPub: bytes(32, 2) }
@@ -29,8 +29,7 @@ const ID_A = 'bpad-aaaaaaaa'
 const D_TO_A = { dialer: true, myId: ID_D, theirId: ID_A, mine: 'n1', theirs: 'n2' }
 const A_FROM_D = { dialer: false, myId: ID_A, theirId: ID_D, mine: 'n2', theirs: 'n1' }
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
 describe('derivePadSecrets', () => {
   it('derives the same ids and keys from the same link and password', async () => {

@@ -1,9 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createAppStore, initStore } from '../../store/store'
 import { DropZone } from './DropZone'
-
-afterEach(() => vi.useRealTimers())
 
 const LINK = ['text/uri-list', 'text/plain', 'text/html']
 const FILES = ['Files']

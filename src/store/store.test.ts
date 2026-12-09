@@ -372,9 +372,6 @@ describe('app store: text size per note', () => {
 })
 
 describe('app store: the side note stays consistent', () => {
-  let media: ReturnType<typeof stubMedia> | undefined
-  afterEach(() => media?.restore())
-
   it('closing the active tab never leaves the side note as the active one', () => {
     const { store, s } = setup()
     const a = filled(store)
@@ -390,7 +387,7 @@ describe('app store: the side note stays consistent', () => {
 
   it('going through the tabs never changes the note beside', () => {
     // Shown beside: two notes side by side need 900px.
-    media = stubMedia({ wide: true })
+    stubMedia({ wide: true })
     const { store, s } = setup()
     const a = filled(store, 'a')
     const b = filled(store, 'b')
@@ -417,7 +414,7 @@ describe('app store: the side note stays consistent', () => {
   })
 
   it('below 900px, where the note beside can’t show, its tab is one like any other', () => {
-    media = stubMedia({ wide: false })
+    stubMedia({ wide: false })
     const { store, s } = setup()
     const a = filled(store, 'a')
     const b = filled(store, 'b')

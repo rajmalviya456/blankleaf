@@ -86,11 +86,8 @@ describe('Toaster', () => {
 })
 
 describe('Toaster on touch screens', () => {
-  let media: ReturnType<typeof stubMedia>
-  afterEach(() => media.restore())
-
   it('has 44px buttons on any touch screen, a tablet’s or a touch laptop’s too', () => {
-    media = stubMedia({ touch: true })
+    stubMedia({ touch: true })
     render(<Toaster />)
     act(() => void toast('Moved to Trash', { action: { label: 'Undo', run: () => {} } }))
     expect(screen.getByRole('button', { name: 'Undo' })).toHaveClass('min-h-11')
@@ -98,7 +95,7 @@ describe('Toaster on touch screens', () => {
   })
 
   it('keeps them small with only a mouse or trackpad', () => {
-    media = stubMedia({ touch: false })
+    stubMedia({ touch: false })
     render(<Toaster />)
     act(() => void toast('Moved to Trash', { action: { label: 'Undo', run: () => {} } }))
     expect(screen.getByRole('button', { name: 'Undo' })).not.toHaveClass('min-h-11')

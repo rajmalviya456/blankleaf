@@ -11,14 +11,12 @@ import { phoneStore } from '../phone/phoneStore'
 import { exportNoteAs } from './exportNote'
 import * as docx from './noteDocx'
 
-let media: ReturnType<typeof stubMedia> | undefined
 let save: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   save = vi.spyOn(download, 'downloadBlob').mockImplementation(() => {})
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  media?.restore()
   phoneStore.setState({ stack: [] })
 })
 
@@ -63,7 +61,7 @@ describe('exporting a note', () => {
   })
 
   it('offers them from the phone note menu', async () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     setup()
     render(<App />)
     act(() => phoneStore.getState().open('menu'))

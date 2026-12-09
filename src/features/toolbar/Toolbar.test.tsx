@@ -15,6 +15,7 @@ import { Toolbar } from './Toolbar'
 import { toastStore } from '../../ui/toast'
 import { COMMANDS } from '../../commands/registry'
 import { EDITOR_FONT_MAX, EDITOR_FONT_MIN } from '../../domain/defaults'
+import { freshPhoneHistory } from '../../../tests/phone'
 
 function setup(content: string, markdown: boolean) {
   const store = initStore(createAppStore())
@@ -554,16 +555,7 @@ describe('toolbar menus on phones', () => {
 })
 
 describe('toolbar menus and Back on phones', () => {
-  let media: ReturnType<typeof stubMedia>
-  beforeEach(async () => {
-    // The last test's unmount steps back over its history entries two of jsdom's tasks later:
-    // let that land, then start on an entry of no sheet's, as a fresh page load does.
-    await new Promise((r) => setImmediate(r))
-    await new Promise((r) => setImmediate(r))
-    history.replaceState(null, '')
-    phoneStore.setState({ stack: [] })
-  })
-  afterEach(() => media?.restore())
+  beforeEach(() => freshPhoneHistory())
   /** Press Back and wait for the browser's popstate (jsdom fires it a moment later) to land. */
   const back = async () =>
     act(async () => {
@@ -574,7 +566,7 @@ describe('toolbar menus and Back on phones', () => {
     })
 
   it('Back closes an open menu (Heading), not the app', async () => {
-    media = stubMedia({ phone: true, touch: true })
+    stubMedia({ phone: true, touch: true })
     initStore(createAppStore()).getState().newNote({ content: 'x' })
     // The app's own page, with another before it that Back must not reach.
     history.pushState({ page: 'notes' }, '')

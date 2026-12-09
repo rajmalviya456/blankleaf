@@ -1,13 +1,13 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAppStore, initStore } from '../../store/store'
 import { setSpellServiceForTests, type SpellService } from '../spell/spellService'
-import { LOCK_ITERATIONS, __setLockIterations, newLockKey, seal } from './lockCrypto'
+import { newLockKey, seal } from './lockCrypto'
 import { LockedNote } from './LockedNote'
+import { fastLockKdf } from '../../../tests/crypto'
 
-beforeAll(() => __setLockIterations(1000))
-afterAll(() => __setLockIterations(LOCK_ITERATIONS))
+fastLockKdf()
 afterEach(() => setSpellServiceForTests(null))
 
 /** A dictionary that knows no word at all: anything it's asked about would be marked. */

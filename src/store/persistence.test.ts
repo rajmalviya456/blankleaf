@@ -1,34 +1,34 @@
 import Dexie from 'dexie'
 import { fillDisk } from '../../tests/fullDisk'
 import { listVersions } from '../db/versionsRepo'
-import { openDb, type BlankleafDB } from '../db/db'
 import { loadAll } from '../db/notesRepo'
 import { toast, toastStore } from '../ui/toast'
 import { readJournal } from './journal'
 import { startPersistence, type Persistence } from './persistence'
 import { createAppStore } from './store'
+import { withTestDb } from '../../tests/db'
 
-let db: BlankleafDB
+const db = withTestDb('persist')
 let p: Persistence | null = null
 
-beforeEach(() => {
-  db = openDb(`persist-${Math.random()}`)
-})
-afterEach(async () => {
+afterEach(() => {
   p?.stop()
   p = null
   vi.restoreAllMocks()
-  db.close()
-  await db.delete()
 })
 
 function setup(opts: Parameters<typeof startPersistence>[2] = {}) {
   const store = createAppStore()
-  p = startPersistence(store, db, { contentDelay: 20, sessionDelay: 20, retryBaseMs: 20, ...opts })
+  p = startPersistence(store, db(), {
+    contentDelay: 20,
+    sessionDelay: 20,
+    retryBaseMs: 20,
+    ...opts,
+  })
   return { store, s: () => store.getState(), p: p! }
 }
 
-const stored = async (id: string) => (await loadAll(db)).notes.find((n) => n.id === id)
+const stored = async (id: string) => (await loadAll(db())).notes.find((n) => n.id === id)
 
 /** A browser error as Dexie passes it on: its own error of that name, the browser's inside. */
 const mapped = (e: DOMException) => new Dexie.QuotaExceededError(e.message, e)
@@ -82,7 +82,7 @@ describe('persistence', () => {
     s().updateContent(id, 'x')
     s().updateSettings({ tabSize: 4 })
     await p.flush()
-    const all = await loadAll(db)
+    const all = await loadAll(db())
     expect(all.session?.openTabIds).toEqual([id])
     expect(all.settings?.tabSize).toBe(4)
   })
@@ -94,7 +94,7 @@ describe('persistence', () => {
     await p.flush()
     expect(await stored(id)).toBeUndefined()
     expect(s().notes[id]).toBeUndefined()
-    expect((await loadAll(db)).tombstoneIds).toEqual([])
+    expect((await loadAll(db())).tombstoneIds).toEqual([])
   })
 
   it('closing a note that was emptied moves it to Trash, keeping its history', async () => {
@@ -107,7 +107,7 @@ describe('persistence', () => {
     await p.flush()
     expect(s().notes[id].deletedAt).not.toBeNull()
     expect((await stored(id))?.deletedAt).not.toBeNull()
-    expect((await listVersions(db, id)).map((v) => v.content)).toContain('words worth keeping')
+    expect((await listVersions(db(), id)).map((v) => v.content)).toContain('words worth keeping')
   })
 
   it('purging a trashed note deletes it with a tombstone', async () => {
@@ -120,7 +120,7 @@ describe('persistence', () => {
     s().purgeNote(id)
     await p.flush()
     expect(await stored(id)).toBeUndefined()
-    expect((await loadAll(db)).tombstoneIds).toEqual([id])
+    expect((await loadAll(db())).tombstoneIds).toEqual([id])
   })
 
   it('write failure sets saveStatus error and keeps text', async () => {
@@ -146,7 +146,7 @@ describe('persistence', () => {
   ])('a full disk reported as %s says so too', async (_how, error) => {
     const { s, p } = setup({ retryBaseMs: 60_000 })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.spyOn(db.notes, 'put').mockRejectedValue(error())
+    vi.spyOn(db().notes, 'put').mockRejectedValue(error())
     s().updateContent(s().newNote(), 'precious')
     await p.flush()
     // The browser's own words are logged, never shown.
@@ -160,7 +160,9 @@ describe('persistence', () => {
   it('any other failed save says so plainly, without the browser’s own message', async () => {
     const { s, p } = setup({ retryBaseMs: 60_000 })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.spyOn(db.notes, 'put').mockRejectedValue(new DOMException('Internal error', 'UnknownError'))
+    vi.spyOn(db().notes, 'put').mockRejectedValue(
+      new DOMException('Internal error', 'UnknownError'),
+    )
     s().updateContent(s().newNote(), 'precious')
     await p.flush()
     expect(s().ui.saveError).toBe('Your latest changes couldn’t be saved.')
@@ -170,8 +172,8 @@ describe('persistence', () => {
   it('successful write after failure returns status to saved', async () => {
     const { s } = setup({ retryBaseMs: 300 })
     let failing = true
-    const realPut = db.notes.put.bind(db.notes)
-    vi.spyOn(db.notes, 'put').mockImplementation(((...args: Parameters<typeof realPut>) =>
+    const realPut = db().notes.put.bind(db().notes)
+    vi.spyOn(db().notes, 'put').mockImplementation(((...args: Parameters<typeof realPut>) =>
       failing
         ? Promise.reject(new DOMException('full', 'QuotaExceededError'))
         : realPut(...args)) as typeof realPut)
@@ -194,8 +196,8 @@ describe('persistence', () => {
     })
     const { s } = setup({ retryBaseMs: 20 })
     let failing = true
-    const realPut = db.notes.put.bind(db.notes)
-    vi.spyOn(db.notes, 'put').mockImplementation(((...args: Parameters<typeof realPut>) =>
+    const realPut = db().notes.put.bind(db().notes)
+    vi.spyOn(db().notes, 'put').mockImplementation(((...args: Parameters<typeof realPut>) =>
       failing
         ? Promise.reject(new DOMException('full', 'QuotaExceededError'))
         : realPut(...args)) as typeof realPut)
@@ -221,7 +223,7 @@ describe('persistence', () => {
     await p.flush()
     // Another window bumps the stored rev.
     const other = (await stored(id))!
-    await db.notes.put({ ...other, content: 'theirs', rev: 5 })
+    await db().notes.put({ ...other, content: 'theirs', rev: 5 })
     const onConflict = vi.fn()
     p.onConflict(onConflict)
     s().updateContent(id, 'mine 2')
@@ -282,7 +284,7 @@ describe('persistence write guard', () => {
     s().purgeNote(id)
     await p.flush()
     expect(await stored(id)).toBeUndefined()
-    expect(await db.tombstones.get(id)).toBeTruthy()
+    expect(await db().tombstones.get(id)).toBeTruthy()
   })
 })
 
@@ -325,7 +327,7 @@ describe('persistence failure bookkeeping', () => {
 
   it('a note whose save failed counts as pending until it is saved', async () => {
     const { s, p } = setup({ retryBaseMs: 60_000 })
-    vi.spyOn(db.notes, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
+    vi.spyOn(db().notes, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
     const id = s().newNote()
     s().updateContent(id, 'unsaved')
     await p.flush()
@@ -335,7 +337,7 @@ describe('persistence failure bookkeeping', () => {
 
   it('stays "Not saved" while a note is failing even if a settings write succeeds', async () => {
     const { s, p } = setup({ retryBaseMs: 60_000 })
-    vi.spyOn(db.notes, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
+    vi.spyOn(db().notes, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
     const id = s().newNote()
     s().updateContent(id, 'big note')
     await p.flush()
@@ -353,7 +355,7 @@ describe('persistence failure bookkeeping', () => {
     s().trashNote(id)
     await p.flush()
     const del = vi
-      .spyOn(db.notes, 'delete')
+      .spyOn(db().notes, 'delete')
       .mockRejectedValueOnce(new DOMException('busy', 'UnknownError'))
     s().purgeNote(id)
     await p.flush()
@@ -369,10 +371,10 @@ describe('persistence failure bookkeeping', () => {
     s().updateContent(id, 'v1')
     await p.flush()
     const other = (await stored(id))!
-    await db.notes.put({ ...other, content: 'theirs', rev: 9 })
-    const realGet = db.notes.get.bind(db.notes)
+    await db().notes.put({ ...other, content: 'theirs', rev: 9 })
+    const realGet = db().notes.get.bind(db().notes)
     let typed = false
-    vi.spyOn(db.notes, 'get').mockImplementation(((key: string) => {
+    vi.spyOn(db().notes, 'get').mockImplementation(((key: string) => {
       if (!typed) {
         typed = true
         s().updateContent(id, 'v2 plus typed during save')

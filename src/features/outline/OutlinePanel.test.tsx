@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { App } from '../../app/App'
 import { COMMANDS } from '../../commands/registry'
@@ -9,14 +9,11 @@ import { viewForNote } from '../editor/activeView'
 import { OutlinePanel } from './OutlinePanel'
 import { OUTLINE_ROOM_QUERY } from './outlineRoom'
 
-let media: ReturnType<typeof stubMedia> | undefined
-afterEach(() => media?.restore())
-
 const DOC = '# Plan\n\nintro\n\n## Week one\n\nwork\n\n## Week two\n\nrest'
 
 /** `room`: whether the window is wide enough for the panel beside the note (768px and up). */
 function setup(markdown = true, { room = true } = {}) {
-  media = stubMedia({ wide: room })
+  stubMedia({ wide: room })
   const stubbed = window.matchMedia
   window.matchMedia = ((q: string) =>
     q === OUTLINE_ROOM_QUERY

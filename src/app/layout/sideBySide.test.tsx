@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { COMMANDS, commandEnabled } from '../../commands/registry'
 import { getActiveView } from '../../features/editor/activeView'
@@ -10,7 +10,6 @@ import { App } from '../App'
 import { symbolStore } from '../../features/symbols/symbolStore'
 
 let media: ReturnType<typeof stubMedia> | undefined
-afterEach(() => media?.restore())
 
 function setup(flags = { wide: true }) {
   media = stubMedia(flags)

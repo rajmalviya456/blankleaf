@@ -1,14 +1,7 @@
-import { openDb, type BlankleafDB } from '../../db/db'
 import { DEFAULT_SETTINGS, newNoteDraft } from '../../domain/defaults'
 import type { Note } from '../../domain/types'
 import { fromB64url, toB64url } from './b64'
-import {
-  __setPbkdf2Iterations,
-  decryptSnapshot,
-  deriveSecrets,
-  PBKDF2_ITERATIONS,
-  unpackSnapshot,
-} from './crypto'
+import { decryptSnapshot, deriveSecrets, unpackSnapshot } from './crypto'
 import {
   COOL_DOWN_START_MS,
   createShareHost,
@@ -23,23 +16,21 @@ import { listActiveShares } from './sharesRepo'
 import { stopSharesOfDeletedNotes } from './stopSharesOfDeletedNotes'
 import { createAppStore } from '../../store/store'
 import { TransportError, type ShareTransport } from './transport'
+import { withTestDb } from '../../../tests/db'
+import { fastPbkdf2 } from '../../../tests/crypto'
 
-beforeAll(() => __setPbkdf2Iterations(1000))
-afterAll(() => __setPbkdf2Iterations(PBKDF2_ITERATIONS))
+fastPbkdf2()
 
-let db: BlankleafDB
+const db = withTestDb('host')
 let clock = 1_800_000_000_000
 const now = () => clock
 const hosts: ShareHost[] = []
 
 beforeEach(() => {
-  db = openDb(`host-${Math.random()}`)
   clock = 1_800_000_000_000
 })
-afterEach(async () => {
+afterEach(() => {
   hosts.splice(0).forEach((h) => h.dispose())
-  db.close()
-  await db.delete()
 })
 
 /** Fake Web Locks: exclusive per name, queued, granted asynchronously like the real API. */
@@ -69,7 +60,7 @@ const note = (content = 'secret plans\nline two'): Note => ({
 
 function makeHost(transport: ShareTransport, locks = fakeLocks()) {
   const h = createShareHost({
-    db,
+    db: db(),
     transport,
     appUrl: 'https://x.dev/blankleaf/',
     now,
@@ -107,7 +98,7 @@ describe('share host', () => {
     expect(created.link).toMatch(/^https:\/\/x\.dev\/blankleaf\/#\/s\/.+\..+\.p$/)
     expect(created.message).toContain('Password: kq7m-x3vr-p9tz')
     expect(created.expiresAt).toBe(clock + 300_000)
-    const rows = await db.shares.toArray()
+    const rows = await db().shares.toArray()
     expect(rows).toHaveLength(1)
     expect(JSON.stringify(rows[0])).not.toContain('TOP-SECRET-CONTENT')
     expect(host.active().map((r) => r.id)).toEqual([created.id])
@@ -135,7 +126,7 @@ describe('share host', () => {
       await decryptSnapshot(s, fromB64url(r.iv), fromB64url(r.ciphertext)),
     )
     expect(snap.content).toBe('secret plans\nline two')
-    await vi.waitFor(async () => expect((await db.shares.get(created.id))?.opens).toBe(1))
+    await vi.waitFor(async () => expect((await db().shares.get(created.id))?.opens).toBe(1))
   })
 
   it('wrong token gets denied and no ciphertext', async () => {
@@ -178,7 +169,7 @@ describe('share host', () => {
     expect(await ask(t, created.link, null)).toEqual({ type: 'expired' })
     await vi.waitFor(
       async () => {
-        expect(await db.shares.count()).toBe(0)
+        expect(await db().shares.count()).toBe(0)
         expect(host.active()).toEqual([])
       },
       { timeout: 4000 },
@@ -190,7 +181,7 @@ describe('share host', () => {
     const host = makeHost(t)
     const created = await host.create(note(), { expiresInMs: 300_000, password: null })
     await host.stop(created.id)
-    expect(await db.shares.count()).toBe(0)
+    expect(await db().shares.count()).toBe(0)
     expect(host.active()).toEqual([])
     expect(await ask(t, created.link, null)).toEqual({ type: 'stopped' })
   })
@@ -205,7 +196,7 @@ describe('share host', () => {
     const second = makeHost(t)
     await second.resume()
     expect(second.active().map((r) => r.id)).toEqual([live.id])
-    expect(await db.shares.get(old.id)).toBeUndefined()
+    expect(await db().shares.get(old.id)).toBeUndefined()
     // resume() re-registers in the background; a real recipient retries while it's offline.
     const reply = await vi.waitFor(() => ask(t, live.link, null), { timeout: 2000, interval: 20 })
     expect(reply.type).toBe('share')
@@ -278,7 +269,7 @@ describe('share host', () => {
     await expect(
       host.create(note(), { expiresInMs: 300_000, password: 'short' }),
     ).rejects.toMatchObject({ kind: 'invalid-password' })
-    expect(await listActiveShares(db, clock)).toEqual([])
+    expect(await listActiveShares(db(), clock)).toEqual([])
   }, 20_000)
 
   it('a link cancelled while it’s being made is neither kept nor served', async () => {
@@ -295,7 +286,7 @@ describe('share host', () => {
     await expect(
       host.create(note(), { expiresInMs: 300_000, password: null, signal: cancel.signal }),
     ).rejects.toMatchObject({ name: 'AbortError' })
-    expect(await db.shares.count()).toBe(0)
+    expect(await db().shares.count()).toBe(0)
     expect(host.active()).toEqual([])
     await expect(t.connect(hostSpy.mock.calls[0][0])).rejects.toMatchObject({ kind: 'offline' })
   })
@@ -307,7 +298,7 @@ describe('share host', () => {
     await expect(
       host.create(note(), { expiresInMs: 300_000, password: null }),
     ).rejects.toMatchObject({ kind: 'unavailable' })
-    expect(await db.shares.count()).toBe(0)
+    expect(await db().shares.count()).toBe(0)
   })
 })
 
@@ -346,7 +337,7 @@ describe('share host across windows', () => {
     const locks = fakeLocks()
     const channel = hub()
     const a = createShareHost({
-      db,
+      db: db(),
       transport: t,
       appUrl: 'https://x.dev/blankleaf/',
       now,
@@ -354,7 +345,7 @@ describe('share host across windows', () => {
       channel: channel(),
     })
     const b = createShareHost({
-      db,
+      db: db(),
       transport: t,
       appUrl: 'https://x.dev/blankleaf/',
       now,
@@ -375,7 +366,7 @@ describe('share host across windows', () => {
     const channel = hub()
     const open = () =>
       createShareHost({
-        db,
+        db: db(),
         transport: t,
         appUrl: 'https://x.dev/blankleaf/',
         now,
@@ -423,7 +414,7 @@ describe('share host hardening', () => {
     const t = createMemoryTransport()
     const host = makeHost(t)
     const created = await host.create(note(), { expiresInMs: 300_000, password: null })
-    vi.spyOn(db.shares, 'get').mockRejectedValueOnce(new Error('db closed'))
+    vi.spyOn(db().shares, 'get').mockRejectedValueOnce(new Error('db closed'))
     expect(await ask(t, created.link, null)).toEqual({ type: 'stopped' })
   })
 
@@ -463,7 +454,7 @@ describe('share host hardening', () => {
     clock = Date.now()
     const realNow = () => Date.now()
     const a = createShareHost({
-      db,
+      db: db(),
       transport: t,
       appUrl: 'https://x.dev/',
       now: realNow,
@@ -471,7 +462,7 @@ describe('share host hardening', () => {
       channel: null,
     })
     const b = createShareHost({
-      db,
+      db: db(),
       transport: t,
       appUrl: 'https://x.dev/',
       now: realNow,
@@ -505,6 +496,6 @@ describe('shares of deleted notes', () => {
     await vi.waitFor(() => expect(host.active()).toHaveLength(2))
     store.getState().purgeNote(id)
     await vi.waitFor(() => expect(host.active().map((r) => r.id)).toEqual([other.id]))
-    expect(await db.shares.get(created.id)).toBeUndefined()
+    expect(await db().shares.get(created.id)).toBeUndefined()
   })
 })

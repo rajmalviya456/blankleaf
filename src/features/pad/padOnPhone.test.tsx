@@ -2,8 +2,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { stubMedia } from '../../../tests/media'
-import { App } from '../../app/App'
 import type { PadRow } from '../../db/db'
 import type { NotePad } from '../../domain/types'
 import { createAppStore, initStore } from '../../store/store'
@@ -12,32 +10,22 @@ import { tabActionItems } from '../phone/tabActions'
 import { NoteRowMenu } from '../sidebar/NoteRowMenu'
 import type { PadHost } from './padHost'
 import { padStore, setPadHost } from './padStore'
+import { renderApp } from '../../../tests/app'
+import { freshPhoneHistory } from '../../../tests/phone'
 
 const NONE: PadRow[] = []
 const NO_PEERS: never[] = []
-let media: ReturnType<typeof stubMedia> | undefined
-beforeEach(async () => {
-  // The last test's unmount steps back over its history entries a moment later: let that land.
-  await new Promise((r) => setImmediate(r))
-  await new Promise((r) => setImmediate(r))
-  history.replaceState(null, '')
-  phoneStore.setState({ stack: [], previewByTab: {}, librarySection: 'notes' })
-})
+beforeEach(() => freshPhoneHistory({ previewByTab: {}, librarySection: 'notes' }))
 afterEach(() => {
-  media?.restore()
-  media = undefined
   act(() => padStore.setState({ dialog: null, busy: false }))
   setPadHost(null)
 })
 
-function phone(pad?: NotePad) {
-  media = stubMedia({ phone: true, touch: true })
-  const store = initStore(createAppStore())
-  const s = () => store.getState()
-  const id = s().newNote({ content: 'q1', title: 'Interview', ...(pad && { pad }) })
-  render(<App />)
-  return { s, id, user: userEvent.setup() }
-}
+const phone = (pad?: NotePad) =>
+  renderApp(
+    { content: 'q1', title: 'Interview', ...(pad && { pad }) },
+    { media: { phone: true, touch: true } },
+  )
 
 const back = async () =>
   act(async () => {
