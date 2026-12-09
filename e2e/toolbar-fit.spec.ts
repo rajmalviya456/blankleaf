@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newNote, openApp } from './helpers'
+import { newNote, openApp, openSettings } from './helpers'
 
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Editor toolbar' })
 /** How far the tools run past their row (on laptops they scroll in a row beside More tools). */
@@ -75,8 +75,8 @@ test('the largest interface size still fits at 1280px', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await openApp(page)
   await proseNote(page)
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page
+  const settings = await openSettings(page)
+  await settings
     .getByRole('radiogroup', { name: 'Interface size' })
     .getByRole('radio', { name: 'XL' })
     .click()

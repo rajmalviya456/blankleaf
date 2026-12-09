@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { editor, newNote, openApp, paste, statusBar, tabs } from './helpers'
+import { editor, importFiles, newNote, openApp, paste, statusBar, tabs } from './helpers'
 
 // Typing must never wait for the extras: the preview, spell check, links and the word count all
 // catch up when typing pauses. The page stalling on keystrokes means one of them ran on each.
@@ -10,13 +10,8 @@ test('typing in a big note with every extra on never blocks the page', async ({ 
   await page.setViewportSize({ width: 1280, height: 800 })
   await openApp(page)
   // 40 notes in one go, as files: typing each by hand took most of the time limit in WebKit.
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  const settings = page.getByRole('dialog', { name: 'Settings' })
-  const chooser = page.waitForEvent('filechooser')
-  await settings.getByRole('button', { name: 'Import…' }).click()
-  await (
-    await chooser
-  ).setFiles(
+  const settings = await importFiles(
+    page,
     Array.from({ length: 40 }, (_, i) => ({
       name: `Note ${i}.md`,
       mimeType: 'text/markdown',

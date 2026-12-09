@@ -5,6 +5,7 @@ import {
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
+  type FileChooser,
   type Locator,
   type Page,
 } from '@playwright/test'
@@ -111,6 +112,37 @@ export async function markdownNote(page: Page, text: string) {
   await setFormat(page)
   await editor(page).click()
   if (text) await page.keyboard.insertText(text)
+}
+
+/** Opens Settings from its button: the dialog. */
+export async function openSettings(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  await expect(settings).toBeVisible()
+  return settings
+}
+
+/** Picks files in Settings → Import…: Settings, still open. */
+export async function importFiles(page: Page, files: Parameters<FileChooser['setFiles']>[0]) {
+  const settings = await openSettings(page)
+  const chooser = page.waitForEvent('filechooser')
+  await settings.getByRole('button', { name: 'Import…' }).click()
+  await (await chooser).setFiles(files)
+  return settings
+}
+
+/** Sets a backup password (in "Protect your backups with a password") and goes on with `submit`. */
+export async function fillBackupPassword(page: Page, password: string, submit: string) {
+  const protect = page.getByRole('group', { name: 'Protect your backups with a password' })
+  await protect.getByLabel('Backup password').fill(password)
+  await protect.getByLabel('Repeat password').fill(password)
+  await protect.getByRole('button', { name: submit }).click()
+}
+
+/** Settings' Clear all data, confirmed. */
+export async function clearAllData(settings: Locator) {
+  await settings.getByRole('textbox', { name: /type delete/i }).fill('delete')
+  await settings.getByRole('button', { name: 'Clear all data' }).click()
 }
 
 /** Phone layout: the note bar is up and the editor is showing. */

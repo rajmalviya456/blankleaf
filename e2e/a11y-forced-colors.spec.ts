@@ -1,5 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { editor, newNote, noteBar, openApp, openPhoneApp, runCommand, tabs } from './helpers'
+import {
+  editor,
+  newNote,
+  noteBar,
+  openApp,
+  openPhoneApp,
+  openSettings,
+  runCommand,
+  tabs,
+} from './helpers'
 
 // Forced colours (Windows high contrast) swap every colour for a few system ones and drop
 // backgrounds and shadows. Whatever showed a state only with a fill or a shadow (a switch, the
@@ -88,9 +97,7 @@ for (const scheme of ['light', 'dark'] as const)
     test('Settings: switches, chosen options and accent colours show their state', async ({
       page,
     }) => {
-      await page.getByRole('button', { name: 'Settings', exact: true }).click()
-      const dialog = page.getByRole('dialog', { name: 'Settings' })
-      await expect(dialog).toBeVisible()
+      const dialog = await openSettings(page)
       await expectSwitchesShow(page, dialog)
       await expectChosenShows(page, dialog.getByRole('radiogroup', { name: 'Theme' }))
       await expectChosenShows(page, dialog.getByRole('radiogroup', { name: 'Interface size' }))

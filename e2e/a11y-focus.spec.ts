@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openApp, runCommand, settle } from './helpers'
+import { expect, test, type Locator } from '@playwright/test'
+import { openApp, openSettings, runCommand, settle } from './helpers'
 
 // Where keyboard focus is, and which item a menu or list is on, has to be visible: an outline
 // that stands out (3:1) from what's around it (WCAG 2.4.7, 1.4.11). And at 200% zoom every
@@ -44,13 +44,6 @@ async function expectVisibleOutline(el: Locator) {
   expect(o.style, 'outline style').toBe('solid')
   expect(o.width, 'outline width').toBeGreaterThanOrEqual(2)
   expect(contrast(o.color, o.behind), `${o.color} on ${o.behind}`).toBeGreaterThanOrEqual(3)
-}
-
-async function openSettings(page: Page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await expect(dialog).toBeVisible()
-  return dialog
 }
 
 for (const scheme of ['light', 'dark'] as const) {
