@@ -1,14 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { editor, newNote, openApp, statusBar } from './helpers'
+import { editor, newNote, openApp, statusBar, stubPrint } from './helpers'
 
-test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => {
-    window.print = () => {
-      ;(window as unknown as { printed: number }).printed =
-        ((window as unknown as { printed?: number }).printed ?? 0) + 1
-    }
-  })
-})
+test.beforeEach(({ context }) => stubPrint(context))
 
 test('prints only the note, in dark mode too, on white', async ({ page, browserName }) => {
   await page.emulateMedia({ colorScheme: 'dark' })

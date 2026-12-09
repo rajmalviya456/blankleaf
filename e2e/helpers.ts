@@ -174,6 +174,35 @@ export async function clearAllData(settings: Locator) {
   await settings.getByRole('button', { name: 'Clear all data' }).click()
 }
 
+/** Shares stay inside the browser (tabs over BroadcastChannel): no public PeerJS server in tests. */
+export const useChannelShare = (context: BrowserContext) =>
+  context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
+
+/**
+ * Shares the active note from the status bar: the dialog, the link, and its password (the switch
+ * is on at first; `password: false` turns it off).
+ */
+export async function createShareLink(page: Page, o: { password: boolean }) {
+  await page.getByRole('button', { name: 'Share note' }).click()
+  const dialog = page.getByRole('dialog', { name: /share/i })
+  if (!o.password) await dialog.getByRole('switch', { name: /protect with password/i }).click()
+  await dialog.getByRole('button', { name: 'Create link' }).click()
+  const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue()
+  const password = o.password
+    ? await dialog.getByRole('textbox', { name: 'Password' }).inputValue()
+    : null
+  return { dialog, link, password }
+}
+
+/** `window.print()` only counts its calls, in `window.printed`. */
+export const stubPrint = (context: BrowserContext) =>
+  context.addInitScript(() => {
+    window.print = () => {
+      ;(window as unknown as { printed: number }).printed =
+        ((window as unknown as { printed?: number }).printed ?? 0) + 1
+    }
+  })
+
 /** Phone layout: the note bar is up and the editor is showing. */
 export async function openPhoneApp(page: Page) {
   await page.goto('./')

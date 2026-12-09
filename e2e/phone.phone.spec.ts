@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, noteBar, openPhoneApp, tabList } from './helpers'
+import { editor, noteBar, openPhoneApp, tabList, useChannelShare } from './helpers'
 
 const openTabs = (page: Page) =>
   noteBar(page)
@@ -72,7 +72,7 @@ test('markdown preview toggle, and Back closes the open sheet only', async ({ pa
 })
 
 test('share dialog opens as a sheet and creates a link', async ({ page, context }) => {
-  await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
+  await useChannelShare(context)
   await openPhoneApp(page)
   await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
   await noteMenu(page).getByRole('button', { name: 'Share via link…' }).tap()

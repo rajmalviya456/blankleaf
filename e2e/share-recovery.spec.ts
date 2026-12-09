@@ -1,10 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newNote, openApp, seriousViolations, setFormat, tabs } from './helpers'
+import {
+  createShareLink,
+  newNote,
+  openApp,
+  seriousViolations,
+  setFormat,
+  tabs,
+  useChannelShare,
+} from './helpers'
 
-// Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
-test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
-})
+test.beforeEach(({ context }) => useChannelShare(context))
 
 /** Whether the notes database exists yet: the share page must not create it. */
 const notesWritten = (page: Page) =>
@@ -48,11 +53,7 @@ test('a Markdown note whose preview fails to download is still shown and saved',
   await openApp(page)
   await newNote(page, '# Plan\n\nship the sidebar', { by: 'insert' })
   await setFormat(page)
-  await page.getByRole('button', { name: 'Share note' }).click()
-  const dialog = page.getByRole('dialog', { name: /share/i })
-  await dialog.getByRole('switch', { name: /protect with password/i }).click()
-  await dialog.getByRole('button', { name: 'Create link' }).click()
-  const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue()
+  const { link } = await createShareLink(page, { password: false })
 
   const other = await context.newPage()
   // As when a deploy has deleted the preview's code while the link waited.

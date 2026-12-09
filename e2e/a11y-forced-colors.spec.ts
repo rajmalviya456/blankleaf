@@ -8,6 +8,7 @@ import {
   openSettings,
   runCommand,
   tabs,
+  useChannelShare,
 } from './helpers'
 
 // Forced colours (Windows high contrast) swap every colour for a few system ones and drop
@@ -86,10 +87,7 @@ async function expectEdge(page: Page, button: Locator) {
 for (const scheme of ['light', 'dark'] as const)
   test.describe(`forced colours (${scheme})`, () => {
     test.beforeEach(async ({ page, context }) => {
-      // Sharing inside the browser (BroadcastChannel), as in share.spec.ts.
-      await context.addInitScript(() =>
-        localStorage.setItem('blankleaf:share-transport', 'channel'),
-      )
+      await useChannelShare(context)
       await page.emulateMedia({ colorScheme: scheme, forcedColors: 'active' })
       await openApp(page)
     })

@@ -1,14 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, setFormat, statusBar, tabList, tabs } from './helpers'
+import {
+  createShareLink,
+  editor,
+  newNote,
+  openApp,
+  setFormat,
+  statusBar,
+  stubPrint,
+  tabList,
+  tabs,
+  useChannelShare,
+} from './helpers'
 
-test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => {
-    window.print = () => {
-      ;(window as unknown as { printed: number }).printed =
-        ((window as unknown as { printed?: number }).printed ?? 0) + 1
-    }
-  })
-})
+test.beforeEach(({ context }) => stubPrint(context))
 
 const LINES = Array.from({ length: 150 }, (_, i) => `line ${i + 1}`).join('\n')
 const printedCount = (page: Page) =>
@@ -113,15 +117,10 @@ test('Markdown prints at 11pt, long links wrap and a wide formula fits the page'
 })
 
 test('a share link’s page prints the note’s whole text', async ({ page, context }) => {
-  // Sharing inside the browser (two tabs over BroadcastChannel), as in share.spec.
-  await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
+  await useChannelShare(context)
   await openApp(page)
   await noteWith(page, LINES)
-  await page.getByRole('button', { name: 'Share note' }).click()
-  const dialog = page.getByRole('dialog', { name: /share/i })
-  await dialog.getByRole('switch', { name: /protect with password/i }).click()
-  await dialog.getByRole('button', { name: 'Create link' }).click()
-  const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue()
+  const { link } = await createShareLink(page, { password: false })
   const other = await context.newPage()
   await other.goto(link)
   await expect(other.getByRole('textbox', { name: 'Shared note' })).toContainText('line 1')

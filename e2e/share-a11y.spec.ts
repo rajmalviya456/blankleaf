@@ -1,10 +1,14 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { newNote, openApp, scanner, seriousViolations } from './helpers'
+import {
+  createShareLink,
+  newNote,
+  openApp,
+  scanner,
+  seriousViolations,
+  useChannelShare,
+} from './helpers'
 
-// Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
-test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
-})
+test.beforeEach(({ context }) => useChannelShare(context))
 
 /** Every axe problem, whatever its impact, the note's scroller included. */
 const all = async (p: Page) =>
@@ -15,11 +19,7 @@ const all = async (p: Page) =>
 async function share(page: Page, context: BrowserContext, text: string, password: boolean) {
   await openApp(page)
   await newNote(page, text)
-  await page.getByRole('button', { name: 'Share note' }).click()
-  const dialog = page.getByRole('dialog', { name: /share/i })
-  if (!password) await dialog.getByRole('switch', { name: /protect with password/i }).click()
-  await dialog.getByRole('button', { name: 'Create link' }).click()
-  const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue()
+  const { link } = await createShareLink(page, { password })
   const other = await context.newPage()
   await other.goto(link)
   return other
@@ -69,14 +69,11 @@ test('the shared sample note: tasks are named, and the note can be reached and r
 }) => {
   // The sample note: Markdown with a checklist, shown as a preview.
   await openApp(page)
-  await page.getByRole('button', { name: 'Share note' }).click()
-  const dialog = page.getByRole('dialog', { name: /share/i })
-  await dialog.getByRole('switch', { name: /protect with password/i }).click()
-  await dialog.getByRole('button', { name: 'Create link' }).click()
+  const { link } = await createShareLink(page, { password: false })
   const other = await context.newPage()
   // Short enough that the note has to scroll.
   await other.setViewportSize({ width: 1000, height: 400 })
-  await other.goto(await dialog.getByRole('textbox', { name: 'Link' }).inputValue())
+  await other.goto(link)
   await expect(other.getByRole('checkbox', { name: 'Open Blankleaf' })).toBeDisabled()
   const scroller = other.getByRole('main', { name: 'Shared note' })
   await expect(scroller).toHaveAttribute('tabindex', '0')

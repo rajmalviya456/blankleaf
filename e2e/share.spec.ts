@@ -1,22 +1,14 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { newNote, openApp, seriousViolations, tabs } from './helpers'
+import { expect, test, type BrowserContext } from '@playwright/test'
+import {
+  createShareLink,
+  newNote,
+  openApp,
+  seriousViolations,
+  tabs,
+  useChannelShare,
+} from './helpers'
 
-// Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
-test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
-})
-
-async function createShare(page: Page, opts: { password: boolean }) {
-  await page.getByRole('button', { name: 'Share note' }).click()
-  const dialog = page.getByRole('dialog', { name: /share/i })
-  if (!opts.password) await dialog.getByRole('switch', { name: /protect with password/i }).click()
-  await dialog.getByRole('button', { name: 'Create link' }).click()
-  const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue()
-  const password = opts.password
-    ? await dialog.getByRole('textbox', { name: 'Password' }).inputValue()
-    : null
-  return { dialog, link, password }
-}
+test.beforeEach(({ context }) => useChannelShare(context))
 
 async function openLink(context: BrowserContext, link: string) {
   const page = await context.newPage()
@@ -35,7 +27,7 @@ test('share with password: open in a second tab, enter password, save', async ({
 }) => {
   await openApp(page)
   await newNote(page, 'meeting notes\nship the sidebar')
-  const { link, password } = await createShare(page, { password: true })
+  const { link, password } = await createShareLink(page, { password: true })
   expect(link).toMatch(/#\/s\/[\w-]{43}\.[0-9a-z]+\.p$/)
 
   const other = await openLink(context, link)
@@ -59,7 +51,7 @@ test('share with password: open in a second tab, enter password, save', async ({
 test('wrong password then right password', async ({ page, context }) => {
   await openApp(page)
   await newNote(page, 'secret')
-  const { link, password } = await createShare(page, { password: true })
+  const { link, password } = await createShareLink(page, { password: true })
   const other = await openLink(context, link)
   await expect(other.getByText('That password isn’t right. Try again.')).toHaveCount(0)
   await other.getByPlaceholder('Password').fill('not-the-password')
@@ -73,7 +65,7 @@ test('wrong password then right password', async ({ page, context }) => {
 test('stop sharing makes the link say stopped', async ({ page, context }) => {
   await openApp(page)
   await newNote(page, 'temporary')
-  const { dialog, link } = await createShare(page, { password: false })
+  const { dialog, link } = await createShareLink(page, { password: false })
   await dialog.getByRole('button', { name: 'Stop sharing' }).click()
   const other = await openLink(context, link)
   await expect(other.getByRole('heading', { name: /stopped sharing/i })).toBeVisible()
@@ -87,7 +79,7 @@ test('expired link shows expired without connecting', async ({ context }) => {
 test('active shares indicator lists the share and its countdown ticks', async ({ page }) => {
   await openApp(page)
   await newNote(page, 'indicator test')
-  const { dialog } = await createShare(page, { password: false })
+  const { dialog } = await createShareLink(page, { password: false })
   await dialog.getByRole('button', { name: 'Done' }).click()
   const indicator = page.getByRole('button', { name: /sharing 1 note/i })
   const first = await indicator.textContent()
