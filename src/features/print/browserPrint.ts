@@ -8,6 +8,7 @@ import { keptTitle } from '../../domain/locked'
 import { documentTitle, titleLine } from '../../domain/title'
 import type { Note } from '../../domain/types'
 import { editingNote } from '../../store/selectors'
+import { retryable } from '../../lib/retryable'
 import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
 
@@ -25,19 +26,14 @@ export function printedTitle(note: Note): string | null {
 
 type Show = (note: Note) => () => void
 let show: Show | undefined
-let loading: Promise<Show> | undefined
+// A failed download is tried again next time (offline, before it was saved for offline use).
+const loadView = retryable(() =>
+  import('./showForPrint').then((m): Show => (show = m.showForPrint)),
+)
 
 /** The print view's code, fetched ahead: once printing starts, there's no waiting for it. */
 export function loadPrintView(): Promise<Show> {
-  loading ??= import('./showForPrint').then(
-    (m) => (show = m.showForPrint),
-    (e: unknown) => {
-      // Tried again next time (offline, before it was saved for offline use).
-      loading = undefined
-      throw e
-    },
-  )
-  return loading
+  return loadView()
 }
 
 /** The note's text alone, while the print view's code isn't here yet: every word, unformatted. */

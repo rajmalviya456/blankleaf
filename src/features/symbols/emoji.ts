@@ -1,3 +1,4 @@
+import { retryable } from '../../lib/retryable'
 import type { Sym } from './symbols'
 
 /** Emoji categories in Unicode order, numbered as in emojibase's groups (2 is skin-tone parts). */
@@ -37,18 +38,15 @@ export const SKIN_TONES = [
   { tone: 5, label: 'Dark', sample: '✋🏿' },
 ] as const
 
-let cache: Promise<EmojiGroup[]> | null = null
+// The data and the code that sorts it download together, the first time they're wanted; a
+// failed download lets the next open try again.
+const load = retryable(() =>
+  Promise.all([import('emojibase-data/en/data.json'), import('./emojiGroups')]).then(
+    ([data, { buildEmojiGroups, canDrawEmoji }]) => buildEmojiGroups(data.default, canDrawEmoji),
+  ),
+)
 
 /** Every emoji this device can show, by category. The data loads only when first asked for. */
 export function loadEmoji(): Promise<EmojiGroup[]> {
-  // The data and the code that sorts it download together, the first time they're wanted.
-  cache ??= Promise.all([import('emojibase-data/en/data.json'), import('./emojiGroups')])
-    .then(([data, { buildEmojiGroups, canDrawEmoji }]) =>
-      buildEmojiGroups(data.default, canDrawEmoji),
-    )
-    .catch((err: unknown) => {
-      cache = null // let the next open try again
-      throw err
-    })
-  return cache
+  return load()
 }
