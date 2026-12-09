@@ -4,6 +4,7 @@
  * travels directly between them over an encrypted data channel.
  */
 import type { DataConnection, Peer as PeerType } from 'peerjs'
+import { retryable } from '../../lib/retryable'
 import type { Message } from './protocol'
 import {
   ConnHandlers,
@@ -15,16 +16,8 @@ import {
 
 type PeerCtor = typeof PeerType
 
-let peerCtor: Promise<PeerCtor> | null = null
-const loadPeer = () =>
-  (peerCtor ??= import('peerjs').then(
-    (m) => m.Peer,
-    (e: unknown) => {
-      // A failed download (a flaky phone connection) mustn't stick: "Try again" fetches it again.
-      peerCtor = null
-      throw e
-    },
-  ))
+// A failed download (a flaky phone connection) mustn't stick: "Try again" fetches it again.
+const loadPeer = retryable(() => import('peerjs').then((m): PeerCtor => m.Peer))
 
 function errorKind(type: string | undefined): TransportError['kind'] {
   switch (type) {

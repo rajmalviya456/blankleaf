@@ -9,6 +9,7 @@ import { forgetState } from '../editor/historyCache'
 import { getShareHost } from '../share/shareStore'
 import { getActiveDb } from '../../store/dataReset'
 import { getStore } from '../../store/store'
+import { isDomError } from '../../lib/errors'
 import { toast } from '../../ui/toast'
 import {
   BACKUP_IMPORT_MAX_BYTES,
@@ -132,8 +133,6 @@ export function canSendFiles(): boolean {
     return false
   }
 }
-
-const isDomError = (e: unknown, name: string) => e instanceof DOMException && e.name === name
 
 /**
  * Hand a backup of everything to the share sheet, to move it to another device. Browsers only

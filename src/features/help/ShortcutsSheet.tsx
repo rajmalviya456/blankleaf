@@ -1,10 +1,10 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { X } from 'lucide-react'
 import { COMMANDS, type CommandSection } from '../../commands/registry'
 import { platform } from '../../lib/platform'
 import { formatShortcut, isStandalone } from '../../lib/shortcuts'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogHeader, DialogOverlay } from '../../ui/DialogChrome'
 import { MARKDOWN_SHORTCUTS, shortcutText } from '../editor/markdownKeys'
 
 const SECTIONS: CommandSection[] = ['Note', 'Tabs', 'View', 'App']
@@ -46,20 +46,12 @@ export function ShortcutsSheet() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby={undefined}
           className="fixed left-1/2 top-[8vh] z-50 flex max-h-[84vh] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 flex-col rounded-xl border border-border bg-bg-elev shadow-2xl outline-none"
         >
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <Dialog.Title className="text-sm font-medium text-fg">Keyboard shortcuts</Dialog.Title>
-            <Dialog.Close
-              aria-label="Close"
-              className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
-            >
-              <X size={15} />
-            </Dialog.Close>
-          </div>
+          <DialogHeader>Keyboard shortcuts</DialogHeader>
           {/* Only the list scrolls, under the title. It takes focus, so the keys scroll it too. */}
           <div
             role="group"

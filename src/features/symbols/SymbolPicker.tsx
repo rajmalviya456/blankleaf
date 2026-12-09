@@ -26,6 +26,7 @@ import {
 } from './emoji'
 import { SYMBOL_GROUPS, findSymbols, type Sym } from './symbols'
 import { symbolStore } from './symbolStore'
+import { focusIsFree } from '../../ui/focusIsFree'
 
 /** A box that takes typed text (Find or Replace, say), but not a number box. */
 type Field = HTMLInputElement | HTMLTextAreaElement
@@ -426,7 +427,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
             const back = field.current?.isConnected ? field.current : view
             field.current = null
             const now = document.activeElement
-            if (!now || now === document.body || content.current?.contains(now)) back?.focus()
+            if (focusIsFree(now) || content.current?.contains(now)) back?.focus()
           }}
           // No taller than the room beside the button: on a short screen the grid gives way first.
           className="z-50 flex max-h-[var(--radix-popover-content-available-height)] w-[min(320px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto rounded-md border border-border bg-bg-elev p-2 shadow-lg"

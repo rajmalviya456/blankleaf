@@ -20,10 +20,11 @@ import {
 } from 'react'
 import { getActiveView } from '../features/editor/activeView'
 import { composing } from '../lib/ime'
-import { useIsPhone } from '../lib/media'
+import { finePointerNow, useIsPhone } from '../lib/media'
 import { keepOpenOnToast } from './keepOpenOnToast'
 import { refocus } from './refocus'
 import { useDragToClose } from './useDragToClose'
+import { focusIsFree } from './focusIsFree'
 
 type Props = ComponentPropsWithoutRef<typeof Dialog.Content> & {
   kind?: 'dialog' | 'alert'
@@ -63,10 +64,6 @@ function sheetClasses(laptop: string): { className: string; bottom?: string } {
   return { className: `${SHEET} ${kept.join(' ')}`.trim(), bottom }
 }
 
-/** A mouse or trackpad is there: focusing the note won't pop up an on-screen keyboard. */
-const finePointer = () =>
-  typeof window.matchMedia === 'function' && window.matchMedia('(any-pointer: fine)').matches
-
 /**
  * Where focus goes as a dialog closes. Dialogs here open from shortcuts and the store, not a
  * Radix trigger, so Radix would leave focus on <body>: typing then reaches nothing and Tab
@@ -77,8 +74,7 @@ function returnFocus(e: Event, opener: Element | null) {
   // StrictMode replays effects while the dialog is still open: nothing is closing yet.
   if (e.target instanceof Node && e.target.isConnected) return
   e.preventDefault()
-  const now = document.activeElement
-  if (now && now !== document.body) return
+  if (!focusIsFree()) return
   if (refocus(opener)) return
   // A dialog still open under this one (Settings, the phone Library) keeps focus: the note
   // behind it would take the typing while it can't be seen.
@@ -86,7 +82,7 @@ function returnFocus(e: Event, opener: Element | null) {
   if (under.length) return void under.at(-1)!.focus({ preventScroll: true })
   // Else the note, but on a touch-only phone only if it had focus: that would raise the
   // keyboard the reader had put away.
-  if (finePointer() || opener?.closest('.cm-editor')) getActiveView()?.focus()
+  if (finePointerNow() || opener?.closest('.cm-editor')) getActiveView()?.focus()
 }
 
 export const DialogSurface = forwardRef<HTMLDivElement, Props>(function DialogSurface(

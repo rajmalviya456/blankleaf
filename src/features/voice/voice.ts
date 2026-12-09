@@ -6,6 +6,7 @@
  */
 import type { EditorView } from '@codemirror/view'
 import { createStore } from 'zustand/vanilla'
+import { readLocal, writeLocal } from '../../lib/safeStorage'
 import { toast } from '../../ui/toast'
 import { getActiveView } from '../editor/activeView'
 
@@ -37,19 +38,12 @@ export const recognitionClass = (): RecognitionClass | undefined => {
 export const UNAVAILABLE_KEY = 'blankleaf:voice-unavailable'
 
 function remembered(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === 'yes'
-  } catch {
-    return false
-  }
+  return readLocal(key) === 'yes'
 }
 
 export function remember(key: string): void {
-  try {
-    localStorage.setItem(key, 'yes')
-  } catch {
-    // Private browsing: it simply asks or tries again next time.
-  }
+  // Private browsing: it simply asks or tries again next time.
+  writeLocal(key, 'yes')
 }
 
 /** The browser's brand names, where it reports them (Chromium-based browsers do). */

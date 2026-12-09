@@ -36,6 +36,7 @@ import {
   PadBannerLoader,
   PadStatusLoader,
 } from '../../features/pad/PadUiLoader'
+import { focusIsFree } from '../../ui/focusIsFree'
 
 // The lock screen loads when a locked note is first shown.
 const LockScreen = lazyCode(() =>
@@ -182,8 +183,7 @@ function PreviewPane({
     // Only from the editor it replaces (gone now, which leaves focus on the page), from nowhere
     // or from the palette that switched it (on its way out): focus anywhere else stays put.
     const now = document.activeElement
-    const free =
-      !now || now === document.body || !!now.closest('[role="dialog"][data-state="closed"]')
+    const free = focusIsFree(now) || !!now?.closest('[role="dialog"][data-state="closed"]')
     // The side note's preview only if the side note had the cursor.
     if (free && (!side || getStore().getState().ui.sideFocused))
       pane.current?.focus({ preventScroll: true })
@@ -250,8 +250,7 @@ function LockScreenMissing({ reload, onRetry }: { reload: boolean; onRetry(): vo
   // Focus on nothing (the Try again that had it went with the last try): the keyboard carries
   // on from here. Focus anywhere else stays put.
   useEffect(() => {
-    const at = document.activeElement
-    if (!at || at === document.body) panel.current?.querySelector('button')?.focus()
+    if (focusIsFree()) panel.current?.querySelector('button')?.focus()
   }, [])
   const button = 'h-10 rounded-md text-ui-13 max-sm:h-11'
   const primary = `${button} bg-accent font-medium text-accent-fg`
@@ -423,8 +422,7 @@ function SideNote({ activeId }: { activeId: string }) {
     const { ui, setUi } = getStore().getState()
     if (shown || (!went && !ui.sideFocused)) return
     if (ui.sideFocused) setUi({ sideFocused: false })
-    const now = document.activeElement
-    if (!now || now === document.body)
+    if (focusIsFree())
       document
         .querySelector<HTMLElement>('main .cm-content, main .np-preview-pane')
         ?.focus({ preventScroll: true })
@@ -490,8 +488,7 @@ function NoNoteOpen() {
   // The last tab went (to Trash, or closed) and took the focus with it: it comes here, not to
   // the page. Focus anywhere else stays put.
   useEffect(() => {
-    const at = document.activeElement
-    if (!at || at === document.body) button.current?.focus()
+    if (focusIsFree()) button.current?.focus()
   }, [])
   return (
     <div className="grid flex-1 place-items-center">

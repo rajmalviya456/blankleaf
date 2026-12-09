@@ -17,3 +17,7 @@ export function useOwnedPads(): PadRow[] {
     return owned.length ? owned : NONE
   }, [all])
 }
+
+/** "1 live pad", "3 live pads"; null for none. */
+export const livePadsLabel = (n: number): string | null =>
+  n ? `${n} live pad${n === 1 ? '' : 's'}` : null

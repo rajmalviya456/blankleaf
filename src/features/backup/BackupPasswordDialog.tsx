@@ -3,11 +3,13 @@ import { useBackStackEntry } from '../phone/useBackStackEntry'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { setBackupPassword } from './backupKey'
 import { backupPasswordStore } from './backupPasswordStore'
 import { PASSWORD_MIN } from '../../domain/password'
 import { useAppStore } from '../../store/store'
 import type { PasswordAsk } from './backupPasswordStore'
+import { focusIsFree } from '../../ui/focusIsFree'
 
 const field =
   'mt-1 w-full rounded-md border border-border-field bg-bg px-2.5 py-1.5 text-ui-13 text-fg outline-none focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] aria-[invalid=true]:border-danger max-sm:h-11'
@@ -121,7 +123,7 @@ function PasswordForm({
     if (!inline) return
     const group = box.current
     return () => {
-      const lost = !document.activeElement || document.activeElement === document.body
+      const lost = focusIsFree()
       if ((lost || group?.contains(document.activeElement)) && opener instanceof HTMLElement)
         if (opener.isConnected) opener.focus()
     }
@@ -263,7 +265,7 @@ function PasswordForm({
   return (
     <Dialog.Root open={asking !== null} onOpenChange={(o) => !o && cancel()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby="backup-password-why"
           className="fixed left-1/2 top-[16vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg-elev p-4 shadow-2xl outline-none"

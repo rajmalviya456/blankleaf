@@ -11,6 +11,7 @@ import type { StoreApi } from 'zustand'
 import type { BlankleafDB } from '../../db/db'
 import { putKv } from '../../db/notesRepo'
 import type { Note } from '../../domain/types'
+import { isDomError } from '../../lib/errors'
 import { getStore, type AppStore } from '../../store/store'
 import { dismissByKey, toast } from '../../ui/toast'
 import { buildBackupFile, importFileList } from './actions'
@@ -527,7 +528,7 @@ export async function chooseBackupFolder(): Promise<void> {
   try {
     chosen = await pick.call(window, { mode: 'readwrite', id: 'blankleaf-backup' })
   } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') return // the picker was closed
+    if (isDomError(e, 'AbortError')) return // the picker was closed
     throw e
   }
   // Asked after the folder is picked: the browser shows its picker only straight after a click.

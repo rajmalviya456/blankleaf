@@ -1,3 +1,4 @@
+import { readLocal } from '../../lib/safeStorage'
 import { createChannelTransport } from '../share/channelTransport'
 import { createPeerTransport } from '../share/peerTransport'
 import { TRANSPORT_FLAG } from '../share/pickTransport'
@@ -20,12 +21,8 @@ function lazyTransport(load: () => Promise<ShareTransport<Wire>>): ShareTranspor
  * them between browser contexts through the end-to-end test ('bridge', see bridgeTransport).
  */
 export function pickPadTransport(): ShareTransport<Wire> {
-  let flag: string | null = null
-  try {
-    flag = localStorage.getItem(TRANSPORT_FLAG)
-  } catch {
-    // storage unavailable: use the default
-  }
+  // Storage unavailable: the default.
+  const flag = readLocal(TRANSPORT_FLAG)
   if (flag === 'channel') return createChannelTransport<Wire>('blankleaf-pad-test')
   if (flag === 'bridge')
     return lazyTransport(() => import('./bridgeTransport').then((m) => m.createBridgeTransport()))

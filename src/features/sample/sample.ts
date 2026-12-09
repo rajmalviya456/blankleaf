@@ -4,7 +4,8 @@
  */
 import type { StoreApi } from 'zustand'
 import { WELCOME_CONTENT } from '../../domain/defaults'
-import { PHONE_QUERY } from '../../lib/media'
+import { isPhoneNow } from '../../lib/media'
+import { readLocal, writeLocal } from '../../lib/safeStorage'
 import type { AppStore } from '../../store/store'
 import { phoneStore } from '../phone/phoneStore'
 
@@ -12,12 +13,9 @@ export const SAMPLE_HINT_KEY = 'blankleaf:sample-hint'
 
 export const SAMPLE_NOTE = WELCOME_CONTENT
 
-const onPhone = () =>
-  typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
-
 /** Show a Markdown note rendered: beside its text on a laptop, as the preview on a phone. */
 export function showRendered(store: StoreApi<AppStore>, id: string): void {
-  if (onPhone()) phoneStore.getState().setPreview(id, true)
+  if (isPhoneNow()) phoneStore.getState().setPreview(id, true)
   else store.getState().setViewState(id, { previewMode: 'split', anchor: 0, head: 0 })
 }
 
@@ -31,17 +29,10 @@ export function openSample(store: StoreApi<AppStore>): string {
 }
 
 export function sampleHintHidden(): boolean {
-  try {
-    return localStorage.getItem(SAMPLE_HINT_KEY) === 'hidden'
-  } catch {
-    return false
-  }
+  return readLocal(SAMPLE_HINT_KEY) === 'hidden'
 }
 
 export function hideSampleHint(): void {
-  try {
-    localStorage.setItem(SAMPLE_HINT_KEY, 'hidden')
-  } catch {
-    // Storage blocked: the offer just comes back next time.
-  }
+  // Storage blocked: the offer just comes back next time.
+  writeLocal(SAMPLE_HINT_KEY, 'hidden')
 }

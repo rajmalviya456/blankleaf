@@ -8,6 +8,7 @@ import { applyImport, unlockImport } from './actions'
 import { sameSettings, type ImportPlan } from './backup'
 import { importStore } from './importStore'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 
 const plural = (n: number, word: string) => (n === 1 ? word : `${word}s`)
 
@@ -55,7 +56,7 @@ export function ImportDialog() {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           // Described by the summary, the password it needs, or why it can't be read (below).
           className="fixed left-1/2 top-[20vh] z-50 w-[min(400px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg-elev p-4 shadow-2xl outline-none"

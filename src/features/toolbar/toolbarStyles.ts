@@ -3,6 +3,7 @@ import { useRef, useState, type PointerEvent } from 'react'
 import { getStore } from '../../store/store'
 import { toast } from '../../ui/toast'
 import { useBackStackEntry } from '../phone/useBackStackEntry'
+import { focusIsFree } from '../../ui/focusIsFree'
 
 // A toggle that's on (Wrap long lines, Voice typing) has an accent edge too (3:1), not only the
 // faint tint and colour.
@@ -37,8 +38,7 @@ export async function copyAllText(noteId: string): Promise<void> {
  * (the note, at a heading), it stays there; otherwise back to the menu's button, never lost.
  */
 export function keepMovedFocus(e: Event): void {
-  const now = document.activeElement
-  if (now && now !== document.body) e.preventDefault()
+  if (!focusIsFree()) e.preventDefault()
 }
 
 /**

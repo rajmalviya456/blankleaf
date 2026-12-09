@@ -2,7 +2,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Check, ChevronDown, ListTree } from 'lucide-react'
 import { useEffect, useId, useRef } from 'react'
 import { outline } from '../../domain/outline'
-import { PHONE_QUERY } from '../../lib/media'
+import { isPhoneNow } from '../../lib/media'
 import { getStore, useAppStore } from '../../store/store'
 import { outlineFits, outlineMenus } from '../outline/outlineRoom'
 import { phoneStore } from '../phone/phoneStore'
@@ -11,7 +11,7 @@ import { itemBase, keepMovedFocus, useTapToOpen } from './toolbarStyles'
 /** Show the heading at `from` in the editor, leaving preview-only so the jump is visible. */
 function jumpTo(noteId: string, from: number) {
   const s = getStore().getState()
-  const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+  const phone = isPhoneNow()
   if (phone) phoneStore.getState().setPreview(noteId, false)
   else if (s.session.perTab[noteId]?.previewMode === 'preview')
     s.setViewState(noteId, { previewMode: 'split' })
@@ -30,7 +30,7 @@ export function OutlineMenu({
 }) {
   const { open, onOpenChange, trigger } = useTapToOpen()
   const pinned = useAppStore((st) => st.settings.showOutline)
-  const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+  const phone = isPhoneNow()
   const fits = outlineFits()
   const why = useId()
   // Read when the menu opens: no need to re-parse the note on every keystroke.

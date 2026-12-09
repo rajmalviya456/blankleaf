@@ -1,19 +1,11 @@
 import { createStore } from 'zustand'
+import { createNoteDialogStore } from '../../lib/noteDialogStore'
 import type { SelectionStats } from '../../lib/textStats'
 import { focusStaysOnTab } from '../editor/activeView'
+import { focusIsFree } from '../../ui/focusIsFree'
 
-interface LockUiState {
-  /** Note the "Lock with password" dialog is open for, if any. */
-  noteId: string | null
-  open(noteId: string): void
-  close(): void
-}
-
-export const lockStore = createStore<LockUiState>()((set) => ({
-  noteId: null,
-  open: (noteId) => set({ noteId }),
-  close: () => set({ noteId: null }),
-}))
+/** Note the "Lock with password" dialog is open for, if any. */
+export const lockStore = createNoteDialogStore()
 
 /** The status bar's counts for a locked note while it's unlocked: numbers, never its text. */
 export interface UnlockedCounts {
@@ -39,9 +31,6 @@ export function focusPassword(): void {
   const field = document.querySelector<HTMLInputElement>('input[data-unlock]')
   const at = document.activeElement
   const free =
-    !at ||
-    at === document.body ||
-    !at.isConnected ||
-    (at.getAttribute('role') === 'tab' && !focusStaysOnTab())
+    focusIsFree(at) || !at?.isConnected || (at.getAttribute('role') === 'tab' && !focusStaysOnTab())
   if (field && free) field.focus()
 }

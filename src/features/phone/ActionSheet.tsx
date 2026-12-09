@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import type { LucideIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { focusAfterClose } from './focusAfterClose'
 
 export interface ActionItem {
@@ -34,7 +35,7 @@ export function ActionSheet({
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby={undefined}
           onCloseAutoFocus={(e) => {

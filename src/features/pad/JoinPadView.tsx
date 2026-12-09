@@ -5,10 +5,11 @@
  * is opened, over the booted app (see joinPadPage.tsx).
  */
 import * as Dialog from '@radix-ui/react-dialog'
-import { Loader, X } from 'lucide-react'
+import { Loader } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { getStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogHeader, DialogOverlay } from '../../ui/DialogChrome'
 import { field } from '../share/copyParts'
 import { useCountdown } from '../share/countdown'
 import type { PadLinkParts } from './link'
@@ -91,7 +92,7 @@ function JoinDialog({
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           ref={surface}
           aria-describedby={undefined}
@@ -103,17 +104,9 @@ function JoinDialog({
           }}
           className="fixed left-1/2 top-[14vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg-elev shadow-2xl outline-none"
         >
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <Dialog.Title className="truncate pr-4 text-sm font-medium text-fg">
-              {title}
-            </Dialog.Title>
-            <Dialog.Close
-              aria-label="Close"
-              className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
-            >
-              <X size={15} />
-            </Dialog.Close>
-          </div>
+          <DialogHeader titleClassName="truncate pr-4 text-sm font-medium text-fg">
+            {title}
+          </DialogHeader>
           <div className="space-y-4 p-4">{children}</div>
         </DialogSurface>
       </Dialog.Portal>

@@ -2,6 +2,7 @@
  * Save text as a file the way a desktop app does. Browsers with a real Save dialog (Chrome,
  * Edge) ask where to put it; the others (Safari, Firefox) use their normal download flow.
  */
+import { isDomError } from '../../lib/errors'
 import { downloadBlob } from './download'
 
 export type SaveResult = { outcome: 'saved' | 'cancelled' | 'downloaded'; name: string }
@@ -14,8 +15,6 @@ type SaveFilePicker = (options: {
   suggestedName: string
   types?: { description: string; accept: Record<string, string[]> }[]
 }) => Promise<SaveFileHandle>
-
-const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
 
 /** A Save dialog is already open: a second Cmd/Ctrl+S waits for it rather than downloading. */
 let dialogOpen = false
@@ -36,7 +35,7 @@ export async function saveTextFile(name: string, mime: string, text: string): Pr
       await file.close()
       return { outcome: 'saved', name: handle.name }
     } catch (e) {
-      if (isAbort(e)) return { outcome: 'cancelled', name }
+      if (isDomError(e, 'AbortError')) return { outcome: 'cancelled', name }
       // The dialog isn't allowed here, or the write failed: fall back to a download.
     } finally {
       dialogOpen = false

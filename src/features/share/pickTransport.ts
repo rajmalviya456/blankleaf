@@ -1,3 +1,4 @@
+import { readLocal } from '../../lib/safeStorage'
 import { createChannelTransport } from './channelTransport'
 import { createPeerTransport } from './peerTransport'
 import type { ShareTransport } from './transport'
@@ -10,11 +11,7 @@ export const TRANSPORT_FLAG = 'blankleaf:share-transport'
  * it only makes sharing local to this browser.
  */
 export function pickTransport(): ShareTransport {
-  let flag: string | null = null
-  try {
-    flag = localStorage.getItem(TRANSPORT_FLAG)
-  } catch {
-    // storage unavailable: use the default
-  }
+  // Storage unavailable: the default.
+  const flag = readLocal(TRANSPORT_FLAG)
   return flag === 'channel' ? createChannelTransport() : createPeerTransport()
 }

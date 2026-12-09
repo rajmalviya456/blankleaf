@@ -47,6 +47,7 @@ import {
 import { displayTitle } from '../../domain/title'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { toast } from '../../ui/toast'
 import { exportNote } from '../backup/actions'
 import { exportNoteAs } from '../export/exportNote'
@@ -215,7 +216,7 @@ export function NoteMenu({ open, onClose }: { open: boolean; onClose(): void }) 
   return (
     <Dialog.Root open={open && !!note} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby={undefined}
           className="fixed left-1/2 top-[8vh] w-96 px-2"

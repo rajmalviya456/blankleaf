@@ -26,7 +26,7 @@ import { compareStore } from '../features/compare/compareStore'
 import { symbolStore } from '../features/symbols/symbolStore'
 import { readabilityStore } from '../features/readability/readabilityStore'
 import { openSample } from '../features/sample/sample'
-import { PHONE_QUERY, WIDE_QUERY } from '../lib/media'
+import { isPhoneNow, isWideNow } from '../lib/media'
 import { phoneStore } from '../features/phone/phoneStore'
 import { phoneViewFor } from '../features/phone/phoneView'
 import { viewForNote } from '../features/editor/activeView'
@@ -782,11 +782,6 @@ function openLibrary(section: 'search' | 'trash') {
   p.setLibrarySection(section)
   p.open('library')
 }
-
-const isPhoneNow = () =>
-  typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
-const isWideNow = () =>
-  typeof window.matchMedia === 'function' && window.matchMedia(WIDE_QUERY).matches
 
 /** The command's palette title for the current layout. */
 export function commandTitle(c: Command): string {
