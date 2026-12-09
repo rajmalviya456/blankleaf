@@ -154,7 +154,7 @@ $$
 | Ctrl/⌘ Shift F | Search all notes |
 | Ctrl/⌘ / | All keyboard shortcuts |
 
-Back up now and then: Settings → Data → Export, or pick a backup folder there.
+Back up now and then: Settings → Data → Back up…, or pick a backup folder there. Moving to a new browser? Send or save a backup, then import it in the new one.
 `
 
 /**

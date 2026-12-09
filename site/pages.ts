@@ -118,7 +118,7 @@ export const PAGES: Page[] = [
       },
       {
         q: 'Do my notes sync between devices?',
-        a: 'No, notes stay on the device where you wrote them. To move them, back up to a file and import it on the other device, or share a single note by link.',
+        a: 'No, notes stay on the device where you wrote them. To move them, open Settings, then Data, and send a backup (AirDrop, Nearby Share, email or Save to Files) or save it as a file. Then open Blankleaf on the other device and import it. To pass on a single note, share it by link.',
       },
       {
         q: 'Does Blankleaf work offline?',
