@@ -5,7 +5,11 @@
  */
 /** The app lives at the root of its own domain (GitHub Pages, custom domain). */
 export const BASE_PATH = '/'
+/** The site's address: the only place it's written (index.html and the CNAME file use this). */
 export const HOME_URL = `https://notepadby.therjlabs.com${BASE_PATH}`
+
+/** index.html says %SITE_URL% wherever it needs the address; the build fills it in. */
+export const fillSiteUrl = (html: string) => html.replaceAll('%SITE_URL%', HOME_URL)
 
 export interface Section {
   heading: string

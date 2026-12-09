@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import { HOME_URL, PAGES } from '../site/pages'
 import { openApp, scanner } from './helpers'
 
@@ -18,6 +19,13 @@ for (const page_ of PAGES)
     await page.getByRole('link', { name: 'Open Blankleaf' }).first().click()
     await expect(page.locator('.cm-editor')).toBeVisible()
   })
+
+test('the build names the site address the domain serves', () => {
+  expect(readFileSync('dist/CNAME', 'utf8').trim()).toBe(new URL(HOME_URL).host)
+  const html = readFileSync('dist/index.html', 'utf8')
+  expect(html).not.toContain('%SITE_URL%')
+  expect(html).toContain(`<link rel="canonical" href="${HOME_URL}"`)
+})
 
 test('once the app is installed, landing pages and the sitemap still load', async ({ page }) => {
   await openApp(page)

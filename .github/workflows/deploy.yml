@@ -31,7 +31,5 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
           publish_branch: gh-pages
-          # Each deploy replaces the branch; this keeps the custom domain's CNAME file in it.
-          cname: notepadby.therjlabs.com
           enable_jekyll: false
           commit_message: 'deploy: ${{ github.sha }}'
