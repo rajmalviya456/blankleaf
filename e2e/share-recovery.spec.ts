@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newNote, openApp, scanner, statusBar, tabs } from './helpers'
+import { newNote, openApp, scanner, setFormat, tabs } from './helpers'
 
 // Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
 test.beforeEach(async ({ context }) => {
@@ -47,10 +47,7 @@ test('a Markdown note whose preview fails to download is still shown and saved',
 }) => {
   await openApp(page)
   await newNote(page, '# Plan\n\nship the sidebar', { by: 'insert' })
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
+  await setFormat(page)
   await page.getByRole('button', { name: 'Share note' }).click()
   const dialog = page.getByRole('dialog', { name: /share/i })
   await dialog.getByRole('switch', { name: /protect with password/i }).click()

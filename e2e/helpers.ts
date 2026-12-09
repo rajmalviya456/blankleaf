@@ -95,6 +95,24 @@ export async function newNote(
   else await page.keyboard.type(text)
 }
 
+/** Switches the active note's format from the status bar, and waits for the menu to close. */
+export async function setFormat(page: Page, name = 'Markdown') {
+  await statusBar(page)
+    .getByRole('button', { name: /^Format:/ })
+    .click()
+  await page.getByRole('menuitemradio', { name, exact: true }).click()
+  // The palette key does nothing while the menu is still closing.
+  await expect(page.getByRole('menu')).toHaveCount(0)
+}
+
+/** A new Markdown note with `text` in it. */
+export async function markdownNote(page: Page, text: string) {
+  await newNote(page, '')
+  await setFormat(page)
+  await editor(page).click()
+  if (text) await page.keyboard.insertText(text)
+}
+
 /** Phone layout: the note bar is up and the editor is showing. */
 export async function openPhoneApp(page: Page) {
   await page.goto('./')

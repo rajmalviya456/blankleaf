@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { editor, newNote, openApp, statusBar } from './helpers'
+import { editor, newNote, openApp, setFormat, statusBar } from './helpers'
 
 const HEBREW = 'רשימת קניות: חלב, לחם!'
 
@@ -26,10 +26,7 @@ test('a Hebrew line reads from the right, beside an English one, in the note and
   expect(edges[0].right).toBeLessThan(edges[0].left)
   expect(edges[2].left).toBeLessThan(edges[2].right)
 
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
+  await setFormat(page)
   await statusBar(page).getByRole('radio', { name: 'Preview' }).click()
   const paragraphs = page.locator('.md-preview p')
   await expect(paragraphs.first()).toHaveText(HEBREW)

@@ -1,21 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, runCommand, scanner, statusBar } from './helpers'
+import { editor, markdownNote, newNote, openApp, runCommand, scanner } from './helpers'
 
 const LONG = Array.from(
   { length: 12 },
   (_, i) => `## Part ${i + 1}\n\n${'Some words in this part. '.repeat(6)}\n`,
 ).join('\n')
-
-async function markdownNote(page: Page, text: string) {
-  await newNote(page, '')
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  await editor(page).click()
-  await page.keyboard.insertText(text)
-}
 
 const run = (page: Page, title: string) => runCommand(page, title, { via: 'button' })
 

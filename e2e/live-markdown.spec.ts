@@ -1,16 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, scanner, statusBar } from './helpers'
-
-async function markdownNote(page: Page, text: string) {
-  await newNote(page, '')
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  await editor(page).click()
-  await page.keyboard.insertText(text)
-}
+import { expect, test } from '@playwright/test'
+import { editor, markdownNote, newNote, openApp, scanner, statusBar } from './helpers'
 
 test('live Markdown is off until switched on, then stays on for every note', async ({ page }) => {
   await openApp(page)

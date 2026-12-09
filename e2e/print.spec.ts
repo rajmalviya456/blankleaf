@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, statusBar, tabList, tabs } from './helpers'
+import { editor, newNote, openApp, setFormat, statusBar, tabList, tabs } from './helpers'
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
@@ -85,10 +85,7 @@ test('Markdown prints at 11pt, long links wrap and a wide formula fits the page'
   await openApp(page)
   const url = `https://example.com/${'a-very-long-path-segment/'.repeat(12)}end`
   await noteWith(page, `# Trip\n\nSee ${url} first.\n\n$$\n${'x + '.repeat(80)}y\n$$`)
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
+  await setFormat(page)
   await page.getByRole('button', { name: 'Print or save as PDF…' }).click()
   await expect.poll(() => printedCount(page)).toBe(1)
   await page.emulateMedia({ media: 'print' })

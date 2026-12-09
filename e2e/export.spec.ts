@@ -1,17 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Download, type Page } from '@playwright/test'
 import JSZip from 'jszip'
-import { editor, newNote, openApp, statusBar, tabs } from './helpers'
+import { editor, newNote, openApp, setFormat, statusBar, tabs } from './helpers'
 
 const MD = '# Launch\n\n**Ship** it\n\n- [x] done\n\n| a | b |\n|---|---|\n| 1 | 2 |'
 
 async function markdownNote(page: Page) {
   await openApp(page)
   await newNote(page, MD, { by: 'insert' })
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
+  await setFormat(page)
 }
 
 async function pick(page: Page, item: string): Promise<Download> {

@@ -1,13 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, statusBar, tabs } from './helpers'
+import { editor, newNote, openApp, setFormat, statusBar, tabs } from './helpers'
 
 async function preview(page: Page, source: string) {
   await openApp(page)
   await newNote(page, source, { by: 'insert' })
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
+  await setFormat(page)
   await statusBar(page).getByRole('radio', { name: 'Preview' }).click()
   return page.getByRole('article', { name: 'Markdown preview' })
 }
