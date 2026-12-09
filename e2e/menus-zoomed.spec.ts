@@ -1,17 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openApp, runCommand, settle, statusBar, tabs } from './helpers'
+import { importFiles, openApp, runCommand, settle, statusBar, tabs } from './helpers'
 
 const ITEMS = '[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option]'
 
 /** Notes, made in one go (typing each takes long): files picked in Settings → Import. */
 async function addNotes(page: Page, texts: string[]) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  const settings = page.getByRole('dialog', { name: 'Settings' })
-  const chooser = page.waitForEvent('filechooser')
-  await settings.getByRole('button', { name: 'Import…' }).click()
-  await (
-    await chooser
-  ).setFiles(
+  const settings = await importFiles(
+    page,
     texts.map((t, i) => ({
       name: `Note ${i}.md`,
       mimeType: 'text/markdown',

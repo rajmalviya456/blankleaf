@@ -1,5 +1,15 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { newNote, noteBar, openApp, openPhoneApp, startingWith, tabs } from './helpers'
+import {
+  editor,
+  newNote,
+  openApp,
+  openNoteMenu,
+  openPhoneApp,
+  openSettings,
+  runCommand,
+  tabs,
+  useChannelShare,
+} from './helpers'
 
 // Forced colours (Windows high contrast) swap every colour for a few system ones and drop
 // backgrounds and shadows. Whatever showed a state only with a fill or a shadow (a switch, the
@@ -30,17 +40,6 @@ const look = (el: Locator) =>
       outline: drawn(s.outlineStyle, s.outlineWidth, s.outlineColor),
     }
   })
-
-async function runCommand(page: Page, title: string) {
-  await page.keyboard.press('ControlOrMeta+k')
-  await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
-  await page.keyboard.type(title)
-  // Enter runs the highlighted one.
-  await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
-    startingWith(title),
-  )
-  await page.keyboard.press('Enter')
-}
 
 /** Switches: an edge on the page, a knob that shows on its track, and Highlight when on. */
 async function expectSwitchesShow(page: Page, scope: Locator) {
@@ -88,10 +87,7 @@ async function expectEdge(page: Page, button: Locator) {
 for (const scheme of ['light', 'dark'] as const)
   test.describe(`forced colours (${scheme})`, () => {
     test.beforeEach(async ({ page, context }) => {
-      // Sharing inside the browser (BroadcastChannel), as in share.spec.ts.
-      await context.addInitScript(() =>
-        localStorage.setItem('blankleaf:share-transport', 'channel'),
-      )
+      await useChannelShare(context)
       await page.emulateMedia({ colorScheme: scheme, forcedColors: 'active' })
       await openApp(page)
     })
@@ -99,9 +95,7 @@ for (const scheme of ['light', 'dark'] as const)
     test('Settings: switches, chosen options and accent colours show their state', async ({
       page,
     }) => {
-      await page.getByRole('button', { name: 'Settings', exact: true }).click()
-      const dialog = page.getByRole('dialog', { name: 'Settings' })
-      await expect(dialog).toBeVisible()
+      const dialog = await openSettings(page)
       await expectSwitchesShow(page, dialog)
       await expectChosenShows(page, dialog.getByRole('radiogroup', { name: 'Theme' }))
       await expectChosenShows(page, dialog.getByRole('radiogroup', { name: 'Interface size' }))
@@ -184,7 +178,7 @@ for (const scheme of ['light', 'dark'] as const)
     })
 
     test('find matches are outlined, the current one in Highlight', async ({ page }) => {
-      await page.locator('.cm-content').click()
+      await editor(page).click()
       await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.insertText('needle and needle and needle')
       await page.keyboard.press('ControlOrMeta+f')
@@ -215,8 +209,7 @@ test.describe('forced colours on a phone', () => {
   test('the note menu’s switches and chosen font show their state', async ({ page }) => {
     await page.emulateMedia({ forcedColors: 'active' })
     await openPhoneApp(page)
-    await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
-    const menu = page.getByRole('dialog', { name: 'Note menu' })
+    const menu = await openNoteMenu(page)
     await expect(menu).toBeVisible()
     await expectSwitchesShow(page, menu)
     await expectChosenShows(page, menu.getByRole('radiogroup', { name: 'Font' }))

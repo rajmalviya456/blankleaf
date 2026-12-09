@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { editor, openApp, scanner, settle, startingWith } from './helpers'
+import { editor, newNote, openApp, runCommand, settle, wcagViolations } from './helpers'
 
 // Every dialog and panel, opened the way a person would, scanned for any WCAG 2.2 AA or
 // best-practice problem (not only serious ones), in both themes. Each with what it opens: the
@@ -25,33 +25,14 @@ const COMMANDS: [title: string, opens: (page: Page) => Locator][] = [
 ]
 const OPENS = new Map(COMMANDS)
 
-async function violations(page: Page) {
-  // CodeMirror's scroller holds the focusable contenteditable, which axe doesn't count.
-  const results = await scanner(page, ['scrollable-region-focusable'])
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-    .analyze()
-  return results.violations.map(
-    (v) =>
-      `${v.id}: ${v.nodes
-        .map((n) => n.target.join(' '))
-        .slice(0, 3)
-        .join(' | ')}`,
-  )
-}
-
 async function openPalette(page: Page) {
   await page.getByRole('button', { name: /^Command palette/ }).click()
   await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
 }
 
-async function runCommand(page: Page, title: string) {
-  await openPalette(page)
-  await page.keyboard.type(title)
-  // Enter runs the highlighted one.
-  await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
-    startingWith(title),
-  )
-  await page.keyboard.press('Enter')
+/** Runs a command from the toolbar's palette button, until what it opens is still. */
+async function run(page: Page, title: string) {
+  await runCommand(page, title, { via: 'button' })
   await expect(OPENS.get(title)!(page)).toBeVisible()
   await settle(page)
 }
@@ -64,13 +45,13 @@ for (const scheme of ['light', 'dark'] as const) {
     })
 
     test('main screen', async ({ page }) => {
-      expect(await violations(page)).toEqual([])
+      expect(await wcagViolations(page)).toEqual([])
     })
 
     for (const [title] of COMMANDS) {
       test(title, async ({ page }) => {
-        await runCommand(page, title)
-        expect(await violations(page)).toEqual([])
+        await run(page, title)
+        expect(await wcagViolations(page)).toEqual([])
       })
     }
 
@@ -78,19 +59,19 @@ for (const scheme of ['light', 'dark'] as const) {
       // Six full-page accessibility scans of a grid of hundreds of emoji: ~25s on its own, so
       // the default 30s runs out when the whole suite shares the machine (a minute did too).
       test.setTimeout(120_000)
-      await runCommand(page, 'Insert symbol or emoji…')
+      await run(page, 'Insert symbol or emoji…')
       await page.getByRole('tab', { name: 'Emoji', exact: true }).click()
       const categories = page.getByRole('tablist', { name: 'Emoji categories' })
       for (const name of ['Smileys', 'People', 'Food & drink', 'Flags']) {
         await categories.getByRole('tab', { name }).click()
-        expect(await violations(page)).toEqual([])
+        expect(await wcagViolations(page)).toEqual([])
       }
       await page
         .getByRole('group', { name: 'Skin tone' })
         .getByRole('button', { name: 'Dark', exact: true })
         .click()
       await categories.getByRole('tab', { name: 'People' }).click()
-      expect(await violations(page)).toEqual([])
+      expect(await wcagViolations(page)).toEqual([])
       await page.getByRole('button', { name: 'thumbs up', exact: true }).click()
       await expect(editor(page)).toContainText('👍🏿')
     })
@@ -100,25 +81,23 @@ for (const scheme of ['light', 'dark'] as const) {
         'Groceries\nmilk\neggs\nbutter',
         'Groceries again\nmilk\nbread\nbutter',
       ]) {
-        await page.getByRole('button', { name: 'New note' }).first().click()
-        await editor(page).click()
-        await page.keyboard.insertText(text)
+        await newNote(page, text, { by: 'insert' })
       }
-      await runCommand(page, 'Compare with another note…')
+      await run(page, 'Compare with another note…')
       await page
         .getByRole('dialog', { name: 'Compare' })
         .getByRole('button', { name: 'Groceries', exact: true })
         .click()
       await expect(page.getByRole('button', { name: 'Next change' })).toBeVisible()
       await settle(page)
-      expect(await violations(page)).toEqual([])
+      expect(await wcagViolations(page)).toEqual([])
     })
 
     test('command palette with no matches', async ({ page }) => {
       await openPalette(page)
       await page.keyboard.type('zzzqqq')
       await expect(page.getByText('No results.')).toBeVisible()
-      expect(await violations(page)).toEqual([])
+      expect(await wcagViolations(page)).toEqual([])
     })
 
     test('Markdown split and preview', async ({ page }) => {
@@ -132,7 +111,7 @@ for (const scheme of ['light', 'dark'] as const) {
         const preview = page.getByRole('article')
         await expect(preview.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible()
         await settle(page)
-        expect(await violations(page)).toEqual([])
+        expect(await wcagViolations(page)).toEqual([])
       }
     })
   })

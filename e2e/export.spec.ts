@@ -1,18 +1,25 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Download, type Page } from '@playwright/test'
 import JSZip from 'jszip'
-import { editor, newNote, openApp, statusBar, tabs } from './helpers'
+import {
+  clearAllData,
+  editor,
+  fillBackupPassword,
+  importFiles,
+  newNote,
+  openApp,
+  openSettings,
+  setFormat,
+  statusBar,
+  tabs,
+} from './helpers'
 
 const MD = '# Launch\n\n**Ship** it\n\n- [x] done\n\n| a | b |\n|---|---|\n| 1 | 2 |'
 
 async function markdownNote(page: Page) {
   await openApp(page)
-  await newNote(page, '')
-  await page.keyboard.insertText(MD)
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
+  await newNote(page, MD, { by: 'insert' })
+  await setFormat(page)
 }
 
 async function pick(page: Page, item: string): Promise<Download> {
@@ -54,33 +61,22 @@ test('a backup brings version history back after clearing everything', async ({ 
   await page.keyboard.type(' and more')
   await expect(statusBar(page)).toContainText('Saved')
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const settings = await openSettings(page)
   const wait = page.waitForEvent('download')
   await settings.getByRole('button', { name: 'Back up…' }).click()
-  const protect = page.getByRole('group', { name: 'Protect your backups with a password' })
-  await protect.getByLabel('Backup password').fill('tulip river 42')
-  await protect.getByLabel('Repeat password').fill('tulip river 42')
-  await protect.getByRole('button', { name: 'Back up with password' }).click()
+  await fillBackupPassword(page, 'tulip river 42', 'Back up with password')
   const file = await (await wait).path()
-  await settings.getByRole('textbox', { name: /type delete/i }).fill('delete')
-  await settings.getByRole('button', { name: 'Clear all data' }).click()
+  await clearAllData(settings)
   await expect(tabs(page)).toHaveText(['Welcome'])
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  const chooser = page.waitForEvent('filechooser')
-  await page
-    .getByRole('dialog', { name: 'Settings' })
-    .getByRole('button', { name: 'Import…' })
-    .click()
-  await (await chooser).setFiles(file)
+  await importFiles(page, file)
   const importing = page.getByRole('dialog', { name: 'Import backup' })
   await importing.getByLabel('Backup password').fill('tulip river 42')
   await importing.getByRole('button', { name: 'Open backup' }).click()
   await importing.getByRole('button', { name: 'Import' }).click()
   await expect(importing).toBeHidden()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden()
+  await expect(settings).toBeHidden()
   await page
     .getByRole('navigation', { name: 'Sidebar' })
     .getByRole('button', { name: 'Notes' })

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { newNote, openApp } from './helpers'
+import { fillBackupPassword, newNote, openApp, openSettings } from './helpers'
 
 // Only Chromium browsers have folder access (showDirectoryPicker). Safari and Firefox never offer
 // a folder, so there is nothing to test there.
@@ -18,13 +18,9 @@ test.beforeEach(async ({ context }) => {
 test('keeps an encrypted backup in the chosen folder, and remembers it', async ({ page }) => {
   await openApp(page)
   await newNote(page, 'safe in the folder')
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const settings = await openSettings(page)
   await settings.getByRole('button', { name: 'Choose folder…' }).click()
-  const protect = page.getByRole('group', { name: 'Protect your backups with a password' })
-  await protect.getByLabel('Backup password').fill('tulip river 42')
-  await protect.getByLabel('Repeat password').fill('tulip river 42')
-  await protect.getByRole('button', { name: 'Turn on encrypted backup' }).click()
+  await fillBackupPassword(page, 'tulip river 42', 'Turn on encrypted backup')
   await expect(settings).toContainText('Saving to “Backups”, encrypted')
 
   const read = () =>
@@ -41,6 +37,5 @@ test('keeps an encrypted backup in the chosen folder, and remembers it', async (
   expect(await read()).not.toContain('safe in the folder')
 
   await page.reload()
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText('Saving to “Backups”')
+  await expect(await openSettings(page)).toContainText('Saving to “Backups”')
 })

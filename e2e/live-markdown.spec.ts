@@ -1,16 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, scanner, statusBar } from './helpers'
-
-async function markdownNote(page: Page, text: string) {
-  await newNote(page, '')
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  await editor(page).click()
-  await page.keyboard.insertText(text)
-}
+import { expect, test } from '@playwright/test'
+import { editor, markdownNote, newNote, openApp, statusBar, wcagViolations } from './helpers'
 
 test('live Markdown is off until switched on, then stays on for every note', async ({ page }) => {
   await openApp(page)
@@ -53,17 +42,6 @@ for (const scheme of ['light', 'dark'] as const) {
     )
     await statusBar(page).getByRole('button', { name: 'Live Markdown: off' }).click()
     await expect(editor(page).locator('input.cm-md-check')).toHaveCount(2)
-    const results = await scanner(page, ['scrollable-region-focusable'])
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-      .analyze()
-    expect(
-      results.violations.map(
-        (v) =>
-          `${v.id}: ${v.nodes
-            .map((n) => n.target.join(' '))
-            .slice(0, 3)
-            .join(' | ')}`,
-      ),
-    ).toEqual([])
+    expect(await wcagViolations(page)).toEqual([])
   })
 }

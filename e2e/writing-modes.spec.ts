@@ -1,29 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, scanner, statusBar } from './helpers'
+import { editor, markdownNote, newNote, openApp, runCommand, wcagViolations } from './helpers'
 
 const LONG = Array.from(
   { length: 12 },
   (_, i) => `## Part ${i + 1}\n\n${'Some words in this part. '.repeat(6)}\n`,
 ).join('\n')
 
-async function markdownNote(page: Page, text: string) {
-  await newNote(page, '')
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  await editor(page).click()
-  await page.keyboard.insertText(text)
-}
-
-async function run(page: Page, title: string) {
-  await page.getByRole('button', { name: /^Command palette/ }).click()
-  await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
-  await page.keyboard.type(title)
-  await expect(page.getByRole('option', { name: new RegExp(`^${title}`) }).first()).toBeVisible()
-  await page.keyboard.press('Enter')
-}
+const run = (page: Page, title: string) => runCommand(page, title, { via: 'button' })
 
 test('the outline lists headings, jumps to one, and stays open after a reload', async ({
   page,
@@ -80,17 +63,6 @@ for (const scheme of ['light', 'dark'] as const) {
       .getByRole('button', { name: 'Part 2' })
       .click()
     await expect(editor(page).locator('.cm-line.cm-dim').first()).toBeVisible()
-    const results = await scanner(page, ['scrollable-region-focusable'])
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-      .analyze()
-    expect(
-      results.violations.map(
-        (v) =>
-          `${v.id}: ${v.nodes
-            .map((n) => n.target.join(' '))
-            .slice(0, 3)
-            .join(' | ')}`,
-      ),
-    ).toEqual([])
+    expect(await wcagViolations(page)).toEqual([])
   })
 }

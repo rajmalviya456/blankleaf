@@ -1,10 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newNote, openApp, scanner, statusBar, tabs } from './helpers'
+import {
+  createShareLink,
+  newNote,
+  openApp,
+  seriousViolations,
+  setFormat,
+  tabs,
+  useChannelShare,
+} from './helpers'
 
-// Keep sharing inside the browser (two tabs over BroadcastChannel) — no public PeerJS in CI.
-test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
-})
+test.beforeEach(({ context }) => useChannelShare(context))
 
 /** Whether the notes database exists yet: the share page must not create it. */
 const notesWritten = (page: Page) =>
@@ -46,17 +51,9 @@ test('a Markdown note whose preview fails to download is still shown and saved',
   context,
 }) => {
   await openApp(page)
-  await newNote(page, '')
-  await page.keyboard.insertText('# Plan\n\nship the sidebar')
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
-  await page.getByRole('button', { name: 'Share note' }).click()
-  const dialog = page.getByRole('dialog', { name: /share/i })
-  await dialog.getByRole('switch', { name: /protect with password/i }).click()
-  await dialog.getByRole('button', { name: 'Create link' }).click()
-  const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue()
+  await newNote(page, '# Plan\n\nship the sidebar', { by: 'insert' })
+  await setFormat(page)
+  const { link } = await createShareLink(page, { password: false })
 
   const other = await context.newPage()
   // As when a deploy has deleted the preview's code while the link waited.
@@ -64,10 +61,7 @@ test('a Markdown note whose preview fails to download is still shown and saved',
   await other.goto(link)
   await expect(other.getByText(/couldn’t be shown formatted/i)).toBeVisible()
   await expect(other.getByText('ship the sidebar')).toBeVisible()
-  const axe = await scanner(other, ['scrollable-region-focusable']).analyze()
-  expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual(
-    [],
-  )
+  expect(await seriousViolations(other)).toEqual([])
   await other.getByRole('button', { name: 'Save to my notes' }).click()
   await expect(tabs(other).filter({ hasText: '(shared)' })).toHaveAttribute('aria-selected', 'true')
 })

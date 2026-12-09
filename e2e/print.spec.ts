@@ -1,23 +1,25 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, openApp, statusBar, tabs } from './helpers'
+import {
+  createShareLink,
+  editor,
+  newNote,
+  openApp,
+  setFormat,
+  statusBar,
+  stubPrint,
+  tabList,
+  tabs,
+  useChannelShare,
+} from './helpers'
 
-test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => {
-    window.print = () => {
-      ;(window as unknown as { printed: number }).printed =
-        ((window as unknown as { printed?: number }).printed ?? 0) + 1
-    }
-  })
-})
+test.beforeEach(({ context }) => stubPrint(context))
 
 const LINES = Array.from({ length: 150 }, (_, i) => `line ${i + 1}`).join('\n')
 const printedCount = (page: Page) =>
   page.evaluate(() => (window as unknown as { printed?: number }).printed)
 
 async function noteWith(page: Page, text: string) {
-  await page.getByRole('button', { name: 'New note' }).first().click()
-  await editor(page).click()
-  await page.keyboard.insertText(text)
+  await newNote(page, text, { by: 'insert' })
   await expect(editor(page)).toContainText(text.split('\n')[0])
 }
 
@@ -49,7 +51,7 @@ test('with no print view, the app’s bars stay off paper and the page grows', a
   await noteWith(page, 'some words')
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByRole('toolbar', { name: 'Editor toolbar' })).toBeHidden()
-  await expect(page.getByRole('tablist', { name: 'Open notes' })).toBeHidden()
+  await expect(tabList(page)).toBeHidden()
   await expect(statusBar(page)).toBeHidden()
   const overflow = await page.evaluate(() => [
     getComputedStyle(document.documentElement).overflow,
@@ -87,10 +89,7 @@ test('Markdown prints at 11pt, long links wrap and a wide formula fits the page'
   await openApp(page)
   const url = `https://example.com/${'a-very-long-path-segment/'.repeat(12)}end`
   await noteWith(page, `# Trip\n\nSee ${url} first.\n\n$$\n${'x + '.repeat(80)}y\n$$`)
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
+  await setFormat(page)
   await page.getByRole('button', { name: 'Print or save as PDF…' }).click()
   await expect.poll(() => printedCount(page)).toBe(1)
   await page.emulateMedia({ media: 'print' })
@@ -118,15 +117,10 @@ test('Markdown prints at 11pt, long links wrap and a wide formula fits the page'
 })
 
 test('a share link’s page prints the note’s whole text', async ({ page, context }) => {
-  // Sharing inside the browser (two tabs over BroadcastChannel), as in share.spec.
-  await context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
+  await useChannelShare(context)
   await openApp(page)
   await noteWith(page, LINES)
-  await page.getByRole('button', { name: 'Share note' }).click()
-  const dialog = page.getByRole('dialog', { name: /share/i })
-  await dialog.getByRole('switch', { name: /protect with password/i }).click()
-  await dialog.getByRole('button', { name: 'Create link' }).click()
-  const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue()
+  const { link } = await createShareLink(page, { password: false })
   const other = await context.newPage()
   await other.goto(link)
   await expect(other.getByRole('textbox', { name: 'Shared note' })).toContainText('line 1')

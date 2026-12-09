@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp } from './helpers'
+import { editor, newNote, openApp, tabList } from './helpers'
 
 // Closing a dialog or menu must hand focus back (WCAG 2.4.3): to what opened it, or the note.
 // Most dialogs open from a shortcut or the store, with no trigger for Radix to go back to, and
@@ -14,8 +14,7 @@ async function typesIntoNote(page: Page, text: string) {
   await expect(editor(page)).toHaveText(`${text}!`)
 }
 
-const activeTab = (page: Page) =>
-  page.getByRole('tablist', { name: 'Open notes' }).getByRole('tab', { selected: true })
+const activeTab = (page: Page) => tabList(page).getByRole('tab', { selected: true })
 
 test.beforeEach(async ({ page }) => {
   await openApp(page)

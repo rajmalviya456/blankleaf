@@ -1,16 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { editor, newNote, openApp, statusBar } from './helpers'
+import { editor, markdownNote, openApp } from './helpers'
 
 test('⌘/Ctrl+B bolds in a Markdown note instead of toggling the sidebar', async ({ page }) => {
   await openApp(page)
-  await newNote(page, '')
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  await editor(page).click()
-  await page.keyboard.insertText('# Plan\n\nend')
+  await markdownNote(page, '# Plan\n\nend')
   const lines = editor(page).locator('.cm-line')
   // Marks stay as typed: the editor shows the note's plain Markdown.
   await expect(lines.first()).toHaveText('# Plan')
@@ -22,13 +15,7 @@ test('⌘/Ctrl+B bolds in a Markdown note instead of toggling the sidebar', asyn
 
 test('the / menu inserts blocks, and Enter carries a checklist on', async ({ page }) => {
   await openApp(page)
-  await newNote(page, '')
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  await editor(page).click()
+  await markdownNote(page, '')
   await page.keyboard.type('/check')
   await page.getByRole('option', { name: /Checklist/ }).click()
   await page.keyboard.type('milk')
@@ -45,14 +32,7 @@ test('the / menu inserts blocks, and Enter carries a checklist on', async ({ pag
 
 test('a heading’s section collapses and opens again', async ({ page }) => {
   await openApp(page)
-  await newNote(page, '')
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  await editor(page).click()
-  await page.keyboard.insertText('# One\nhidden text\n# Two\nshown text')
+  await markdownNote(page, '# One\nhidden text\n# Two\nshown text')
   await expect(editor(page)).toContainText('hidden text')
   // Click the arrow beside the first heading.
   await page.locator('.cm-foldGutter .cm-gutterElement').filter({ hasText: '▾' }).first().click()

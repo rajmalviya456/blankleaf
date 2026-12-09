@@ -5,6 +5,7 @@ import {
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
+  type FileChooser,
   type Locator,
   type Page,
 } from '@playwright/test'
@@ -47,6 +48,35 @@ export function scanner(page: Page, disable: string[] = []) {
   return disable.length ? scan.disableRules(disable) : scan
 }
 
+type Violation = Awaited<ReturnType<Scan['analyze']>>['violations'][number]
+
+/** Each problem by its rule and (up to three of) the elements it's on. */
+const described = (violations: Violation[]) =>
+  violations.map(
+    (v) =>
+      `${v.id}: ${v.nodes
+        .map((n) => n.target.join(' '))
+        .slice(0, 3)
+        .join(' | ')}`,
+  )
+
+/**
+ * The page's serious and critical accessibility problems, with these rules off: by default the
+ * note's scroller, which holds CodeMirror's focusable contenteditable (axe doesn't count it).
+ */
+export async function seriousViolations(page: Page, disable = ['scrollable-region-focusable']) {
+  const { violations } = await scanner(page, disable).analyze()
+  return described(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'))
+}
+
+/** Every WCAG 2.2 AA or best-practice problem on the page, whatever its impact (scroller aside). */
+export async function wcagViolations(page: Page) {
+  const { violations } = await scanner(page, ['scrollable-region-focusable'])
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .analyze()
+  return described(violations)
+}
+
 /**
  * Pastes text into the focused editor, the way the clipboard delivers it. Firefox ignores the
  * text given to a made-up paste event, so there it goes through the (headless) clipboard.
@@ -68,21 +98,110 @@ export async function paste(page: Page, text: string) {
   }, text)
 }
 
-export async function openApp(page: Page) {
-  await page.goto('./')
+/** Opens the app (at `path`, the start page if none) and waits for the editor. */
+export async function openApp(page: Page, path = './') {
+  await page.goto(path)
   await expect(page.locator('.cm-editor')).toBeVisible()
 }
 
 export const editor = (page: Page) => page.locator('.cm-content')
 export const statusBar = (page: Page) => page.getByRole('contentinfo', { name: 'Status bar' })
-export const tabs = (page: Page) =>
-  page.getByRole('tablist', { name: 'Open notes' }).getByRole('tab')
+export const tabList = (page: Page) => page.getByRole('tablist', { name: 'Open notes' })
+export const tabs = (page: Page) => tabList(page).getByRole('tab')
 
-export async function newNote(page: Page, text: string) {
+/**
+ * A new note with `text` in it: typed key by key, or (quicker, for long text) inserted in one go
+ * or pasted the way the clipboard delivers it.
+ */
+export async function newNote(
+  page: Page,
+  text: string,
+  o: { by?: 'typing' | 'insert' | 'paste' } = {},
+) {
   await page.getByRole('button', { name: 'New note' }).first().click()
   await editor(page).click()
-  await page.keyboard.type(text)
+  if (o.by === 'insert') await page.keyboard.insertText(text)
+  else if (o.by === 'paste') await paste(page, text)
+  else await page.keyboard.type(text)
 }
+
+/** Switches the active note's format from the status bar, and waits for the menu to close. */
+export async function setFormat(page: Page, name = 'Markdown') {
+  await statusBar(page)
+    .getByRole('button', { name: /^Format:/ })
+    .click()
+  await page.getByRole('menuitemradio', { name, exact: true }).click()
+  // The palette key does nothing while the menu is still closing.
+  await expect(page.getByRole('menu')).toHaveCount(0)
+}
+
+/** A new Markdown note with `text` in it. */
+export async function markdownNote(page: Page, text: string) {
+  await newNote(page, '')
+  await setFormat(page)
+  await editor(page).click()
+  if (text) await page.keyboard.insertText(text)
+}
+
+/** Opens Settings from its button: the dialog. */
+export async function openSettings(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  await expect(settings).toBeVisible()
+  return settings
+}
+
+/** Picks files in Settings → Import…: Settings, still open. */
+export async function importFiles(page: Page, files: Parameters<FileChooser['setFiles']>[0]) {
+  const settings = await openSettings(page)
+  const chooser = page.waitForEvent('filechooser')
+  await settings.getByRole('button', { name: 'Import…' }).click()
+  await (await chooser).setFiles(files)
+  return settings
+}
+
+/** Sets a backup password (in "Protect your backups with a password") and goes on with `submit`. */
+export async function fillBackupPassword(page: Page, password: string, submit: string) {
+  const protect = page.getByRole('group', { name: 'Protect your backups with a password' })
+  await protect.getByLabel('Backup password').fill(password)
+  await protect.getByLabel('Repeat password').fill(password)
+  await protect.getByRole('button', { name: submit }).click()
+}
+
+/** Settings' Clear all data, confirmed. */
+export async function clearAllData(settings: Locator) {
+  await settings.getByRole('textbox', { name: /type delete/i }).fill('delete')
+  await settings.getByRole('button', { name: 'Clear all data' }).click()
+}
+
+/** Shares stay inside the browser (tabs over BroadcastChannel): no public PeerJS server in tests. */
+export const useChannelShare = (context: BrowserContext) =>
+  context.addInitScript(() => localStorage.setItem('blankleaf:share-transport', 'channel'))
+
+/**
+ * Shares the active note from the status bar: the dialog, the link, and its password (the switch
+ * is on at first; `password: false` turns it off).
+ */
+export async function createShareLink(page: Page, o: { password: boolean }) {
+  await page.getByRole('button', { name: 'Share note' }).click()
+  const dialog = page.getByRole('dialog', { name: /share/i })
+  if (!o.password) await dialog.getByRole('switch', { name: /protect with password/i }).click()
+  await dialog.getByRole('button', { name: 'Create link' }).click()
+  const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue()
+  const password = o.password
+    ? await dialog.getByRole('textbox', { name: 'Password' }).inputValue()
+    : null
+  return { dialog, link, password }
+}
+
+/** `window.print()` only counts its calls, in `window.printed`. */
+export const stubPrint = (context: BrowserContext) =>
+  context.addInitScript(() => {
+    window.print = () => {
+      ;(window as unknown as { printed: number }).printed =
+        ((window as unknown as { printed?: number }).printed ?? 0) + 1
+    }
+  })
 
 /** Phone layout: the note bar is up and the editor is showing. */
 export async function openPhoneApp(page: Page) {
@@ -92,6 +211,38 @@ export async function openPhoneApp(page: Page) {
 }
 
 export const noteBar = (page: Page) => page.getByRole('banner', { name: 'Note bar' })
+
+/** Phone layout: a new note from the tabs sheet, with `text` typed in (no text: left untouched). */
+export async function newPhoneNote(page: Page, text?: string) {
+  await noteBar(page)
+    .getByRole('button', { name: /^Open tabs:/ })
+    .tap()
+  await page
+    .getByRole('dialog', { name: 'Open tabs' })
+    .getByRole('button', { name: 'New note' })
+    .tap()
+  if (text === undefined) return
+  await editor(page).tap()
+  await page.keyboard.type(text)
+}
+
+/** Phone layout: opens the Note menu sheet. */
+export async function openNoteMenu(page: Page) {
+  await noteBar(page).getByRole('button', { name: 'Note menu' }).tap()
+  return page.getByRole('dialog', { name: 'Note menu' })
+}
+
+/** Phone layout: opens the Library sheet. */
+export async function openLibrary(page: Page) {
+  await noteBar(page).getByRole('button', { name: 'Library' }).tap()
+  return page.getByRole('dialog', { name: 'Library' })
+}
+
+/** Phone layout: opens Settings from the Library. */
+export async function openPhoneSettings(page: Page) {
+  await (await openLibrary(page)).getByRole('button', { name: 'Settings' }).tap()
+  return page.getByRole('dialog', { name: /settings/i })
+}
 
 /**
  * Until every animation that ends has ended (a dialog fading in, a panel sliding in): a check
@@ -155,7 +306,7 @@ type End = { page: Page; me: string }
  * transport (the 'bridge' flag, see src/features/pad/bridgeTransport.ts) registers ids and
  * dials through here; the relay vouches for who dialed, as the signaling server does.
  */
-export class PadBridge {
+class PadBridge {
   private hosts = new Map<string, End>()
   private conns = new Map<string, { a: End; b: End }>()
   /** The transport now running in each page. */
@@ -290,11 +441,16 @@ export const padTest = base.extend<{ person: () => Promise<Page> }>({
   },
 })
 
-/** Runs a command from the palette, by its title. */
-export async function runCommand(page: Page, title: string) {
-  await page.keyboard.press('ControlOrMeta+k')
+/**
+ * Runs a command from the palette, by its title. The palette opens from its shortcut, or with
+ * `via: 'button'` from the toolbar's Command palette button.
+ */
+export async function runCommand(page: Page, title: string, o: { via?: 'button' } = {}) {
+  if (o.via === 'button') await page.getByRole('button', { name: /^Command palette/ }).click()
+  else await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByRole('combobox', { name: 'Command palette' })).toBeFocused()
   await page.keyboard.type(title)
+  // Enter runs the highlighted one.
   await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(
     startingWith(title),
   )

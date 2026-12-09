@@ -7,7 +7,7 @@ import {
   padTest as test,
   peopleButton,
   runCommand,
-  scanner,
+  seriousViolations,
   settle,
   startPad,
   statusBar,
@@ -17,9 +17,7 @@ import {
 /** Serious and critical axe problems on the page (the note's own scroller aside, as elsewhere). */
 const serious = async (p: Page) => {
   await settle(p)
-  return (await scanner(p, ['scrollable-region-focusable']).analyze()).violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)
+  return seriousViolations(p)
 }
 
 for (const scheme of ['light', 'dark'] as const) {

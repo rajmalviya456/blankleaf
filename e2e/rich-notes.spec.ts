@@ -1,14 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, newNote, openApp, statusBar, tabs } from './helpers'
+import { editor, newNote, openApp, setFormat, statusBar, tabs } from './helpers'
 
 async function preview(page: Page, source: string) {
   await openApp(page)
-  await newNote(page, '')
-  await page.keyboard.insertText(source)
-  await statusBar(page)
-    .getByRole('button', { name: /^Format:/ })
-    .click()
-  await page.getByRole('menuitemradio', { name: 'Markdown' }).click()
+  await newNote(page, source, { by: 'insert' })
+  await setFormat(page)
   await statusBar(page).getByRole('radio', { name: 'Preview' }).click()
   return page.getByRole('article', { name: 'Markdown preview' })
 }
@@ -63,7 +59,6 @@ test('the diagram library isn’t downloaded until a note needs it', async ({ pa
 })
 
 test('two notes side by side, both editable', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
   await openApp(page)
   await newNote(page, 'left note')
   await newNote(page, 'right note')
@@ -85,7 +80,6 @@ test('two notes side by side, both editable', async ({ page }) => {
 })
 
 test('text size changes only the note you’re in, and stays after a reload', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
   await openApp(page)
   await newNote(page, 'left note')
   await newNote(page, 'right note')
