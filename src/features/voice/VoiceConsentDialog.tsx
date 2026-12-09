@@ -1,6 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useStore } from 'zustand'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { useBackStackEntry } from '../phone/useBackStackEntry'
 import { acceptVoiceConsent, voiceStore } from './voice'
 
@@ -13,7 +14,7 @@ export function VoiceConsentDialog() {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface className="fixed left-1/2 top-[20vh] z-50 flex w-[min(400px,calc(100vw-32px))] -translate-x-1/2 flex-col gap-3 rounded-lg border border-border bg-bg-elev p-4 shadow-xl">
           <Dialog.Title className="text-sm font-medium text-fg">Turn on voice typing?</Dialog.Title>
           <Dialog.Description className="text-ui-12.5 leading-snug text-fg-muted">

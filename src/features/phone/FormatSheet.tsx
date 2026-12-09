@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { LANGUAGE_GROUPS, LANGUAGES } from '../../domain/languages'
 import { useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { chooseFormat } from '../editor/format'
 import { phoneStore } from './phoneStore'
 
@@ -44,7 +45,7 @@ export function FormatSheet({ open, onClose }: { open: boolean; onClose(): void 
   return (
     <Dialog.Root open={open && !!noteId} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface aria-describedby={undefined} className="fixed left-1/2 top-[8vh] w-96 px-2">
           <Dialog.Title className="px-3 pb-1 text-ui-12 font-semibold uppercase tracking-wider text-fg-faint">
             Format

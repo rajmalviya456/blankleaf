@@ -10,6 +10,7 @@ import { useStore } from 'zustand'
 import { displayTitle } from '../../domain/title'
 import { useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { onRadioKey } from '../settings/radioKeys'
 import { copiedSaid, copy, copyLater, field, ghost, type Said } from '../share/copyParts'
 import { CopyButton } from '../share/CopyButton'
@@ -437,7 +438,7 @@ export function StartPadDialog() {
   return (
     <Dialog.Root open={dialog !== null} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           ref={surface}
           aria-describedby={undefined}

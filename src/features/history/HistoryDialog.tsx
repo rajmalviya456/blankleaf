@@ -4,7 +4,7 @@
  * toast's Undo puts it straight back. A centred dialog on laptops, a bottom sheet on phones.
  */
 import * as Dialog from '@radix-ui/react-dialog'
-import { History, X } from 'lucide-react'
+import { History } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { useStore } from 'zustand'
 import type { BlankleafDB, VersionRow } from '../../db/db'
@@ -13,6 +13,7 @@ import { displayTitle } from '../../domain/title'
 import { getActiveDb } from '../../store/dataReset'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogCloseButton, DialogOverlay } from '../../ui/DialogChrome'
 import { toast } from '../../ui/toast'
 import { compareStore } from '../compare/compareStore'
 import { PAD_COPY_READ_ONLY, padAllowsEditsNow, usePadAllowsEdits } from '../pad/padCollab'
@@ -128,7 +129,7 @@ export function HistoryDialog() {
   return (
     <Dialog.Root open={!!noteId && !!note} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby="history-hint"
           className="fixed left-1/2 top-[8vh] z-50 flex max-h-[80vh] w-[min(760px,calc(100vw-32px))] -translate-x-1/2 flex-col gap-3 rounded-lg border border-border bg-bg-elev p-4 shadow-xl"
@@ -143,12 +144,7 @@ export function HistoryDialog() {
                 </p>
               )}
             </div>
-            <Dialog.Close
-              aria-label="Close"
-              className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
-            >
-              <X size={15} />
-            </Dialog.Close>
+            <DialogCloseButton />
           </div>
 
           <div className="grid min-h-0 flex-1 gap-3 sm:grid-cols-[220px_1fr]">

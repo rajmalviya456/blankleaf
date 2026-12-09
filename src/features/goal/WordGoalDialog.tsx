@@ -6,6 +6,7 @@ import { cleanWordGoal } from '../../domain/wordGoal'
 import { plural, textStats, WORD_COUNT_LIMIT } from '../../lib/textStats'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { goalStore } from './goalStore'
 
 function Form({ noteId }: { noteId: string }) {
@@ -100,7 +101,7 @@ export function WordGoalDialog() {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface className="fixed left-1/2 top-[20vh] z-50 w-[min(360px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg-elev p-4 shadow-xl">
           {noteId && <Form key={noteId} noteId={noteId} />}
         </DialogSurface>

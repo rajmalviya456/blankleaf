@@ -3,6 +3,7 @@ import { useBackStackEntry } from '../phone/useBackStackEntry'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { setBackupPassword } from './backupKey'
 import { backupPasswordStore } from './backupPasswordStore'
 import { PASSWORD_MIN } from '../../domain/password'
@@ -263,7 +264,7 @@ function PasswordForm({
   return (
     <Dialog.Root open={asking !== null} onOpenChange={(o) => !o && cancel()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby="backup-password-why"
           className="fixed left-1/2 top-[16vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg-elev p-4 shadow-2xl outline-none"

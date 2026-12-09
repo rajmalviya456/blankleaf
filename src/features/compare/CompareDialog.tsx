@@ -17,6 +17,7 @@ import { useIsPhone } from '../../lib/media'
 import { platform } from '../../lib/platform'
 import { useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { calmEditorTheme } from '../editor/theme'
 import { useNoteFont } from '../editor/useNoteFont'
 import { compareStore, type CompareSide } from './compareStore'
@@ -219,7 +220,7 @@ export function CompareDialog() {
   return (
     <Dialog.Root open={!!note} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby={undefined}
           // Alt+↓ and Alt+↑ go from change to change, wherever focus is in the dialog.

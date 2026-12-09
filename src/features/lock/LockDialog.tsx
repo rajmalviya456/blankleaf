@@ -6,6 +6,7 @@ import { useStore } from 'zustand'
 import { displayTitle } from '../../domain/title'
 import { useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { toast, toastUntilSaved } from '../../ui/toast'
 import { PASSWORD_MIN } from '../../domain/password'
 import { lockNote, type Leftover, type LockResult } from './lockNote'
@@ -171,7 +172,7 @@ export function LockDialog() {
   return (
     <Dialog.Root open={!!noteId} onOpenChange={(o) => !o && lockStore.getState().close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           // Once focus is back where it can be: the note's text that had it is locked away now,
           // so its Password field takes it.

@@ -11,6 +11,7 @@ import { NoteMenu } from './NoteMenu'
 import { FormatSheet } from './FormatSheet'
 import * as Dialog from '@radix-ui/react-dialog'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { ActiveSharesList } from '../share/ActiveSharesList'
 import { useActiveShares } from '../share/useActiveShares'
 import { useOwnedPads } from '../pad/useOwnedPads'
@@ -27,7 +28,7 @@ function SharesSheet({ open, onClose }: { open: boolean; onClose(): void }) {
   return (
     <Dialog.Root open={open && !none} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface aria-describedby={undefined} className="fixed left-1/2 top-1/4 w-80 px-2">
           <Dialog.Title className="px-3 pb-1 text-ui-12 font-semibold uppercase tracking-wider text-fg-faint">
             Active shares

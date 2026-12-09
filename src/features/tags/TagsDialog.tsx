@@ -19,6 +19,7 @@ import { useIsTouch } from '../../lib/media'
 import { liveNotesSorted } from '../../store/selectors'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { toast } from '../../ui/toast'
 import { tagsStore } from './tagsStore'
 
@@ -225,7 +226,7 @@ export function TagsDialog() {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby={undefined}
           className="fixed left-1/2 top-[18vh] z-50 flex w-[min(420px,calc(100vw-32px))] -translate-x-1/2 flex-col gap-3 rounded-lg border border-border bg-bg-elev p-4 shadow-xl"

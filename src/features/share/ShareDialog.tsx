@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Switch from '@radix-ui/react-switch'
-import { Check, Loader, RefreshCw, X } from 'lucide-react'
+import { Check, Loader, RefreshCw } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useStore } from 'zustand'
@@ -17,6 +17,7 @@ import { generatePassword, isPasswordValid } from './password'
 import { getShareHost, shareStore } from './shareStore'
 import { useActiveShares } from './useActiveShares'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogHeader, DialogOverlay } from '../../ui/DialogChrome'
 
 const EXPIRIES = [
   { label: '5 min', ms: 5 * 60_000 },
@@ -395,22 +396,14 @@ export function ShareDialog() {
   return (
     <Dialog.Root open={noteId !== null} onOpenChange={(o) => !o && shareStore.getState().close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby={undefined}
           className="fixed left-1/2 top-[14vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg-elev shadow-2xl outline-none"
         >
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <Dialog.Title className="truncate pr-4 text-sm font-medium text-fg">
-              Share “{title}”
-            </Dialog.Title>
-            <Dialog.Close
-              aria-label="Close"
-              className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
-            >
-              <X size={15} />
-            </Dialog.Close>
-          </div>
+          <DialogHeader titleClassName="truncate pr-4 text-sm font-medium text-fg">
+            Share “{title}”
+          </DialogHeader>
           <div className="p-4">
             {!host ? (
               <p className="text-ui-12.5 text-fg-muted">

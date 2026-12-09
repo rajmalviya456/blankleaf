@@ -16,6 +16,7 @@ import {
 import type { ReactNode } from 'react'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 
 const REPO = 'https://github.com/rajmalviya456/blankleaf'
 
@@ -82,7 +83,7 @@ export function AboutDialog() {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => s().setUi({ aboutOpen: o })}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby="about-tagline"
           className="fixed left-1/2 top-[8vh] z-50 max-h-[84vh] w-[min(440px,calc(100vw-32px))] -translate-x-1/2 overflow-y-auto rounded-xl border border-border bg-bg-elev p-5 shadow-2xl outline-none"

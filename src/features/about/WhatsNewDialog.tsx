@@ -1,10 +1,11 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { ExternalLink, X } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { MarkdownPreview } from '../editor/MarkdownPreview'
 import { getStore, useAppStore } from '../../store/store'
 import changelog from '../../../CHANGELOG.md?raw'
 import { releaseNotes } from './whatsNew'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogCloseButton, DialogOverlay } from '../../ui/DialogChrome'
 
 const NOTES = releaseNotes(changelog)
 
@@ -16,7 +17,7 @@ export function WhatsNewDialog() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby={undefined}
           className="fixed left-1/2 top-[8vh] z-50 flex max-h-[84vh] w-[min(620px,calc(100vw-32px))] -translate-x-1/2 flex-col rounded-xl border border-border bg-bg-elev shadow-2xl outline-none"
@@ -26,12 +27,7 @@ export function WhatsNewDialog() {
             <span className="text-ui-11.5 tabular-nums text-fg-muted">
               You have {__APP_VERSION__}
             </span>
-            <Dialog.Close
-              aria-label="Close"
-              className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
-            >
-              <X size={15} />
-            </Dialog.Close>
+            <DialogCloseButton />
           </div>
           <div className="min-h-0 overflow-y-auto">
             {/* Read out as part of What’s new, not as a note's "Markdown preview". */}

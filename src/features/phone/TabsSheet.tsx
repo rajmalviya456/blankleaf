@@ -28,6 +28,7 @@ import type { Note } from '../../domain/types'
 import { orderedTabs } from '../../store/selectors'
 import { getStore, useAppStore } from '../../store/store'
 import { DialogSurface } from '../../ui/DialogSurface'
+import { DialogOverlay } from '../../ui/DialogChrome'
 import { RenameInput } from '../tabs/RenameInput'
 import { requestCloseTab } from '../tabs/requestCloseTab'
 import { canDropOn, tabAnnouncements, tabKeyboardCodes, tabMoveNews } from '../tabs/tabDragA11y'
@@ -245,7 +246,7 @@ export function TabsSheet({ open, onClose }: { open: boolean; onClose(): void })
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="np-overlay fixed inset-0 z-40" />
+        <DialogOverlay />
         <DialogSurface
           aria-describedby={undefined}
           onEscapeKeyDown={(e) => dragged !== null && e.preventDefault()}
