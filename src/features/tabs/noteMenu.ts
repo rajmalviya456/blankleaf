@@ -7,12 +7,20 @@ export const noteMenuClass =
 /**
  * Opens a context menu on the menu key or Shift+F10. Chrome opens it from these keys itself;
  * Safari doesn't, so this does when the browser hasn't, below the element as the browser would.
+ * Whether the browser did is told by its contextmenu event, not by whether the menu is open by
+ * then: a busy browser can run the Escape that closes it first, and opening it again would bring
+ * back a menu the person just shut.
  */
 export function openOnMenuKey(e: KeyboardEvent, isOpen: () => boolean): void {
   if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
   const el = e.target as HTMLElement
+  const doc = el.ownerDocument
+  let browserOpened = false
+  const saw = () => (browserOpened = true)
+  doc.addEventListener('contextmenu', saw, true)
   setTimeout(() => {
-    if (isOpen() || !el.isConnected) return
+    doc.removeEventListener('contextmenu', saw, true)
+    if (browserOpened || isOpen() || !el.isConnected) return
     const r = el.getBoundingClientRect()
     el.dispatchEvent(
       new MouseEvent('contextmenu', {
