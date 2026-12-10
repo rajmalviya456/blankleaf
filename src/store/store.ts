@@ -31,6 +31,7 @@ import type {
   NoteMode,
   Session,
   Settings,
+  SidePanel,
   TabViewState,
 } from '../domain/types'
 
@@ -52,6 +53,8 @@ export interface UiState {
   paletteQuery: string
   shortcutsOpen: boolean
   aboutOpen: boolean
+  /** Side panel shown for a moment while the mouse rests on the rail, with the panel hidden. */
+  sidebarPeek: SidePanel | null
   whatsNewOpen: boolean
   /** Pinned tab whose close was requested; the tab bar asks to unpin it. */
   unpinPromptId: string | null
@@ -150,6 +153,7 @@ const initialUi = (): UiState => ({
   paletteQuery: '',
   shortcutsOpen: false,
   aboutOpen: false,
+  sidebarPeek: null,
   whatsNewOpen: false,
   unpinPromptId: null,
   focusSearch: 0,
@@ -560,7 +564,9 @@ export function createAppStore(
 
       setSidebar(p) {
         const session = get().session
-        set({ session: { ...session, sidebar: { ...session.sidebar, ...p } } })
+        // Opened for good, however that happens: what was only peeking is now pinned.
+        const ui = p.open ? { ...get().ui, sidebarPeek: null } : get().ui
+        set({ session: { ...session, sidebar: { ...session.sidebar, ...p } }, ui })
       },
 
       toggleSidebar() {
