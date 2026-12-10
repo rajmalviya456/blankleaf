@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { fillSiteUrl, HOME_URL, PAGES, renderPage, renderSitemap } from './pages.ts'
+import { fillSiteUrl, HOME_URL, PAGES, renderPage, renderRobots, renderSitemap } from './pages.ts'
 
 const rendered = PAGES.map((page) => ({ page, html: renderPage(page) }))
 const attr = (html: string, re: RegExp) => re.exec(html)?.[1]
@@ -95,5 +96,44 @@ describe('sitemap', () => {
     const xml = renderSitemap()
     expect(xml).toContain(`<loc>${HOME_URL}</loc>`)
     for (const p of PAGES) expect(xml).toContain(`<loc>${HOME_URL}${p.slug}/</loc>`)
+  })
+
+  it('dates the app by the build, and each page by when its words last changed', () => {
+    const xml = renderSitemap(new Date('2026-12-24T23:30:00Z'))
+    expect(xml).toContain(`<loc>${HOME_URL}</loc>\n    <lastmod>2026-12-24</lastmod>`)
+    for (const p of PAGES)
+      expect(xml).toContain(`<loc>${HOME_URL}${p.slug}/</loc>\n    <lastmod>${p.updated}</lastmod>`)
+  })
+})
+
+/**
+ * Each page's words as they were on its `updated` date. A page whose words change fails here:
+ * set its `updated` to the day it goes live, and its fingerprint below to the one this prints.
+ */
+const WORDS_AS_DATED: Record<string, string> = {
+  features: 'b006f06f',
+  faq: '43919c60',
+  'notepad-with-tabs': 'cdd17ca3',
+  'markdown-notepad': 'dbda302f',
+  'online-notepad-no-sign-up': 'c68ec948',
+  'json-formatter-notepad': 'ae531cfc',
+}
+
+describe('page dates', () => {
+  it.each(PAGES.map((p) => [p.slug, p] as const))('%s is dated by its current words', (_, p) => {
+    expect(p.updated).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    const { slug, updated, ...words } = p
+    void slug
+    void updated
+    const fingerprint = createHash('sha256').update(JSON.stringify(words)).digest('hex').slice(0, 8)
+    expect(fingerprint, `${p.slug} changed: update its date, then its fingerprint`).toBe(
+      WORDS_AS_DATED[p.slug],
+    )
+  })
+})
+
+describe('robots.txt', () => {
+  it('lets every search engine in and points it at the sitemap', () => {
+    expect(renderRobots()).toBe(`User-agent: *\nAllow: /\n\nSitemap: ${HOME_URL}sitemap.xml\n`)
   })
 })

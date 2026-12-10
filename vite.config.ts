@@ -5,10 +5,18 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import pkg from './package.json' with { type: 'json' }
-import { BASE_PATH, fillSiteUrl, HOME_URL, PAGES, renderPage, renderSitemap } from './site/pages.ts'
+import {
+  BASE_PATH,
+  fillSiteUrl,
+  HOME_URL,
+  PAGES,
+  renderPage,
+  renderRobots,
+  renderSitemap,
+} from './site/pages.ts'
 import { OPENABLE_EXTENSIONS } from './src/domain/fileExtensions.ts'
 
-/** Writes the static landing pages and the sitemap into the build. */
+/** Writes the static landing pages, the sitemap and robots.txt into the build. */
 function sitePages(): Plugin {
   return {
     name: 'blankleaf-site-pages',
@@ -21,6 +29,7 @@ function sitePages(): Plugin {
           source: renderPage(page),
         })
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: renderSitemap() })
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: renderRobots() })
       // Tells GitHub Pages which domain serves the site; each deploy replaces the whole branch.
       this.emitFile({ type: 'asset', fileName: 'CNAME', source: `${new URL(HOME_URL).host}\n` })
     },

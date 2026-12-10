@@ -20,6 +20,11 @@ export interface Section {
 
 export interface Page {
   slug: string
+  /**
+   * The day its words last changed (YYYY-MM-DD), for the sitemap. pages.test.ts fails when the
+   * words change without it.
+   */
+  updated: string
   /** Shown in search results and the browser tab. */
   title: string
   description: string
@@ -34,6 +39,7 @@ export interface Page {
 export const PAGES: Page[] = [
   {
     slug: 'features',
+    updated: '2026-11-30',
     title: 'Blankleaf Features: Tabs, Markdown, Autosave and More',
     description:
       'Everything in Blankleaf, the free online notepad: tabs, Markdown preview, code highlighting, version history, offline use and encrypted sharing.',
@@ -84,6 +90,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: 'faq',
+    updated: '2026-12-09',
     title: 'Blankleaf FAQ: Privacy, Saving, Sharing and Offline Use',
     description:
       'Answers about Blankleaf: is it free, where are notes saved, is it private, does it work offline, and how do you back up or share a note?',
@@ -144,6 +151,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: 'notepad-with-tabs',
+    updated: '2026-11-18',
     title: 'Online Notepad with Tabs: Free, No Sign-Up',
     description:
       'Keep many notes open at once in a free online notepad with tabs. Blankleaf saves every tab in your browser and brings them back on your next visit.',
@@ -174,6 +182,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: 'markdown-notepad',
+    updated: '2026-11-18',
     title: 'Online Markdown Notepad with Live Preview',
     description:
       'Write Markdown online with a live preview, a formatting toolbar, clickable checklists and highlighted code. Free, private and no sign-up needed.',
@@ -205,6 +214,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: 'online-notepad-no-sign-up',
+    updated: '2026-11-30',
     title: 'Online Notepad with No Sign-Up or Account',
     description:
       'A private online notepad with no sign-up, no account and no email. Blankleaf saves your notes in your own browser, and nothing is uploaded.',
@@ -230,6 +240,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: 'json-formatter-notepad',
+    updated: '2026-11-18',
     title: 'Format JSON Online in a Private Notepad',
     description:
       'Format, minify and convert JSON to YAML in your browser. Blankleaf is a free online notepad that keeps your data on your device, with no upload.',
@@ -370,11 +381,20 @@ ${faq}
 `
 }
 
-export function renderSitemap(): string {
-  const urls = [HOME_URL, ...PAGES.map((p) => `${HOME_URL}${p.slug}/`)]
+/** The app's date is the build's: it changes with every release. */
+export function renderSitemap(builtOn: Date = new Date()): string {
+  const urls = [
+    { loc: HOME_URL, lastmod: builtOn.toISOString().slice(0, 10) },
+    ...PAGES.map((p) => ({ loc: `${HOME_URL}${p.slug}/`, lastmod: p.updated })),
+  ]
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url>\n    <loc>${u}</loc>\n  </url>`).join('\n')}
+${urls.map((u) => `  <url>\n    <loc>${u.loc}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n  </url>`).join('\n')}
 </urlset>
 `
+}
+
+/** Every search engine may look at everything, and is told where the sitemap is. */
+export function renderRobots(): string {
+  return `User-agent: *\nAllow: /\n\nSitemap: ${HOME_URL}sitemap.xml\n`
 }
