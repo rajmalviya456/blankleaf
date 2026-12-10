@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.31.0](https://github.com/rajmalviya456/blankleaf/compare/v1.30.0...v1.31.0) (2026-12-10)
+
+
+### Features
+
+* **seo:** add robots.txt and last-updated dates to the sitemap ([#200](https://github.com/rajmalviya456/blankleaf/issues/200)) ([4f3fffb](https://github.com/rajmalviya456/blankleaf/commit/4f3fffb89b722d8b5dfdf3838f8bde60c1941178))
+
 ## [1.30.0](https://github.com/rajmalviya456/blankleaf/compare/v1.29.3...v1.30.0) (2026-12-10)
 
 
