@@ -1,6 +1,7 @@
 import { FileText, Info, Search, Trash2 } from 'lucide-react'
 import type { SidePanel } from '../../domain/types'
 import { getStore, useAppStore, type AppState } from '../../store/store'
+import { peekEnter, peekLeave } from './sidebarPeek'
 
 const ITEMS = [
   { id: 'notes', label: 'Notes', Icon: FileText },
@@ -24,7 +25,10 @@ function anyTrashed(notes: AppState['notes']): boolean {
   return found
 }
 
-/** Slim icon rail. Clicking the active item closes the panel. */
+/**
+ * Slim icon rail. Clicking the active item closes the panel. With the panel hidden, the mouse
+ * resting on an item shows its panel for a moment (sidebarPeek); a click pins it.
+ */
 export function Rail() {
   const { open, panel } = useAppStore((s) => s.session.sidebar)
   const hasTrash = useAppStore((s) => anyTrashed(s.notes))
@@ -50,6 +54,8 @@ export function Rail() {
             aria-pressed={active}
             title={label}
             onClick={() => toggle(id)}
+            onPointerEnter={(e) => peekEnter(id, e.pointerType)}
+            onPointerLeave={peekLeave}
             className={[
               'relative grid size-8 place-items-center rounded-md',
               active

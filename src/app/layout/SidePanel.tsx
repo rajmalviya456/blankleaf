@@ -2,6 +2,7 @@ import { Component, Suspense, useEffect, useRef, type ComponentType } from 'reac
 import { getActiveView } from '../../features/editor/activeView'
 import { NotesList } from '../../features/sidebar/NotesList'
 import { getStore, useAppStore } from '../../store/store'
+import { peekBlur, peekClose, peekLeave, peekStay } from './sidebarPeek'
 import { CodeLoadError, couldntOpen, failedTry, lazyCode, type LazyCode } from '../lazyCode'
 
 /** Given to a panel as it appears: what had the focus when it was asked for. */
@@ -56,7 +57,8 @@ class PanelLoader extends Component<
 
 /** Collapsible panel opened from the rail: notes, search or trash. */
 export function SidePanel() {
-  const { open, panel } = useAppStore((s) => s.session.sidebar)
+  const sidebar = useAppStore((s) => s.session.sidebar)
+  const peek = useAppStore((s) => s.ui.sidebarPeek)
   const aside = useRef<HTMLElement>(null)
   // Closed from inside (Ctrl/⌘ B on a note row), the panel would take focus with it: the cursor
   // goes back into the note instead. Checked as it closes, while the panel is still there.
@@ -68,12 +70,29 @@ export function SidePanel() {
       }),
     [],
   )
-  if (!open) return null
+  const panel = sidebar.open ? sidebar.panel : peek
+  if (!panel) return null
+  // Peeking (see sidebarPeek): laid over the note rather than beside it, so nothing moves.
+  const peeking = !sidebar.open
   return (
     <aside
       ref={aside}
       aria-label="Side panel"
-      className="flex w-64 shrink-0 flex-col border-r border-border bg-bg-elev"
+      data-peek={peeking || undefined}
+      {...(peeking && {
+        onPointerEnter: peekStay,
+        onPointerLeave: peekLeave,
+        onBlur: (e: React.FocusEvent) => peekBlur(e.relatedTarget),
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key !== 'Escape' || e.defaultPrevented) return
+          e.preventDefault()
+          peekClose()
+        },
+      })}
+      className={[
+        'flex w-64 shrink-0 flex-col border-r border-border bg-bg-elev',
+        peeking ? 'absolute inset-y-0 left-10 z-20 shadow-xl' : '',
+      ].join(' ')}
     >
       {panel === 'notes' && <NotesList />}
       {panel === 'search' && <PanelLoader key="search" code={Search} name="Search" />}

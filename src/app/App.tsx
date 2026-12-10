@@ -400,7 +400,7 @@ function LaptopLayout({ zen }: { zen: boolean }) {
           }
         />
       )}
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         {!zen && <Rail />}
         {!zen && <SidePanel />}
         <EditorArea />
