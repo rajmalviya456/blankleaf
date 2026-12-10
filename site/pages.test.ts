@@ -23,6 +23,15 @@ describe('site address', () => {
   })
 })
 
+describe('search engine verification', () => {
+  it('names the Google Search Console owner of the custom domain', () => {
+    const html = readFileSync('index.html', 'utf8')
+    expect(html).toContain(
+      '<meta name="google-site-verification" content="_B6rCfUExJuUpO2fCIyRpBPxuJy4Jw20eJA3wjcbzVU" />',
+    )
+  })
+})
+
 describe('search landing pages', () => {
   it('have unique, search-friendly titles and descriptions', () => {
     for (const { title, description } of PAGES) {
