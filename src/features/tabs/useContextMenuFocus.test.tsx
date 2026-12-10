@@ -1,5 +1,5 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { useContextMenuFocus } from './useContextMenuFocus'
@@ -106,5 +106,27 @@ describe('useContextMenuFocus', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Shut', hidden: true }))
     expect(screen.queryByRole('menu')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('shut')
+  })
+
+  // Chrome opens the menu from the menu key itself; the stand-in for Safari waits a task to see
+  // whether it did. A busy browser runs the Escape that closes the menu before that task.
+  it('stays shut when the menu key’s menu is closed before the fallback runs', async () => {
+    const { row } = setup()
+    row.focus()
+    fireEvent.keyDown(row, { key: 'ContextMenu' })
+    fireEvent.contextMenu(row)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('shut')
+  })
+
+  it('opens from the menu key where the browser doesn’t', async () => {
+    const { row } = setup()
+    row.focus()
+    fireEvent.keyDown(row, { key: 'ContextMenu' })
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
   })
 })
