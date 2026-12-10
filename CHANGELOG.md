@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.0](https://github.com/rajmalviya456/blankleaf/compare/v1.29.3...v1.30.0) (2026-12-10)
+
+
+### Features
+
+* peek at the hidden side panel by resting the mouse on the rail ([#198](https://github.com/rajmalviya456/blankleaf/issues/198)) ([045b4bf](https://github.com/rajmalviya456/blankleaf/commit/045b4bfa47ef9811c715327be3bb5ae826d5f45e))
+
 ## [1.29.3](https://github.com/rajmalviya456/blankleaf/compare/v1.29.2...v1.29.3) (2026-12-10)
 
 
