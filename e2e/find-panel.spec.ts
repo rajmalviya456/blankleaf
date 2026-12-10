@@ -1,11 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, openApp } from './helpers'
+import { editor, openApp, settle } from './helpers'
 
 async function openReplace(page: Page) {
   await openApp(page)
   await editor(page).click()
   await page.keyboard.press('ControlOrMeta+f')
   await page.getByRole('button', { name: 'Toggle replace' }).click()
+  // The widget pops in (sliding down a few pixels) and the toggle's arrow turns: measured part-way,
+  // a field's box comes out a fraction off (a height of 39.99998).
+  await settle(page)
 }
 
 const box = async (page: Page, name: string) =>
