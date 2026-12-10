@@ -27,7 +27,9 @@ test('the build names the site address the domain serves', () => {
   expect(html).toContain(`<link rel="canonical" href="${HOME_URL}"`)
 })
 
-test('once the app is installed, landing pages and the sitemap still load', async ({ page }) => {
+test('once the app is installed, landing pages, the sitemap and robots.txt still load', async ({
+  page,
+}) => {
   await openApp(page)
   await page.evaluate(() => navigator.serviceWorker.ready)
   await page.reload()
@@ -38,6 +40,9 @@ test('once the app is installed, landing pages and the sitemap still load', asyn
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Frequently asked questions')
   const map = await page.goto('sitemap.xml')
   expect(await map?.text()).toContain(`${HOME_URL}faq/</loc>`)
+  const robots = await page.goto('robots.txt')
+  expect(robots?.status()).toBe(200)
+  expect(await robots?.text()).toContain(`Sitemap: ${HOME_URL}sitemap.xml`)
 })
 
 // Text widths differ by system font (Linux's default is much wider than macOS's), so the layout
