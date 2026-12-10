@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.3](https://github.com/rajmalviya456/blankleaf/compare/v1.29.2...v1.29.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **tabs:** keep a menu-key menu shut once Escape closes it ([#196](https://github.com/rajmalviya456/blankleaf/issues/196)) ([8a97ab6](https://github.com/rajmalviya456/blankleaf/commit/8a97ab6e051a4d6b9ed6be457a9b17f712055453))
+
 ## [1.29.2](https://github.com/rajmalviya456/blankleaf/compare/v1.29.1...v1.29.2) (2026-12-10)
 
 
