@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.2](https://github.com/rajmalviya456/blankleaf/compare/v1.29.1...v1.29.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* let Google Search Console verify the custom domain ([#194](https://github.com/rajmalviya456/blankleaf/issues/194)) ([ac16330](https://github.com/rajmalviya456/blankleaf/commit/ac16330793f50132c34a61faa3c05bfcc8104e5c))
+
 ## [1.29.1](https://github.com/rajmalviya456/blankleaf/compare/v1.29.0...v1.29.1) (2026-12-09)
 
 
