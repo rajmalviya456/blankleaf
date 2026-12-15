@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://notepadby.therjlabs.com/</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-15</lastmod>
   </url>
   <url>
     <loc>https://notepadby.therjlabs.com/features/</loc>
@@ -27,5 +27,29 @@
   <url>
     <loc>https://notepadby.therjlabs.com/json-formatter-notepad/</loc>
     <lastmod>2026-11-18</lastmod>
+  </url>
+  <url>
+    <loc>https://notepadby.therjlabs.com/compare-text-online/</loc>
+    <lastmod>2026-12-15</lastmod>
+  </url>
+  <url>
+    <loc>https://notepadby.therjlabs.com/mermaid-diagram-editor/</loc>
+    <lastmod>2026-12-15</lastmod>
+  </url>
+  <url>
+    <loc>https://notepadby.therjlabs.com/math-notepad-latex/</loc>
+    <lastmod>2026-12-15</lastmod>
+  </url>
+  <url>
+    <loc>https://notepadby.therjlabs.com/code-notepad/</loc>
+    <lastmod>2026-12-15</lastmod>
+  </url>
+  <url>
+    <loc>https://notepadby.therjlabs.com/encrypted-notepad/</loc>
+    <lastmod>2026-12-15</lastmod>
+  </url>
+  <url>
+    <loc>https://notepadby.therjlabs.com/share-text-online/</loc>
+    <lastmod>2026-12-15</lastmod>
   </url>
 </urlset>
