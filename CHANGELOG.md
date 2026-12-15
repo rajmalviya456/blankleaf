@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.0](https://github.com/rajmalviya456/blankleaf/compare/v1.31.0...v1.32.0) (2026-12-15)
+
+
+### Features
+
+* **seo:** add six topic pages for features people search for ([#203](https://github.com/rajmalviya456/blankleaf/issues/203)) ([bf81096](https://github.com/rajmalviya456/blankleaf/commit/bf81096ca89f0bd32ab018114b98429d26ba9b6e))
+
 ## [1.31.0](https://github.com/rajmalviya456/blankleaf/compare/v1.30.0...v1.31.0) (2026-12-10)
 
 
