@@ -24,6 +24,29 @@ describe('site address', () => {
   })
 })
 
+describe('app page', () => {
+  const html = fillSiteUrl(readFileSync('index.html', 'utf8'))
+
+  it('links every topic page for crawlers that do not run JavaScript', () => {
+    const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(html)?.[1] ?? ''
+    for (const p of PAGES) expect(noscript).toContain(`<a href="/${p.slug}/">${p.name}</a>`)
+    expect(html).not.toContain('%TOPIC_LINKS%')
+  })
+
+  it('lists the features the topic pages cover', () => {
+    const data = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1]
+    const features: string[] = JSON.parse(data ?? '{}').featureList ?? []
+    for (const want of [
+      'Compare two texts side by side',
+      'Mermaid diagrams',
+      'Math with LaTeX',
+      'Password-locked encrypted notes',
+      'Version history',
+    ])
+      expect(features).toContain(want)
+  })
+})
+
 describe('search engine verification', () => {
   it('names the Google Search Console owner of the custom domain', () => {
     const html = readFileSync('index.html', 'utf8')
