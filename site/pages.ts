@@ -9,7 +9,14 @@ export const BASE_PATH = '/'
 export const HOME_URL = `https://notepadby.therjlabs.com${BASE_PATH}`
 
 /** index.html says %SITE_URL% wherever it needs the address; the build fills it in. */
-export const fillSiteUrl = (html: string) => html.replaceAll('%SITE_URL%', HOME_URL)
+/** Fills index.html's placeholders: the site's address, and links to every topic page. */
+export const fillSiteUrl = (html: string) =>
+  html
+    .replaceAll('%SITE_URL%', HOME_URL)
+    .replace(
+      '%TOPIC_LINKS%',
+      PAGES.map((p) => `<li><a href="${BASE_PATH}${p.slug}/">${esc(p.name)}</a></li>`).join(''),
+    )
 
 export interface Section {
   heading: string
