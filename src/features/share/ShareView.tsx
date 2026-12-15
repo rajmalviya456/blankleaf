@@ -5,7 +5,19 @@ import { noIndex } from '../../lib/noIndex'
  */
 import { EditorView, lineNumbers } from '@codemirror/view'
 import CodeMirror from '@uiw/react-codemirror'
-import { AlertTriangle, Clock, Download, Lock, Save, Unlink, WifiOff, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  Copy,
+  Download,
+  Lock,
+  Save,
+  Unlink,
+  WifiOff,
+  X,
+} from 'lucide-react'
+import { copy, type Said } from './copyParts'
 import {
   Fragment,
   lazy,
@@ -218,6 +230,12 @@ function ReadyView({
   const title = displayTitle(note)
   const [lang, setLang] = useState<import('@codemirror/state').Extension | null>(null)
   const [preview, setPreview] = useState(snapshot.mode === 'markdown')
+  const [copied, setCopied] = useState<Said | null>(null)
+  useEffect(() => {
+    if (!copied?.ok) return
+    const t = setTimeout(() => setCopied((c) => (c?.ok ? null : c)), 2000)
+    return () => clearTimeout(t)
+  }, [copied])
   const heading = useRef<HTMLHeadingElement>(null)
   useTakeLostFocus(heading)
   const lineWrap =
@@ -294,6 +312,25 @@ function ReadyView({
             {preview ? 'Show source' : 'Preview'}
           </button>
         )}
+        {/* Says how the copy went: aloud always, on screen only when it failed. */}
+        <p aria-live="polite" className={copied && !copied.ok ? 'basis-full text-warn' : 'sr-only'}>
+          {copied?.text}
+        </p>
+        <button
+          type="button"
+          className={button}
+          onClick={async () => {
+            const ok = await copy(snapshot.content)
+            setCopied(
+              ok
+                ? { text: 'Copied the note', ok }
+                : { text: 'Couldn’t copy — select the text and copy it yourself', ok },
+            )
+          }}
+        >
+          {copied?.ok ? <Check size={13} className="text-ok" /> : <Copy size={13} />}
+          {copied?.ok ? 'Copied' : 'Copy'}
+        </button>
         <button type="button" className={button} onClick={() => onDownload(noteExportFile(note))}>
           <Download size={13} /> Download
         </button>

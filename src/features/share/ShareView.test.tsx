@@ -120,6 +120,43 @@ describe('ShareView', () => {
     expect(onDownload).toHaveBeenCalledWith(expect.objectContaining({ name: 'api-fix.js.js' }))
   })
 
+  describe('copy', () => {
+    async function copyWith(writeText: () => Promise<void>) {
+      const t = createMemoryTransport()
+      const created = await host(t).create(note({ content: 'line one\nline two' }), {
+        expiresInMs: 300_000,
+        password: null,
+      })
+      const { user } = view(t, created.link)
+      const button = await screen.findByRole('button', { name: 'Copy' })
+      // userEvent.setup() installs its own clipboard; replace it with a spy afterwards.
+      const spy = vi.fn(writeText)
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: spy },
+        configurable: true,
+      })
+      await user.click(button)
+      return spy
+    }
+
+    it('puts the whole note on the clipboard, without downloading', async () => {
+      const writeText = await copyWith(async () => {})
+      expect(writeText).toHaveBeenCalledWith('line one\nline two')
+      expect(await screen.findByText('Copied the note')).toHaveAttribute('aria-live', 'polite')
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeVisible()
+    })
+
+    it('says so when the browser blocks the clipboard', async () => {
+      await copyWith(async () => {
+        throw new Error('denied')
+      })
+      expect(
+        await screen.findByText('Couldn’t copy — select the text and copy it yourself'),
+      ).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Copy' })).toBeVisible()
+    })
+  })
+
   it('expired link shows the expired screen', () => {
     const link = `https://x.dev/blankleaf/#/s/${'A'.repeat(43)}.1.n`
     view(createMemoryTransport(), link)

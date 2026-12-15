@@ -106,3 +106,26 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(await seriousViolations(other)).toEqual([])
   })
 }
+
+test('copy puts the shared note on the clipboard without downloading', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets a test read the clipboard')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await openApp(page)
+  await newNote(page, 'packing list\nsocks\ncharger')
+  const { link } = await createShareLink(page, { password: false })
+  const other = await openLink(context, link)
+  await expect(other.getByRole('textbox', { name: 'Shared note' })).toContainText('charger')
+  const downloads: unknown[] = []
+  other.on('download', (d) => downloads.push(d))
+  await other.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(other.getByRole('button', { name: 'Copied' })).toBeVisible()
+  expect(await other.evaluate(() => navigator.clipboard.readText())).toBe(
+    'packing list\nsocks\ncharger',
+  )
+  expect(downloads).toHaveLength(0)
+  await other.screenshot({ path: test.info().outputPath('shared-copy.png') })
+})
