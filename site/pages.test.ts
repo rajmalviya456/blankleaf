@@ -117,7 +117,40 @@ const WORDS_AS_DATED: Record<string, string> = {
   'markdown-notepad': 'dbda302f',
   'online-notepad-no-sign-up': 'c68ec948',
   'json-formatter-notepad': 'ae531cfc',
+  'compare-text-online': '939b069b',
+  'mermaid-diagram-editor': '2734f91f',
+  'math-notepad-latex': '5cb0d618',
+  'code-notepad': 'ced41a75',
+  'encrypted-notepad': '5a68bbb6',
+  'share-text-online': 'f72d14b4',
 }
+
+describe('topic pages', () => {
+  it('has a page for each feature people search for', () => {
+    expect(PAGES.map((p) => p.slug)).toEqual(
+      expect.arrayContaining([
+        'compare-text-online',
+        'mermaid-diagram-editor',
+        'math-notepad-latex',
+        'code-notepad',
+        'encrypted-notepad',
+        'share-text-online',
+      ]),
+    )
+  })
+
+  it('gives every page its own title, description and heading', () => {
+    for (const key of ['slug', 'title', 'description', 'h1'] as const)
+      expect(new Set(PAGES.map((p) => p[key])).size).toBe(PAGES.length)
+  })
+
+  it('keeps titles and descriptions short enough for search results', () => {
+    for (const p of PAGES) {
+      expect(p.title.length, p.slug).toBeLessThanOrEqual(60)
+      expect(p.description.length, p.slug).toBeLessThanOrEqual(160)
+    }
+  })
+})
 
 describe('page dates', () => {
   it.each(PAGES.map((p) => [p.slug, p] as const))('%s is dated by its current words', (_, p) => {
