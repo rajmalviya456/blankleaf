@@ -8,8 +8,12 @@ test('the blank page shows nothing but the page', async ({ page }) => {
   await openApp(page)
   await expect(page.getByRole('button', { name: /^Continue/ })).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('link')).toHaveCount(0)
+  // The first paint (before the app's code loads) shows no links either. Only the page for
+  // browsers without JavaScript links the topic pages.
   const html = await (await page.request.get('./')).text()
-  expect(html).not.toContain('href="/faq/"')
+  const shell = /<div id="np-shell"[\s\S]*?<\/div>/.exec(html)?.[0] ?? ''
+  expect(shell).toContain('Welcome to Blankleaf')
+  expect(shell).not.toContain('<a ')
 })
 
 test('word goal and reading time in the status bar', async ({ page }) => {

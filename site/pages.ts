@@ -9,7 +9,14 @@ export const BASE_PATH = '/'
 export const HOME_URL = `https://notepadby.therjlabs.com${BASE_PATH}`
 
 /** index.html says %SITE_URL% wherever it needs the address; the build fills it in. */
-export const fillSiteUrl = (html: string) => html.replaceAll('%SITE_URL%', HOME_URL)
+/** Fills index.html's placeholders: the site's address, and links to every topic page. */
+export const fillSiteUrl = (html: string) =>
+  html
+    .replaceAll('%SITE_URL%', HOME_URL)
+    .replace(
+      '%TOPIC_LINKS%',
+      PAGES.map((p) => `<li><a href="${BASE_PATH}${p.slug}/">${esc(p.name)}</a></li>`).join(''),
+    )
 
 export interface Section {
   heading: string
@@ -266,6 +273,228 @@ export const PAGES: Page[] = [
           'Open Blankleaf and paste your JSON into a note.',
           'Open the Transform menu on the toolbar.',
           'Choose Format JSON. One Undo puts the original text back.',
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'compare-text-online',
+    updated: '2026-12-15',
+    title: 'Compare Two Texts Online: Free, Private Diff',
+    description:
+      'Compare two texts side by side and see every change marked. Blankleaf runs the diff in your browser, so neither text is uploaded. Free, no sign-up.',
+    name: 'Compare text',
+    h1: 'Compare two texts online, side by side',
+    intro:
+      'Paste two versions of a text into two notes and Blankleaf shows what changed between them. The comparison runs in your browser: nothing you paste is sent anywhere.',
+    sections: [
+      {
+        heading: 'What you see',
+        list: [
+          'Both texts side by side, with changed lines marked',
+          'Removed words struck through and added words underlined, not shown by colour alone',
+          'Long stretches of unchanged lines folded away, one click to show them',
+          'Previous change and Next change buttons to jump between differences',
+          'On a phone, one combined view with removed lines shown in place',
+          'Long texts work too, even a megabyte or more',
+        ],
+      },
+      {
+        heading: 'Also compare with an earlier version',
+        text: 'Blankleaf keeps a version history of each note. Open Version history to compare the note as it is now with how it was before, and restore an older version if you need it.',
+      },
+      {
+        heading: 'How to compare two texts',
+        steps: [
+          'Open Blankleaf and paste the first text into a note.',
+          'Start a new note and paste the second text.',
+          'Open the command palette (Ctrl+K, or ⌘K on a Mac) and choose Compare with another note.',
+          'Pick the other note. The differences show straight away.',
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'mermaid-diagram-editor',
+    updated: '2026-12-15',
+    title: 'Mermaid Diagram Editor Online with Live Preview',
+    description:
+      'Write Mermaid diagrams in Markdown and see them drawn as you type: flowcharts, sequence diagrams, Gantt charts and more. Free, private and no sign-up.',
+    name: 'Mermaid diagrams',
+    h1: 'A Mermaid diagram editor with live preview',
+    intro:
+      'Describe a diagram in a few lines of text and Blankleaf draws it next to your notes. Diagrams are written in Mermaid, inside an ordinary Markdown note, and drawn in your browser.',
+    sections: [
+      {
+        heading: 'What you can draw',
+        list: [
+          'Flowcharts and decision trees',
+          'Sequence diagrams',
+          'Class, state and entity-relationship diagrams',
+          'Gantt charts, pie charts, mind maps and timelines',
+          'Any other diagram Mermaid supports',
+        ],
+      },
+      {
+        heading: 'Why write diagrams in a note',
+        list: [
+          'The diagram redraws as you type, in split view',
+          'Text, checklists, code and diagrams live in the same note',
+          'Diagrams follow light and dark mode',
+          'Print the note, save it as a PDF or download it as a web page with the diagrams drawn',
+          'Diagrams from shared notes are drawn safely, with nothing loaded from other sites',
+        ],
+      },
+      {
+        heading: 'How to start',
+        steps: [
+          'Open Blankleaf and choose Markdown as the note’s format.',
+          'Type a code block that starts with ```mermaid, for example flowchart LR followed by A --> B.',
+          'Switch to split view to see the diagram next to its text.',
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'math-notepad-latex',
+    updated: '2026-12-15',
+    title: 'Math Notepad: Write LaTeX Equations Online',
+    description:
+      'Write math equations in LaTeX inside Markdown notes and see them typeset as you type. Free, works offline and needs no sign-up.',
+    name: 'Math notepad',
+    h1: 'A notepad for math, written in LaTeX',
+    intro:
+      'Type equations in LaTeX and Blankleaf typesets them in the preview, next to your text. Formulas are drawn in your browser with KaTeX, and work offline.',
+    sections: [
+      {
+        heading: 'How math is written',
+        list: [
+          'Put a formula between double dollar signs: $$E = mc^2$$',
+          'Or write it in a code block that starts with ```math',
+          'Single dollar signs stay plain text, so prices like $5 are never turned into math',
+          'A formula with a mistake stays as you typed it, with the reason shown after it',
+        ],
+      },
+      {
+        heading: 'Good for',
+        list: [
+          'Lecture and study notes',
+          'Working through problems step by step',
+          'Formulas in technical notes and documentation',
+          'Printing or saving notes as a PDF, with the formulas fitted to the page',
+        ],
+      },
+      {
+        heading: 'How to start',
+        steps: [
+          'Open Blankleaf and choose Markdown as the note’s format.',
+          'Write a formula between $$ and $$.',
+          'Switch to split view to see it typeset as you type.',
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'code-notepad',
+    updated: '2026-12-15',
+    title: 'Online Code Notepad with Syntax Highlighting',
+    description:
+      'A notepad for code with syntax highlighting for over 30 languages, one-click formatting and find and replace. Free, private, no sign-up.',
+    name: 'Code notepad',
+    h1: 'An online notepad for code',
+    intro:
+      'Paste a snippet, a config file or a log and Blankleaf highlights it. Set the note’s format once and it is remembered, so the next time you open it the colours are already there.',
+    sections: [
+      {
+        heading: 'Languages and formats',
+        text: 'JavaScript, TypeScript, Python, Java, C and C++, C#, Go, Rust, PHP, Ruby, Kotlin, Swift, SQL, HTML, CSS, SCSS, Less, shell, PowerShell, Lua, Perl and R, plus JSON, YAML, TOML, XML, INI and .env files, Dockerfiles, nginx config, diffs and logs.',
+      },
+      {
+        heading: 'Tools for code',
+        list: [
+          'Format code for JavaScript, TypeScript, HTML, CSS, SCSS, Less, YAML, Markdown and SQL',
+          'Find and replace, with regular expressions',
+          'Tabs, so several files can stay open at once',
+          'Wrap or unwrap long lines',
+          'Download a note as a file with the right extension',
+          'Everything stays in your browser, so private keys and internal code are never uploaded',
+        ],
+      },
+      {
+        heading: 'How to start',
+        steps: [
+          'Open Blankleaf and paste your code.',
+          'Choose its language from the format menu in the bottom bar.',
+          'Use Format code from the toolbar’s Transform menu to tidy it.',
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'encrypted-notepad',
+    updated: '2026-12-15',
+    title: 'Encrypted Notepad Online: Lock Notes with a Password',
+    description:
+      'Lock any note with a password, encrypted with AES-256 in your browser. Blankleaf stores notes on your device only. Free and no sign-up.',
+    name: 'Encrypted notepad',
+    h1: 'An encrypted notepad that stays on your device',
+    intro:
+      'Blankleaf keeps your notes in your own browser, never on a server. For notes that need more, lock them with a password and they are stored encrypted.',
+    sections: [
+      {
+        heading: 'How a locked note is protected',
+        list: [
+          'Encrypted with AES-256-GCM, a widely used standard',
+          'The key comes from your password through 600,000 rounds of PBKDF2, which makes guessing slow',
+          'Encryption happens in your browser: the password is never sent anywhere',
+          'Locked notes stay encrypted in backups too',
+        ],
+      },
+      {
+        heading: 'Good to know',
+        text: 'Nobody can reset a forgotten password, including us, because we never see it. If you forget it, the note can’t be opened again, so choose one you will remember. Locking a note also deletes its earlier versions and stops any links sharing it.',
+      },
+      {
+        heading: 'How to lock a note',
+        steps: [
+          'Open the note in Blankleaf.',
+          'Open the command palette (Ctrl+K, or ⌘K on a Mac) and choose Lock with password.',
+          'Type a password twice and confirm you understand it can’t be recovered.',
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'share-text-online',
+    updated: '2026-12-15',
+    title: 'Share Text Online with a Private, Encrypted Link',
+    description:
+      'Share a note or any text with a link that is encrypted end to end and expires when you choose. No account for you or the person you send it to.',
+    name: 'Share text',
+    h1: 'Share text online with a private link',
+    intro:
+      'Turn a note into a link and send it in any chat or email. The text goes straight from your browser to theirs, encrypted on the way, and is never stored on a server.',
+    sections: [
+      {
+        heading: 'Private by design',
+        list: [
+          'Encrypted end to end: only someone with the link can read it',
+          'Choose when the link expires, from 5 minutes to 7 days',
+          'Add a password if you want one',
+          'Stop sharing at any time',
+          'The person you send it to needs no account and nothing to install',
+        ],
+      },
+      {
+        heading: 'Good to know',
+        text: 'Because the note is sent straight from your browser, keep Blankleaf open until the other person has opened the link.',
+      },
+      {
+        heading: 'How to share',
+        steps: [
+          'Open Blankleaf and paste or write your text.',
+          'Choose Share on the toolbar.',
+          'Pick when the link expires, then copy the link and send it.',
         ],
       },
     ],

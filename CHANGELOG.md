@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.0](https://github.com/rajmalviya456/blankleaf/compare/v1.32.0...v1.33.0) (2026-12-15)
+
+
+### Features
+
+* **seo:** list new features and link topic pages from the app page ([#205](https://github.com/rajmalviya456/blankleaf/issues/205)) ([2a29b60](https://github.com/rajmalviya456/blankleaf/commit/2a29b60dff6e7491163dca41428122cd7b222120))
+* **share:** copy a shared note to the clipboard ([#206](https://github.com/rajmalviya456/blankleaf/issues/206)) ([eda2dd9](https://github.com/rajmalviya456/blankleaf/commit/eda2dd98ffedaae05a86e78d3c42f97b2762a2f6))
+
+## [1.32.0](https://github.com/rajmalviya456/blankleaf/compare/v1.31.0...v1.32.0) (2026-12-15)
+
+
+### Features
+
+* **seo:** add six topic pages for features people search for ([#203](https://github.com/rajmalviya456/blankleaf/issues/203)) ([bf81096](https://github.com/rajmalviya456/blankleaf/commit/bf81096ca89f0bd32ab018114b98429d26ba9b6e))
+
 ## [1.31.0](https://github.com/rajmalviya456/blankleaf/compare/v1.30.0...v1.31.0) (2026-12-10)
 
 
