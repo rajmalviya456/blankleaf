@@ -97,9 +97,12 @@ describe('restoring a version', () => {
     )
     act(() => toastStore.getState().toasts.at(-1)!.action!.run())
     expect(s().notes[id].content).toBe('current text')
-    const kept = await listVersions(db(), id)
-    expect(kept.map((v) => v.content)).toContain('old draft 0')
-    expect(kept).toHaveLength(VERSIONS_KEPT)
+    // Saving a version and trimming the oldest are two steps: wait for both.
+    await waitFor(async () => {
+      const kept = await listVersions(db(), id)
+      expect(kept.map((v) => v.content)).toContain('old draft 0')
+      expect(kept).toHaveLength(VERSIONS_KEPT)
+    })
   })
 
   it('restores even when the text it replaces can’t be kept (storage full)', async () => {
