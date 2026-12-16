@@ -4,13 +4,14 @@ import { renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../../domain/defaults'
 import { useEditorExtensions } from './useEditorExtensions'
+import { keydown } from '../../../tests/keys'
 
 let view: EditorView | undefined
 afterEach(() => view?.destroy())
 
 /** Presses `key` in the note, the way a keyboard would: returns whether the editor took it. */
 function press(key: string, keyCode: number): boolean {
-  const e = new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true })
+  const e = keydown({ key }, keyCode)
   view!.contentDOM.dispatchEvent(e)
   return e.defaultPrevented
 }

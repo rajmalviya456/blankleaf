@@ -433,7 +433,7 @@ export function createFindPanel(view: EditorView): Panel {
   dom.addEventListener('keydown', (e) => {
     // While an input method is composing (Japanese, Chinese…), Enter or Escape only confirms
     // or cancels the text being typed.
-    if (composing({ nativeEvent: e, keyCode: e.keyCode })) return
+    if (composing(e)) return
     if (e.key === 'Escape') {
       e.preventDefault()
       focusEditor()

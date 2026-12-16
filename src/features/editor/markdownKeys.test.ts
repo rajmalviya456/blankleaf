@@ -5,6 +5,7 @@ import { EditorSelection, EditorState, StateEffect } from '@codemirror/state'
 import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
 import { afterEach, describe, expect, it } from 'vitest'
 import { digitShortcut, MARKDOWN_SHORTCUTS, markdownKeys, shortcutText } from './markdownKeys'
+import { keydown } from '../../../tests/keys'
 
 let view: EditorView | null = null
 afterEach(() => view?.destroy())
@@ -34,16 +35,10 @@ function press(v: EditorView, key: string, mods: { shift?: boolean; alt?: boolea
   const code = named ? key : /^\d$/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`
   const keyCode =
     key === 'Enter' ? 13 : /^\d$/.test(key) ? 48 + Number(key) : key.toUpperCase().charCodeAt(0)
-  const e = new KeyboardEvent('keydown', {
-    key,
-    code,
+  const e = keydown(
+    { key, code, ctrlKey: true, shiftKey: !!mods.shift, altKey: !!mods.alt },
     keyCode,
-    ctrlKey: true,
-    shiftKey: !!mods.shift,
-    altKey: !!mods.alt,
-  } as KeyboardEventInit)
-  // jsdom has no keyCode in the init dictionary.
-  Object.defineProperty(e, 'keyCode', { value: keyCode })
+  )
   return runScopeHandlers(v, e, 'editor')
 }
 
@@ -102,17 +97,15 @@ describe('Markdown shortcuts', () => {
 
 describe('the digit keys on other keyboard layouts', () => {
   /** A key press as the browser sends it to the note's text (jsdom is not a Mac). */
-  function keyDown(v: EditorView, init: KeyboardEventInit & { keyCode: number }) {
-    const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
-    // jsdom has no keyCode in the init dictionary.
-    Object.defineProperty(e, 'keyCode', { value: init.keyCode })
+  function keyDown(v: EditorView, init: KeyboardEventInit, keyCode: number) {
+    const e = keydown(init, keyCode)
     v.contentDOM.dispatchEvent(e)
     return e
   }
 
   it('Ctrl+Shift+7 makes a numbered list where Shift+7 types "/" (German), not a comment', () => {
     const v = editor('milk', 2)
-    const e = keyDown(v, { key: '/', code: 'Digit7', keyCode: 55, ctrlKey: true, shiftKey: true })
+    const e = keyDown(v, { key: '/', code: 'Digit7', ctrlKey: true, shiftKey: true }, 55)
     expect(v.state.doc.toString()).toBe('1. milk')
     expect(e.defaultPrevented).toBe(true)
   })

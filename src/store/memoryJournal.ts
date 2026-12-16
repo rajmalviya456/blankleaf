@@ -38,7 +38,6 @@ export function startMemoryJournal(store: StoreApi<AppStore>, target: Window = w
     if (!hasText()) return
     // Browsers show their own generic "Leave site?" text.
     e.preventDefault()
-    ;(e as BeforeUnloadEvent).returnValue = ''
   }
 
   target.addEventListener('pagehide', onHide)

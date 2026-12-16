@@ -127,10 +127,7 @@ export const DialogSurface = forwardRef<HTMLDivElement, Props>(function DialogSu
     // field's: the dialog stays open. Radix hears the key first, before the field does. One
     // that cancels what an input method is composing (Japanese, Chinese…) is the input method's.
     onEscapeKeyDown: (e: KeyboardEvent) => {
-      if (
-        composing({ nativeEvent: e, keyCode: e.keyCode }) ||
-        (e.target instanceof Element && e.target.closest('[data-own-escape]'))
-      )
+      if (composing(e) || (e.target instanceof Element && e.target.closest('[data-own-escape]')))
         e.preventDefault()
       onEscapeKeyDown?.(e)
     },
