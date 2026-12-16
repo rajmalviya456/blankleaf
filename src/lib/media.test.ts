@@ -13,6 +13,16 @@ import {
 
 let media: ReturnType<typeof stubMedia>
 
+describe('the test browser', () => {
+  // jsdom 31.2 answers media queries as a desktop with a mouse. Tests start with no screen
+  // traits at all, as before, and opt in with stubMedia.
+  it('matches no media query until a test stubs one', () => {
+    expect(finePointerNow()).toBe(false)
+    expect(matchesNow('(prefers-color-scheme: dark)')).toBe(false)
+    expect(matchesNow('(prefers-color-scheme: light)')).toBe(false)
+  })
+})
+
 describe('media hooks', () => {
   it('exposes the queries the design fixes', () => {
     expect(PHONE_QUERY).toBe('(max-width: 639px)')
