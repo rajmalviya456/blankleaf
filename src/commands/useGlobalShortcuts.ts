@@ -47,7 +47,7 @@ const KEPT_FROM_BROWSER: Record<string, string> = {
 }
 
 /** A key an input method (Japanese, Chinese…) is using to compose text. */
-const imeKey = (e: KeyboardEvent) => composing({ nativeEvent: e, keyCode: e.keyCode })
+const imeKey = (e: KeyboardEvent) => composing(e)
 
 /** A dialog (Settings, Share, the palette…) is open over the notes. */
 function dialogOpen(): boolean {

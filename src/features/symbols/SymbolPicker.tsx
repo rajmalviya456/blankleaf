@@ -418,7 +418,7 @@ export function SymbolPicker({ className, view }: { className: string; view: Edi
           onKeyDown={onKeyDown}
           // Escape while typing with an input method (Japanese, Chinese…) only ends that typing.
           onEscapeKeyDown={(e) => {
-            if (composing({ nativeEvent: e, keyCode: e.keyCode })) e.preventDefault()
+            if (composing(e)) e.preventDefault()
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault()

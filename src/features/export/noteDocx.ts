@@ -13,6 +13,7 @@ import {
   TableRow,
   TextRun,
   WidthType,
+  type IRunOptions,
   type ParagraphChild,
 } from 'docx'
 import type { List, ListItem, PhrasingContent, RootContent, Table as MdTable } from 'mdast'
@@ -77,7 +78,9 @@ function inline(nodes: PhrasingContent[], marks: Marks = {}): ParagraphChild[] {
       // Images are never fetched: a document shouldn't reach out to other sites.
       case 'image':
       case 'imageReference':
-        return n.alt ? [new TextRun({ text: `[${n.alt}]`, italics: true })] : []
+        return n.alt
+          ? [new TextRun({ text: `[${n.alt}]`, italics: true } satisfies IRunOptions)]
+          : []
       case 'html':
         return [new TextRun({ text: n.value, ...marks })]
       default:

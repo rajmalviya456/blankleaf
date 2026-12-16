@@ -21,6 +21,12 @@ const emptyRects = () => Object.assign([], { item: () => null }) as unknown as D
 Range.prototype.getClientRects ??= emptyRects
 Range.prototype.getBoundingClientRect ??= () => new DOMRect()
 
+// jsdom 31.2 added matchMedia, answering as a desktop with a mouse. Tests run as before, with
+// none: each says which screen it needs (tests/media.ts stubMedia), and code that reads no
+// media query falls back as it does in a browser without one.
+Reflect.deleteProperty(window, 'matchMedia')
+Reflect.deleteProperty(Object.getPrototypeOf(window), 'matchMedia')
+
 const realSetTimeout = globalThis.setTimeout
 
 afterEach(async () => {
