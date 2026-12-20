@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.2](https://github.com/rajmalviya456/blankleaf/compare/v1.34.1...v1.34.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** bump mermaid from 12.4.1 to 13.0.0 ([#210](https://github.com/rajmalviya456/blankleaf/issues/210)) ([8cc94d2](https://github.com/rajmalviya456/blankleaf/commit/8cc94d29726b1173eb6338d5ce511baa644bfe48))
+
 ## [1.34.1](https://github.com/rajmalviya456/blankleaf/compare/v1.34.0...v1.34.1) (2026-12-20)
 
 
