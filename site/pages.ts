@@ -246,6 +246,45 @@ export const PAGES: Page[] = [
     ],
   },
   {
+    slug: 'online-scratchpad',
+    updated: '2026-12-20',
+    title: 'Online Scratchpad for Quick and Temporary Notes',
+    description:
+      'A free online scratchpad for quick and temporary notes. Opens on a blank page, saves as you type in your own browser, and needs no sign-up.',
+    name: 'Scratchpad',
+    h1: 'An online scratchpad for quick notes',
+    intro:
+      'A phone number, a draft reply, text to clean up before you paste it: open Blankleaf and type. It suits temporary notes, and keeps them until you decide to delete them.',
+    sections: [
+      {
+        heading: 'Ready when you are',
+        list: [
+          'Opens on a blank page, ready to type',
+          'Saves as you type, with no Save button to remember',
+          'A tab for each thought, with earlier notes in the Notes list',
+          'Works offline after your first visit',
+          'Nothing you write is uploaded',
+        ],
+      },
+      {
+        heading: 'How long temporary notes last',
+        text: 'Notes do not expire on their own. They stay in your browser until you delete them, or until its site data is cleared. A deleted note waits in Trash for 30 days in case you want it back, and you can empty Trash sooner.',
+      },
+      {
+        heading: 'Send a note that expires',
+        text: 'To pass on something short-lived, share the note by link and choose when the link stops working, from 5 minutes to 7 days. Keep Blankleaf open until the other person has opened it.',
+      },
+      {
+        heading: 'How to use it',
+        steps: [
+          'Open Blankleaf and start typing.',
+          'Choose Copy all text on the toolbar or in the note’s menu to take the note elsewhere.',
+          'Choose Move to Trash when you are done with it.',
+        ],
+      },
+    ],
+  },
+  {
     slug: 'json-formatter-notepad',
     updated: '2026-11-18',
     title: 'Format JSON Online in a Private Notepad',
@@ -432,12 +471,12 @@ export const PAGES: Page[] = [
   },
   {
     slug: 'encrypted-notepad',
-    updated: '2026-12-15',
-    title: 'Encrypted Notepad Online: Lock Notes with a Password',
+    updated: '2026-12-20',
+    title: 'Secure Notes Online: Encrypted Notepad with Password',
     description:
-      'Lock any note with a password, encrypted with AES-256 in your browser. Blankleaf stores notes on your device only. Free and no sign-up.',
+      'Write secure notes online: lock any note with a password, encrypted with AES-256 in your browser. Stored on your device only. Free, no sign-up.',
     name: 'Encrypted notepad',
-    h1: 'An encrypted notepad that stays on your device',
+    h1: 'Secure notes online, in an encrypted notepad',
     intro:
       'Blankleaf keeps your notes in your own browser, never on a server. For notes that need more, lock them with a password and they are stored encrypted.',
     sections: [
