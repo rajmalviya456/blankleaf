@@ -147,7 +147,7 @@ describe('diagrams', () => {
 
   it('says a valid diagram that’s too big is too big, not wrong, and keeps its code', async () => {
     engine.renderDiagram.mockRejectedValue(
-      new Error('Edge limit exceeded. 501 edges found, but the limit is 500.'),
+      Object.assign(new Error('Edge limit exceeded'), { code: 'LIMIT' }),
     )
     render(<MarkdownPreview source={src} />)
     const status = await screen.findByRole('status')

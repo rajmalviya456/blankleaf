@@ -9,7 +9,7 @@ const watchTheme = (cb: () => void) => {
 const isDark = () => document.documentElement.dataset.theme === 'dark'
 
 /** Past Mermaid's limits (500 links, 50,000 characters) a diagram isn't wrong, just too big. */
-const TOO_BIG = /edge limit exceeded|maximum text size/i
+const isTooBig = (e: unknown) => (e as { code?: unknown } | null)?.code === 'LIMIT'
 
 /** Kinds of diagram whose Mermaid names read better in other words ("er"). */
 const KINDS: Record<string, string> = {
@@ -78,8 +78,7 @@ export function Diagram({ code }: { code: string }) {
               if (document.activeElement === codeBox.current) handOver.current = true
               setDrawn({ code, svg })
             },
-            (e) =>
-              !signal.aborted && setDrawn({ code, svg: null, tooBig: TOO_BIG.test(String(e)) }),
+            (e) => !signal.aborted && setDrawn({ code, svg: null, tooBig: isTooBig(e) }),
           ),
         () => !signal.aborted && setDrawn({ code, svg: null, loadFailed: attempt }),
       )

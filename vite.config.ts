@@ -60,8 +60,7 @@ const CODEMIRROR_SETUP_STUB = fileURLToPath(
   new URL('./src/lib/stubs/codemirrorSetup.ts', import.meta.url),
 )
 
-const DIAGRAM_MODULES =
-  /node_modules\/(@mermaid-js|mermaid|cytoscape[^/]*|d3[^/]*|dagre-d3-es|khroma|langium|chevrotain[^/]*|roughjs|@iconify|stylis|vscode-[^/]*)\//
+const DIAGRAM_MODULES = /node_modules\/(@mermaid-js|mermaid)\//
 
 /** Code formatters (Prettier, sql-formatter): loaded only when someone formats code. */
 const FORMATTER_MODULES = /node_modules\/(prettier|sql-formatter)\//
