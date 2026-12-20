@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.1](https://github.com/rajmalviya456/blankleaf/compare/v1.34.0...v1.34.1) (2026-12-20)
+
+
+### Performance
+
+* load the symbol picker and the list of shares on first open ([#213](https://github.com/rajmalviya456/blankleaf/issues/213)) ([ea2b718](https://github.com/rajmalviya456/blankleaf/commit/ea2b7188a1c58ba066f794bf139c3c6e7deb0273))
+
 ## [1.34.0](https://github.com/rajmalviya456/blankleaf/compare/v1.33.0...v1.34.0) (2026-12-20)
 
 
