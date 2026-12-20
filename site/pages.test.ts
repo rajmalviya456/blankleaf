@@ -33,6 +33,17 @@ describe('app page', () => {
     expect(html).not.toContain('%TOPIC_LINKS%')
   })
 
+  it('leads with what people search for, short enough to show whole in results', () => {
+    const title = attr(html, /<title>([^<]+)<\/title>/) ?? ''
+    expect(title).toMatch(/^Online Notepad\b/)
+    expect(title).toContain('Blankleaf')
+    expect(title.length).toBeLessThanOrEqual(60)
+    const description = attr(html, /<meta\s+name="description"\s+content="([^"]+)"/) ?? ''
+    expect(description).toMatch(/online notepad/i)
+    expect(description.length).toBeGreaterThanOrEqual(70)
+    expect(description.length).toBeLessThanOrEqual(160)
+  })
+
   it('lists the features the topic pages cover', () => {
     const data = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1]
     const features: string[] = JSON.parse(data ?? '{}').featureList ?? []
@@ -139,12 +150,13 @@ const WORDS_AS_DATED: Record<string, string> = {
   'notepad-with-tabs': 'cdd17ca3',
   'markdown-notepad': 'dbda302f',
   'online-notepad-no-sign-up': 'c68ec948',
+  'online-scratchpad': 'f7a50a60',
   'json-formatter-notepad': 'ae531cfc',
   'compare-text-online': '939b069b',
   'mermaid-diagram-editor': '2734f91f',
   'math-notepad-latex': '5cb0d618',
   'code-notepad': 'ced41a75',
-  'encrypted-notepad': '5a68bbb6',
+  'encrypted-notepad': 'b0a35149',
   'share-text-online': 'f72d14b4',
 }
 
@@ -160,6 +172,16 @@ describe('topic pages', () => {
         'share-text-online',
       ]),
     )
+  })
+
+  it.each([
+    ['online-scratchpad', /scratchpad/i],
+    ['online-scratchpad', /temporary notes/i],
+    ['encrypted-notepad', /secure notes online/i],
+  ])('%s answers searches for %s in its title and text', (slug, words) => {
+    const p = PAGES.find((x) => x.slug === slug)
+    expect(p?.title).toMatch(words)
+    expect(`${p?.h1} ${p?.intro}`).toMatch(words)
   })
 
   it('gives every page its own title, description and heading', () => {
