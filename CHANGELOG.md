@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.34.0](https://github.com/rajmalviya456/blankleaf/compare/v1.33.0...v1.34.0) (2026-12-20)
+
+
+### Features
+
+* **seo:** target online notepad, scratchpad and secure notes searches ([#211](https://github.com/rajmalviya456/blankleaf/issues/211)) ([daf30dc](https://github.com/rajmalviya456/blankleaf/commit/daf30dc1bf256a4d17357f784fe47b4bd33d0371))
+
+
+### Bug Fixes
+
+* **deps:** bump the minor-and-patch group with 20 updates ([#209](https://github.com/rajmalviya456/blankleaf/issues/209)) ([583f98e](https://github.com/rajmalviya456/blankleaf/commit/583f98ea33a426fcdea8c6d5bb0952cac18e78f1))
+
 ## [1.33.0](https://github.com/rajmalviya456/blankleaf/compare/v1.32.0...v1.33.0) (2026-12-15)
 
 
