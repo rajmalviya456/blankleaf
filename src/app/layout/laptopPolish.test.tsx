@@ -191,7 +191,7 @@ describe('text fields', () => {
       'features/compare/CompareDialog.tsx',
       'features/backup/BackupPasswordDialog.tsx',
       'features/backup/ImportDialog.tsx',
-      'features/symbols/SymbolPicker.tsx',
+      'features/symbols/SymbolPopover.tsx',
       'features/lock/LockedNote.tsx',
       'features/phone/FormatSheet.tsx',
       'ui/SizeInput.tsx',

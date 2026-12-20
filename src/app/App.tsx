@@ -2,14 +2,7 @@ import { useUpdateNotice } from '../features/about/useUpdateNotice'
 import { UnpinPrompt } from '../features/tabs/UnpinPrompt'
 import { Settings as SettingsIcon } from 'lucide-react'
 import { ThemeIcon } from '../ui/ThemeIcon'
-import {
-  Component,
-  Suspense,
-  useEffect,
-  useState,
-  type ComponentType,
-  type CSSProperties,
-} from 'react'
+import { Suspense, useEffect, useState, type ComponentType, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
 import { importStore } from '../features/backup/importStore'
 import { backupPasswordStore } from '../features/backup/backupPasswordStore'
@@ -38,7 +31,6 @@ import { platform } from '../lib/platform'
 import { formatShortcut } from '../lib/shortcuts'
 import { getStore, useAppStore, type UiState } from '../store/store'
 import { takePendingSubmit } from '../features/palette/pendingQuery'
-import { refocus } from '../ui/refocus'
 import { Toaster } from '../ui/Toaster'
 import { useIsPhone, useIsTouch } from '../lib/media'
 import { PhoneShell } from '../features/phone/PhoneShell'
@@ -50,8 +42,8 @@ import { SidePanel } from './layout/SidePanel'
 import { StatusBar } from './layout/StatusBar'
 import { TabBar } from './layout/TabBar'
 import { ZenExitHint } from './layout/ZenExitHint'
-import { CodeLoadError, couldntOpen, failedTry, lazyCode, type LazyCode } from './lazyCode'
-import { focusIsFree } from '../ui/focusIsFree'
+import { CodeLoader } from './CodeLoader'
+import { lazyCode, type LazyCode } from './lazyCode'
 
 interface LazyDialog extends LazyCode {
   /** As the person knows it: “Couldn’t open Settings”. */
@@ -64,58 +56,6 @@ const lazyDialog = (
   load: () => Promise<ComponentType<object>>,
   close: () => void,
 ): LazyDialog => ({ name, close, ...lazyCode(load) })
-
-interface LoaderProps {
-  dialog: LazyDialog
-  open: boolean
-}
-interface LoaderState {
-  error: unknown
-  open: boolean
-}
-
-/**
- * Shows a dialog once its code has downloaded. If the download fails, the rest of the app carries
- * on: a message says so, the dialog closes, and opening it again downloads it again. If that
- * fails too while online, the message offers a reload.
- */
-class DialogLoader extends Component<LoaderProps, LoaderState> {
-  state: LoaderState = { error: null, open: this.props.open }
-
-  static getDerivedStateFromError(error: unknown) {
-    return { error }
-  }
-
-  static getDerivedStateFromProps(props: LoaderProps, state: LoaderState) {
-    if (props.open === state.open) return null
-    // Opened again after a failed download: try again.
-    return props.open && state.error instanceof CodeLoadError
-      ? { open: true, error: null }
-      : { open: props.open }
-  }
-
-  componentDidCatch(error: unknown) {
-    if (!(error instanceof CodeLoadError)) return
-    const { dialog, open } = this.props
-    console.error(`Blankleaf: ${dialog.name} didn’t download`, error.cause)
-    const reload = failedTry(dialog)
-    // Closed while it was downloading: nothing to say.
-    if (!open) return
-    dialog.close()
-    couldntOpen(dialog, dialog.name, reload)
-    // A stand-in shown while it loaded (the command palette's) had taken the focus.
-    if (focusIsFree()) refocus(error.opener)
-  }
-
-  render() {
-    const { error } = this.state
-    // Something wrong inside the dialog rather than a download: the app's own boundary handles it.
-    if (error && !(error instanceof CodeLoadError)) throw error
-    if (error) return null
-    const { Code } = this.props.dialog
-    return <Code />
-  }
-}
 
 const closeUi = (p: Partial<UiState>) => () => getStore().getState().setUi(p)
 
@@ -205,6 +145,10 @@ const ImportDialog = lazyDialog(
   'Import backup',
   () => import('../features/backup/ImportDialog').then((m) => m.ImportDialog),
   () => importStore.getState().close(),
+)
+
+const DialogLoader = ({ dialog, open }: { dialog: LazyDialog; open: boolean }) => (
+  <CodeLoader code={dialog} name={dialog.name} close={dialog.close} open={open} codeProps={{}} />
 )
 
 /** Mount each dialog the first time it opens, then keep it (so closing animations/state work). */
