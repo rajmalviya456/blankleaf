@@ -182,6 +182,24 @@ describe('a dialog whose code can’t download', () => {
     expect(toastStore.getState().toasts).toHaveLength(1)
   })
 
+  it('the symbol picker closes with a message, then opens and types on the next try', async () => {
+    const { s } = await freshApp('../features/symbols/SymbolPopover')
+    const user = userEvent.setup()
+    const button = screen.getByRole('button', { name: 'Insert symbol or emoji' })
+    await user.click(button)
+    expect(
+      await screen.findByText(
+        'Couldn’t open the symbol picker — check your connection, then try again.',
+      ),
+    ).toBeInTheDocument()
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(button)
+    await screen.findByRole('dialog', { name: 'Insert symbol or emoji' })
+    await user.click(screen.getByRole('button', { name: 'right arrow' }))
+    expect(Object.values(s().notes).map((n) => n.content)).toContain('→')
+  })
+
   it('the command palette gives focus back to where it was', async () => {
     const { s } = await freshApp('../features/palette/CommandPalette')
     const user = userEvent.setup()

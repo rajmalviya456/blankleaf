@@ -1,6 +1,8 @@
 import * as Popover from '@radix-ui/react-popover'
 import { Share2, Users } from 'lucide-react'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { CodeLoader } from '../../app/CodeLoader'
+import { lazyCode } from '../../app/lazyCode'
 import type { ShareRow } from '../../db/db'
 import { refocus } from '../../ui/refocus'
 import { toast } from '../../ui/toast'
@@ -9,7 +11,9 @@ import { livePadsLabel, useOwnedPads } from '../pad/useOwnedPads'
 import { useCountdown } from './countdown'
 import { getShareHost } from './shareStore'
 import { useActiveShares } from './useActiveShares'
-import { ActiveSharesList } from './ActiveSharesList'
+
+// The list loads the first time it opens: most visits share nothing.
+const List = lazyCode(() => import('./SharesPopover').then((m) => m.SharesPopover))
 
 const NONE: readonly string[] = []
 
@@ -33,6 +37,9 @@ export function SharesIndicator() {
   const { label } = useCountdown(soonest?.expiresAt ?? 0)
   const previous = useRef<ShareRow[]>(shares)
   const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState(false)
+  if (open && !seen) setSeen(true)
 
   // A share that disappears has ended (expired or stopped, here or in another window).
   useEffect(() => {
@@ -47,7 +54,10 @@ export function SharesIndicator() {
     previous.current = shares
   }, [shares])
 
-  if (!soonest && !pads.length) return null
+  const none = !soonest && !pads.length
+  // The last one ended with the list open: the next share doesn't open it by itself.
+  if (none && open) setOpen(false)
+  if (none) return null
   // While this window can't get through to the sharing service, its links can't be opened.
   const down = shares.filter((r) => reconnecting.includes(r.id)).length
   const sharing = !soonest
@@ -59,7 +69,7 @@ export function SharesIndicator() {
   const text = [sharing, live].filter(Boolean).join(' · ')
 
   return (
-    <Popover.Root>
+    <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
         ref={trigger}
         aria-label={text}
@@ -68,31 +78,27 @@ export function SharesIndicator() {
         {soonest ? <Share2 size={11} /> : <Users size={11} />}
         {text}
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          side="top"
-          align="end"
-          sideOffset={6}
-          aria-label="Active shares"
-          role="dialog"
-          className="z-50 max-h-[var(--radix-popover-content-available-height)] w-80 overflow-y-auto rounded-lg border border-border bg-bg-elev shadow-xl outline-none"
-        >
-          <div className="border-b border-border px-3 py-2 text-ui-11 font-semibold uppercase tracking-wider text-fg-faint">
-            Active shares
-          </div>
-          <ActiveSharesList
-            shares={shares}
-            pads={pads}
-            reconnecting={reconnecting}
-            onLastStopped={() => {
-              // Back to the indicator; with nothing left in it it's gone too, so to the note.
-              if ((getShareHost()?.active().length || pads.length) && refocus(trigger.current))
-                return
-              getActiveView()?.focus()
+      {seen && (
+        <Suspense fallback={null}>
+          <CodeLoader
+            code={List}
+            name="Active shares"
+            open={open}
+            close={() => setOpen(false)}
+            codeProps={{
+              shares,
+              pads,
+              reconnecting,
+              onLastStopped: () => {
+                // Back to the indicator; with nothing left in it it's gone too, so to the note.
+                if ((getShareHost()?.active().length || pads.length) && refocus(trigger.current))
+                  return
+                getActiveView()?.focus()
+              },
             }}
           />
-        </Popover.Content>
-      </Popover.Portal>
+        </Suspense>
+      )}
     </Popover.Root>
   )
 }
