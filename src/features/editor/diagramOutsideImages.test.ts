@@ -1,18 +1,28 @@
 import { renderDiagram } from './diagramEngine'
 import { withoutOutsideImages } from './diagramSvg'
 
-// Real Mermaid, drawing in jsdom: it measures text, which jsdom can't, so every box is 40×16.
-beforeAll(() => {
-  const proto = SVGElement.prototype as unknown as Record<string, unknown>
-  proto.getBBox ??= () => ({ x: 0, y: 0, width: 40, height: 16 })
-  proto.getComputedTextLength ??= () => 40
-})
+/** Addresses on another site that a finished drawing would load, or lead to. */
+function outsideAddresses(svg: string): string[] {
+  const root = new DOMParser().parseFromString(svg, 'text/html')
+  const found: string[] = []
+  for (const el of root.querySelectorAll('*')) {
+    for (const { name, value } of el.attributes)
+      if (
+        (/^(src|srcset|href|xlink:href)$/.test(name) && /^\s*(\w+:)?\/\//.test(value)) ||
+        /url\(\s*['"]?(?!['"]?#)/i.test(value)
+      )
+        found.push(`${name}=${value}`)
+    if (el.localName === 'style')
+      found.push(...(el.textContent?.match(/@import|image-set|url\(\s*['"]?(?!['"]?#)/gi) ?? []))
+  }
+  return found
+}
 
 /**
- * Elements that would fetch an outside address, seen while the diagram is drawn: on the page,
- * an <img> or <image> starts loading as soon as it's there, before the drawing is cleaned.
+ * Elements that would fetch an outside address, seen while the diagram is drawn (on the page, an
+ * <img> or <image> starts loading as soon as it's there) or left in the finished drawing.
  */
-async function outsideFetchesWhileDrawing(code: string): Promise<string[]> {
+async function outsideFetches(code: string): Promise<string[]> {
   const seen = new Map<Element, string>()
   const look = (el: Element) => {
     for (const img of [el, ...el.querySelectorAll('*')]) {
@@ -22,8 +32,6 @@ async function outsideFetchesWhileDrawing(code: string): Promise<string[]> {
         img.getAttribute('src') ?? img.getAttribute('href') ?? img.getAttribute('xlink:href') ?? ''
       if (!/^\s*(https?:)?\/\//i.test(url) || !img.isConnected || seen.has(img)) continue
       seen.set(img, url)
-      // jsdom fetches nothing, and Mermaid waits for a label's image: it fails, as offline.
-      setTimeout(() => img.dispatchEvent(new Event('error')))
     }
   }
   const watch = new MutationObserver((records) => {
@@ -34,7 +42,9 @@ async function outsideFetchesWhileDrawing(code: string): Promise<string[]> {
   })
   watch.observe(document, { subtree: true, childList: true, attributes: true })
   try {
-    await renderDiagram(code).catch(() => '')
+    const svg = await renderDiagram(code)
+    expect(svg).toContain('<svg')
+    for (const address of outsideAddresses(svg)) seen.set(document.createElement('i'), address)
     // Anything still waiting to be reported.
     for (const r of watch.takeRecords()) {
       if (r.target instanceof Element) look(r.target)
@@ -81,8 +91,14 @@ describe('drawing a diagram fetches nothing from another site', () => {
       'an image in a service’s icon text (always HTML)',
       `architecture-beta\n  service s1 "<img src='https://x.test/p.png'>"[Server]`,
     ],
+    [
+      'styles, colours and fonts set by the diagram',
+      `%%{init: {"themeCSS": ".node rect{fill:url(https://x.test/a)}", "fontFamily": "x;background:url(https://x.test/b)", "themeVariables": {"primaryColor": "url(https://x.test/c)"}}}%%\nflowchart TD\n  A --> B`,
+    ],
+    ['a link', `flowchart TD\n  A --> B\n  click A "https://x.test/page" "Go"`],
+    ['a link in a label', `flowchart TD\n  A["<a href='https://x.test/'>go</a>"] --> B`],
   ])('%s', async (_what, code) => {
-    expect(await outsideFetchesWhileDrawing(code)).toEqual([])
+    expect(await outsideFetches(code)).toEqual([])
   })
 
   it('a participant’s icon from the diagram itself still shows', async () => {
@@ -98,4 +114,42 @@ it('other diagrams keep lines that start with “properties”', () => {
   expect(withoutOutsideImages(er)).toBe(er)
   const state = 'stateDiagram-v2\n  properties --> saved : save'
   expect(withoutOutsideImages(state)).toBe(state)
+})
+
+it.each(['style A fill:url(https://x.test/a)', 'classDef default fill:url(//x.test/b)'])(
+  'a colour that’s really an address is refused or dropped: %s',
+  async (line) => {
+    const svg = await renderDiagram(`flowchart TD\n  A --> B\n  ${line}`).catch(() => '')
+    expect(svg).not.toContain('x.test')
+  },
+)
+
+it('a diagram can’t loosen the safety settings, or restyle itself past them', async () => {
+  const svg = await renderDiagram(
+    `%%{init: {"securityLevel": "loose", "theme": "base", "themeVariables": {"primaryColor": "#ff00aa"}}}%%\nflowchart TD\n  A --> B\n  click A "javascript:alert(1)"`,
+  )
+  expect(svg).toContain('<svg')
+  expect(svg).not.toMatch(/javascript:|#ff00aa/i)
+})
+
+it('turns down a diagram past the limits, saying it’s too big', async () => {
+  const edges = (n: number) => `graph TD\n${'  A --> B\n'.repeat(n)}`
+  await expect(renderDiagram(edges(501))).rejects.toMatchObject({ code: 'LIMIT' })
+  await expect(renderDiagram(edges(400))).resolves.toContain('<svg')
+  await expect(renderDiagram(`graph TD\n%% ${'x'.repeat(50_000)}`)).rejects.toMatchObject({
+    code: 'LIMIT',
+  })
+})
+
+it('draws in the colours and curves notes’ diagrams always had', async () => {
+  const code = 'flowchart TD\n  A --> B\n  A --> C'
+  const light = await renderDiagram(code)
+  // Mermaid's classic lilac boxes; the dark drawing differs.
+  expect(light.toLowerCase()).toContain('#ececff')
+  expect((await renderDiagram(code, true)).toLowerCase()).not.toContain('#ececff')
+  // Curved (C) edges, not straight lines with rounded corners (Q).
+  const drawn = new DOMParser().parseFromString(light, 'text/html')
+  const edges = [...drawn.querySelectorAll('path[fill="none"]')].map((e) => e.getAttribute('d'))
+  expect(edges).toHaveLength(2)
+  for (const d of edges) expect(d).toMatch(/C/)
 })
