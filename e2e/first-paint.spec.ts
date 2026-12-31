@@ -68,7 +68,7 @@ test('the code needed to start stays small', () => {
   const files = startupFiles()
   const kb = files.reduce((n, f) => n + gzipSync(readFileSync(`dist/${f}`)).length, 0) / 1024
   console.log(`Start-up code: ${kb.toFixed(2)} KB gzipped`)
-  // About 353 KB now. Raise this only on purpose.
+  // About 340 KB now. Raise this only on purpose.
   expect(kb).toBeLessThan(360)
   // Libraries come in their own files, so an update doesn't download them again.
   for (const lib of ['react', 'dexie']) expect(files.some((f) => f.includes(`/${lib}-`))).toBe(true)
@@ -78,6 +78,12 @@ test('the symbol picker and the list of shares are not part of start-up', () => 
   // Only their buttons are: what those open loads the first time. Words found in each popup.
   const code = startupCode().join('\n')
   for (const s of ['Find a symbol', 'Stop sharing']) expect(code).not.toContain(s)
+})
+
+test('the code for dragging tabs is not part of start-up', () => {
+  // It downloads once the app is up. 'DndDescribedBy' is an id dnd-kit gives its instructions.
+  expect(startupFiles().filter((f) => f.includes('/dnd-'))).toEqual([])
+  expect(startupCode().join('\n')).not.toContain('DndDescribedBy')
 })
 
 test('live pad code is not part of start-up', () => {

@@ -2,7 +2,7 @@
  * Moving tabs without dragging them by mouse or finger: with the keyboard, in the tab strip and
  * the phone's tabs sheet, and from a tab's menu.
  */
-import { KeyboardCode, type Announcements, type UniqueIdentifier } from '@dnd-kit/core'
+import type { Announcements, UniqueIdentifier } from '@dnd-kit/core'
 import { createStore } from 'zustand'
 import { displayTitle } from '../../domain/title'
 import { tabMoveRange } from '../../store/selectors'
@@ -10,9 +10,9 @@ import { getStore } from '../../store/store'
 
 /** Space picks a tab up (Enter is the tab's own key); Space or Enter drops it, Escape cancels. */
 export const tabKeyboardCodes = {
-  start: [KeyboardCode.Space],
-  cancel: [KeyboardCode.Esc],
-  end: [KeyboardCode.Space, KeyboardCode.Enter, KeyboardCode.Tab],
+  start: ['Space'],
+  cancel: ['Escape'],
+  end: ['Space', 'Enter', 'Tab'],
 }
 
 const titleOf = (id: UniqueIdentifier) => {

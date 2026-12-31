@@ -1,13 +1,13 @@
 import { useIsTouch } from '../../lib/media'
-import { useSortable } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import { LockKeyhole, Pin, Users, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react'
+import { useEffect, useRef, useState, type TouchEvent } from 'react'
+import { useStore } from 'zustand'
 import { displayTitle } from '../../domain/title'
 import type { Note } from '../../domain/types'
 import { getStore, useAppStore } from '../../store/store'
 import { RenameInput } from './RenameInput'
-import { STILL_PX, TabContextMenu } from './TabContextMenu'
+import { TabContextMenu } from './TabContextMenu'
+import { STILL_PX, tabDragStore } from './tabDragStore'
 
 /** How long a finger holds a tab still before moving it drags the tab. */
 const HOLD_MS = 200
@@ -15,27 +15,16 @@ const HOLD_MS = 200
 interface Props {
   note: Note
   active: boolean
-  /** Whether the tab being moved can be dropped here (canDropOn). */
-  droppable?: boolean
   onRequestClose(id: string): void
 }
 
-export function TabItem({ note, active, droppable = true, onRequestClose }: Props) {
+export function TabItem({ note, active, onRequestClose }: Props) {
   const touch = useIsTouch()
   const renaming = useAppStore((s) => s.ui.renamingId === note.id)
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: note.id,
-    disabled: { draggable: renaming, droppable: !droppable },
-  })
+  // Nothing until the code for dragging tabs has downloaded (TabDrag).
+  const drag = useStore(tabDragStore, (d) => d.drags[note.id])
   // The tab's element, kept in state so the rename box can float over it.
   const [node, setNode] = useState<HTMLDivElement | null>(null)
-  const setRef = useCallback(
-    (el: HTMLDivElement | null) => {
-      setNodeRef(el)
-      setNode(el)
-    },
-    [setNodeRef],
-  )
   const title = displayTitle(note)
   const s = () => getStore().getState()
   // Unless another note's rename has started meanwhile (its box took this one's place).
@@ -50,7 +39,7 @@ export function TabItem({ note, active, droppable = true, onRequestClose }: Prop
   // Touch: the drag gets a finger only once it has held the tab still for a moment, and the tab
   // lifts as it then moves (TabBar). Moving sooner is a swipe, which scrolls the strip; holding
   // on opens the tab's menu instead.
-  const pickUp = listeners?.onTouchStart
+  const pickUp = drag?.listeners?.onTouchStart
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const downAt = useRef<{ x: number; y: number } | null>(null)
   const held = useRef(false)
@@ -98,7 +87,7 @@ export function TabItem({ note, active, droppable = true, onRequestClose }: Prop
     active
       ? 'bg-bg text-fg shadow-[inset_0_2px_0_var(--accent)]'
       : 'text-fg-muted hover:bg-bg-hover hover:text-fg',
-    isDragging ? 'z-10 opacity-80' : '',
+    drag?.isDragging ? 'z-10 opacity-80' : '',
   ].join(' ')
 
   // The close button sits next to (not inside) the role="tab" element so no interactive
@@ -106,9 +95,9 @@ export function TabItem({ note, active, droppable = true, onRequestClose }: Prop
   return (
     <TabContextMenu note={note} onClose={onRequestClose}>
       <div
-        ref={setRef}
+        ref={setNode}
         role="none"
-        style={{ transform: CSS.Translate.toString(transform), transition }}
+        style={{ transform: drag?.transform, transition: drag?.transition }}
         title={title}
         onDoubleClick={() => s().setUi({ renamingId: note.id })}
         onMouseDown={(e) => {
@@ -123,8 +112,8 @@ export function TabItem({ note, active, droppable = true, onRequestClose }: Prop
         className={tabClass}
       >
         <div
-          {...attributes}
-          {...listeners}
+          {...drag?.attributes}
+          {...drag?.listeners}
           // In place of the drag's own touch-down, which it gets once the tab has been held.
           {...(touch ? holdToDrag : {})}
           role="tab"
