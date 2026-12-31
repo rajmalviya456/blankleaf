@@ -1,9 +1,13 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { stubMedia } from '../../../tests/media'
 import { createAppStore, initStore, useAppStore } from '../../store/store'
 import { TabBar } from './TabBar'
+import { loadTabDrag } from './tabDragStore'
+
+// Downloaded after start-up (lazyTabDrag.test.tsx covers the time before).
+beforeAll(loadTabDrag)
 
 /** The app shows the tab bar except in zen mode. */
 function Strip() {

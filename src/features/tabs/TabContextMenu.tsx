@@ -1,12 +1,13 @@
-import { useDndMonitor } from '@dnd-kit/core'
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
+import { useStore } from 'zustand'
 import type { Note } from '../../domain/types'
 import { getStore } from '../../store/store'
 import { trashWithUndo } from '../sidebar/trashWithUndo'
 import { NoteMenuItems } from './NoteMenuItems'
 import { noteMenuClass } from './noteMenu'
 import { moveTabBy } from './tabDragA11y'
+import { STILL_PX, tabDragStore } from './tabDragStore'
 import { useContextMenuFocus } from './useContextMenuFocus'
 
 interface Props {
@@ -15,19 +16,15 @@ interface Props {
   children: ReactNode
 }
 
-/** A finger that stays within this many pixels of where it came down is holding still. */
-export const STILL_PX = 5
-
 export function TabContextMenu({ note, onClose, children }: Props) {
   const menu = useContextMenuFocus('[role="tab"]')
-  const { trigger, returnFocus } = menu
+  const { trigger, returnFocus, close } = menu
   // A hold that opened the menu and then moved picks the tab up: the menu goes as it lifts.
-  useDndMonitor({
-    onDragStart: ({ active }) => {
-      if (active.id !== note.id) return
-      menu.close()
-    },
-  })
+  const lifted = useStore(tabDragStore, (d) => d.drags[note.id]?.isDragging ?? false)
+  const closeMenu = useEffectEvent(close)
+  useEffect(() => {
+    if (lifted) closeMenu()
+  }, [lifted])
   /** Where a finger came down, for its long-press. */
   const downAt = useRef<{ x: number; y: number } | null>(null)
   const s = () => getStore().getState()
