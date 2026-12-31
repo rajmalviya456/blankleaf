@@ -1,0 +1,1 @@
+import{t}from"./vanilla-DZJGj1NY.js";var e=()=>t()(t=>({noteId:null,open:e=>t({noteId:e}),close:()=>t({noteId:null})}));export{e as t};

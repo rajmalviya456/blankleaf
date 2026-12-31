@@ -1,0 +1,1 @@
+import{i,r}from"./dist-MN9-YbIz.js";import{d as n,g as t,l as e,v as a}from"./dist-Ds11ushf.js";import{v as o}from"./dist-B6rFvbQN.js";var s=[r(),e(),n({placeholderText:`…`}),t({openText:`⌄`,closedText:`›`}),o.of([...i,...a])];export{s as codeEditing};
