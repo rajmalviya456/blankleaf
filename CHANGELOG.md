@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.3](https://github.com/rajmalviya456/blankleaf/compare/v1.34.2...v1.34.3) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** update the editor, math, Word export and HTML cleaner libraries ([#221](https://github.com/rajmalviya456/blankleaf/issues/221)) ([8ffdfae](https://github.com/rajmalviya456/blankleaf/commit/8ffdfaeb2037784fe5129327ea3e22c515889056))
+
 ## [1.34.2](https://github.com/rajmalviya456/blankleaf/compare/v1.34.1...v1.34.2) (2026-12-31)
 
 
