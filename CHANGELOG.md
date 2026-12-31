@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.34.4](https://github.com/rajmalviya456/blankleaf/compare/v1.34.3...v1.34.4) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** update the menu and dialog library (Radix) ([#225](https://github.com/rajmalviya456/blankleaf/issues/225)) ([daafaa4](https://github.com/rajmalviya456/blankleaf/commit/daafaa420b3ef26ae6a00eed69524a1aa4a04e86))
+
+
+### Performance
+
+* load the code for dragging tabs after start-up ([#223](https://github.com/rajmalviya456/blankleaf/issues/223)) ([0408299](https://github.com/rajmalviya456/blankleaf/commit/0408299f899f8cb74d9e0f5ccfa1d0db22cc09d8))
+
 ## [1.34.3](https://github.com/rajmalviya456/blankleaf/compare/v1.34.2...v1.34.3) (2026-12-31)
 
 
