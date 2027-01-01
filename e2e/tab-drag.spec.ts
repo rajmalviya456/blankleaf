@@ -44,8 +44,13 @@ test('Space, an arrow key and Space move a tab, which keeps the focus', async ({
   await tab(page, 'Gamma').focus()
   await page.keyboard.press('Space')
   await expect(tab(page, 'Gamma')).toHaveAttribute('aria-pressed', 'true')
-  await page.keyboard.press('ArrowLeft')
-  await expect(page.getByText('Gamma moved to position 3 of 4.')).toBeAttached()
+  // dnd-kit takes arrows only a moment after the pick-up, once it has measured the tabs. One
+  // pressed before that does nothing, so it's pressed again, as a person would.
+  const moved = page.getByText('Gamma moved to position 3 of 4.')
+  await expect(async () => {
+    if (!(await moved.count())) await page.keyboard.press('ArrowLeft')
+    await expect(moved).toBeAttached({ timeout: 2_000 })
+  }).toPass()
   await page.keyboard.press('Space')
   await expect.poll(() => order(page)).toEqual(['Alpha', 'Gamma', 'Beta'])
   await expect(tab(page, 'Gamma')).toBeFocused()
